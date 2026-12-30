@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-30
+
 - Always on top also applies to the main window after a launch (X11): only the equalizer and the
   playlist stayed above the other windows.
 
