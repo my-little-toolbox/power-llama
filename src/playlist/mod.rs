@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::audio::is_audio;
+use crate::audio::stream::is_address;
 use metadata::Job;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,11 +23,22 @@ pub struct Entry {
     /// Once the file was read.
     pub album: Option<String>,
     pub seconds: Option<u64>,
-    /// Its file was read, since the program started.
+    /// Its file was read, since the program started. Always for an address, which has none.
     pub read: bool,
 }
 
 impl Entry {
+    fn new(id: u64, path: PathBuf) -> Self {
+        Self {
+            id,
+            title: metadata::file_title(&path),
+            album: None,
+            seconds: None,
+            read: is_address(&path),
+            path,
+        }
+    }
+
     /// To read its file.
     pub fn job(&self) -> Job {
         (self.id, self.path.clone())
@@ -215,7 +227,9 @@ impl Playlist {
     /// number of new entries, which are the last ones.
     pub fn add(&mut self, path: &Path) -> usize {
         let before = self.entries.len();
-        if path.is_dir() {
+        if is_address(path) {
+            self.push(path.to_owned(), None, None);
+        } else if path.is_dir() {
             for file in files_in(path) {
                 self.push(file, None, None);
             }
@@ -233,13 +247,11 @@ impl Playlist {
 
     fn push(&mut self, path: PathBuf, title: Option<String>, seconds: Option<u64>) {
         self.last_id += 1;
+        let entry = Entry::new(self.last_id, path);
         self.entries.push(Entry {
-            id: self.last_id,
-            title: title.unwrap_or_else(|| metadata::file_title(&path)),
-            path,
-            album: None,
+            title: title.unwrap_or_else(|| entry.title.clone()),
             seconds,
-            read: false,
+            ..entry
         });
     }
 
@@ -307,7 +319,7 @@ impl Playlist {
     }
 
     pub fn remove_missing(&mut self) {
-        self.retain(|entry, _| entry.path.exists());
+        self.retain(|entry, _| is_address(&entry.path) || entry.path.exists());
     }
 
     /// Keeps a single entry for each file: the current one, or else the first.
@@ -326,24 +338,22 @@ impl Playlist {
         self.retain(|entry, _| !twice.contains(&entry.id));
     }
 
-    /// Gives another file to an entry. A relative path starts from the folder of the old one.
+    /// Gives another file, or an address, to an entry. A relative path starts from the folder of the
+    /// old one.
     pub fn set_path(&mut self, id: u64, path: &Path) {
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
             return;
         };
         let folder = entry.path.parent().unwrap_or(Path::new(""));
-        let path = folder.join(path);
+        let path = if is_address(path) || is_address(&entry.path) {
+            path.to_owned()
+        } else {
+            folder.join(path)
+        };
         if path == entry.path {
             return;
         }
-        let new = Entry {
-            id,
-            title: metadata::file_title(&path),
-            path,
-            album: None,
-            seconds: None,
-            read: false,
-        };
+        let new = Entry::new(id, path);
         self.changed.push(std::mem::replace(entry, new));
     }
 

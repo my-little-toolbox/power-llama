@@ -57,7 +57,10 @@ pub enum Command {
     SetTitleScroll(TitleScroll),
 
     Ask(Request),
-    AddUrl,
+    /// Asks for an address, to play it.
+    OpenAddress,
+    /// The same, to add it to the playlist.
+    AddAddress,
     ClearPlaylist,
     RemoveSelected,
     CropToSelected,
@@ -220,7 +223,8 @@ impl App {
                 let folder = self.config.folder.as_deref();
                 self.dialogs.ask(request, &self.i18n, folder);
             }
-            Command::AddUrl => self.show(self.i18n.text("display-no-stream")),
+            Command::OpenAddress => self.open_address(true),
+            Command::AddAddress => self.open_address(false),
             Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),

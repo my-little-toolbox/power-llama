@@ -19,7 +19,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
 - modern skins (`.wal`) are not supported;
-- no Internet radio, media library, nor plugins;
+- no media library, nor plugins;
+- radios in HE-AAC (often called AAC+) play without their highest sounds;
 - only Linux is built and tested. The code targets Windows and macOS, but was never run there.
 
 ## Install
@@ -76,6 +77,7 @@ cargo run --example export_skin -- my-skin
 | `Ctrl+J` | jump to a time (`1:30` or `90`) | `Alt+↑` `Alt+↓` | move the selected lines of the playlist |
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
+| `Ctrl+L` | play an address (add it, in the playlist) | | |
 
 ## Development
 
