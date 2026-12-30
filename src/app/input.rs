@@ -1,0 +1,459 @@
+//! Mouse and keyboard.
+
+use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, ViewportCommand};
+
+use super::command::Command;
+use super::files::Request;
+use super::menu::Page;
+use super::view::Scale;
+use super::{App, Panel};
+use crate::render::equalizer::slider_to_gain;
+use crate::render::layout::{self, PlaylistSize, Widget};
+use crate::render::main_window::Playback;
+use crate::skin::sprites::playlist::MENUS;
+
+/// Lines of the playlist for a notch of the wheel.
+const WHEEL_ROWS: f32 = 3.0;
+/// Movement, in points, that turns a click into a drag of the window.
+const DRAG: f32 = 3.0;
+
+impl App {
+    pub(super) fn handle_input(&mut self, ctx: &egui::Context, scale: Scale) {
+        let dropped: Vec<_> = ctx.input(|input| {
+            let files = input.raw.dropped_files.iter();
+            files.map(|file| file.path().to_owned()).collect()
+        });
+        // The second one still knows where the button was released outside of the window.
+        let pointer = ctx.input(|input| {
+            let pointer = &input.pointer;
+            pointer.latest_pos().or(pointer.interact_pos())
+        });
+        if !dropped.is_empty() {
+            let on_playlist = pointer
+                .and_then(|pos| self.locate(scale, pos))
+                .is_some_and(|(panel, ..)| panel == Panel::Playlist);
+            let is_skin = |path: &std::path::PathBuf| crate::config::is_skin(path);
+            if let Some(skin) = dropped.iter().find(|path| is_skin(path)) {
+                self.load_skin(skin);
+            } else if on_playlist {
+                self.add(&dropped);
+            } else {
+                self.open(&dropped);
+            }
+        }
+        if let Some(pos) = pointer {
+            self.handle_pointer(ctx, scale, pos);
+        }
+        self.handle_keys(ctx);
+    }
+
+    /// Part under a point, and the point in this part, in pixels of the skin.
+    fn locate(&self, scale: Scale, pos: Pos2) -> Option<(Panel, i32, i32)> {
+        let (x, y) = scale.pixel(pos);
+        self.panels().into_iter().find_map(|(panel, rect)| {
+            rect.contains(x, y)
+                .then_some((panel, x - rect.x, y - rect.y))
+        })
+    }
+
+    fn widget(&self, panel: Panel, x: i32, y: i32) -> Widget {
+        match panel {
+            Panel::Main => layout::main_widget(x, y, self.config.main_shade),
+            Panel::Equalizer => layout::eq_widget(x, y, self.config.equalizer.shade),
+            Panel::Playlist => self.playlist_size().widget(x, y),
+        }
+    }
+
+    fn handle_pointer(&mut self, ctx: &egui::Context, scale: Scale, pos: Pos2) {
+        let under = self.locate(scale, pos);
+        let (pressed, released, double, secondary, moved, wheel, modifiers) = ctx.input(|input| {
+            let pointer = &input.pointer;
+            let origin = pointer.press_origin().unwrap_or(pos);
+            (
+                pointer.primary_pressed(),
+                pointer.primary_released(),
+                pointer.button_double_clicked(PointerButton::Primary),
+                pointer.secondary_pressed(),
+                origin.distance(pos) > DRAG,
+                input.smooth_scroll_delta().y,
+                input.modifiers,
+            )
+        });
+
+        if secondary && let Some((panel, x, y)) = under {
+            self.active = panel;
+            self.playlist_menu = None;
+            self.pressed = None;
+            let page = match self.widget(panel, x, y) {
+                Widget::Visualizer => Page::Visualizer,
+                Widget::EqPresets => Page::Presets,
+                _ => Page::Main,
+            };
+            self.open_menu(ctx, page);
+        }
+
+        if pressed {
+            self.menu = None;
+            if self.playlist_menu.is_some() {
+                self.press_playlist_menu(ctx, under);
+            } else if let Some((panel, x, y)) = under {
+                self.active = panel;
+                let widget = self.widget(panel, x, y);
+                self.pressed = Some((panel, widget));
+                self.press(ctx, panel, widget, modifiers);
+            }
+        }
+
+        if let Some((panel, widget)) = self.pressed {
+            let origin = self.panels().into_iter().find(|(p, _)| *p == panel);
+            if let Some((_, rect)) = origin {
+                let (x, y) = scale.pixel(pos);
+                let (x, y) = (x - rect.x, y - rect.y);
+                self.hovered =
+                    rect.contains(x + rect.x, y + rect.y) && self.widget(panel, x, y) == widget;
+                self.drag(panel, widget, x, y);
+            }
+            if widget == Widget::Title && moved && !released {
+                // From here on, the system moves the window and keeps the mouse.
+                self.pressed = None;
+                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+            }
+        }
+
+        if released && let Some((panel, widget)) = self.pressed.take() {
+            if widget == Widget::Position
+                && let Some(position) = self.seeking.take()
+                && let Some(duration) = self.duration()
+            {
+                self.seek(position * duration as f32);
+            }
+            if self.hovered {
+                self.release(ctx, panel, widget, double);
+            }
+        }
+
+        if wheel != 0.0 {
+            match under {
+                Some((Panel::Playlist, ..)) if !self.config.playlist.shade => {
+                    let rows = (wheel.abs() / 40.0 * WHEEL_ROWS).ceil() as isize;
+                    self.scroll_by(if wheel > 0.0 { -rows } else { rows });
+                }
+                Some(_) => self.execute(ctx, Command::ChangeVolume(wheel / 40.0 * 0.04)),
+                None => {}
+            }
+        }
+    }
+
+    /// Item of the open menu of the playlist at a point of it.
+    pub(super) fn playlist_menu_item(&self, x: i32, y: i32) -> Option<i32> {
+        let menu = self.playlist_menu?;
+        let count = MENUS[menu].2;
+        let size = self.playlist_size();
+        (0..count).find(|&item| size.menu_item(menu, item, count).contains(x, y))
+    }
+
+    fn press_playlist_menu(&mut self, ctx: &egui::Context, under: Option<(Panel, i32, i32)>) {
+        let item = match under {
+            Some((Panel::Playlist, x, y)) => self.playlist_menu_item(x, y),
+            _ => None,
+        };
+        // Any click closes the menu.
+        let Some((menu, item)) = self.playlist_menu.take().zip(item) else {
+            return;
+        };
+        let command = match (menu, item) {
+            (0, 0) => Command::AddUrl,
+            (0, 1) => Command::Ask(Request::AddFolder),
+            (0, _) => Command::Ask(Request::AddFiles),
+            (1, 0) => Command::RemoveMissing,
+            (1, 1) => Command::ClearPlaylist,
+            (1, 2) => Command::CropToSelected,
+            (1, _) => Command::RemoveSelected,
+            (2, 0) => Command::InvertSelection,
+            (2, 1) => Command::SelectNone,
+            (2, _) => Command::SelectAll,
+            (3, 0) => Command::OpenMenu(Page::Sort),
+            (3, 1) => Command::ShowInfo,
+            (3, _) => Command::OpenMenu(Page::Main),
+            (_, 0) => Command::ClearPlaylist,
+            (_, 1) => Command::Ask(Request::SavePlaylist),
+            (_, _) => Command::Ask(Request::LoadPlaylist),
+        };
+        self.execute(ctx, command);
+    }
+
+    /// What happens as soon as the button is down.
+    fn press(&mut self, ctx: &egui::Context, panel: Panel, widget: Widget, modifiers: Modifiers) {
+        match widget {
+            Widget::Row(row) => {
+                let index = self.scroll + row as usize;
+                self.playlist
+                    .click(index, modifiers.command, modifiers.shift);
+            }
+            Widget::ScrollUp => self.scroll_by(-1),
+            Widget::ScrollDown => self.scroll_by(1),
+            Widget::Menu(menu) if panel == Panel::Playlist => {
+                self.playlist_menu = Some(menu);
+                self.pressed = None;
+            }
+            Widget::Options | Widget::ClutterO => self.open_menu(ctx, Page::Main),
+            _ => {}
+        }
+    }
+
+    /// Slides follow the pointer.
+    fn drag(&mut self, panel: Panel, widget: Widget, x: i32, y: i32) {
+        // Value of a slide whose thumb, `size` pixels long, is centered on the pointer.
+        let value = |at: i32, start: i32, size: i32, travel: i32| {
+            ((at - start) as f32 - size as f32 / 2.0).clamp(0.0, travel as f32) / travel as f32
+        };
+        match widget {
+            Widget::Volume => {
+                self.config.volume = if panel == Panel::Equalizer {
+                    let place = layout::EQ_SHADE_VOLUME;
+                    value(x, place.x, 3, place.w - 3)
+                } else {
+                    value(x, layout::VOLUME.x, 14, layout::VOLUME_TRAVEL)
+                };
+                self.apply_sound();
+                self.show_volume();
+            }
+            Widget::Balance => {
+                let value = if panel == Panel::Equalizer {
+                    let place = layout::EQ_SHADE_BALANCE;
+                    value(x, place.x, 3, place.w - 3)
+                } else {
+                    value(x, layout::BALANCE.x, 14, layout::BALANCE_TRAVEL)
+                };
+                let balance = value * 2.0 - 1.0;
+                // The center is easy to find again.
+                self.config.balance = if balance.abs() < 0.12 { 0.0 } else { balance };
+                self.apply_sound();
+                self.show_balance();
+            }
+            Widget::Position => {
+                if self.playback != Playback::Stopped && self.duration().is_some() {
+                    let position = if self.config.main_shade {
+                        let place = layout::SHADE_POSITION;
+                        value(x, place.x, 3, layout::SHADE_POSITION_TRAVEL)
+                    } else {
+                        value(x, layout::POSITION.x, 29, layout::POSITION_TRAVEL)
+                    };
+                    self.seeking = Some(position);
+                    self.show_seek(position);
+                }
+            }
+            Widget::EqSlider(slider) => {
+                let up = 1.0 - value(y, layout::EQ_TOP, 11, layout::EQ_TRAVEL);
+                let gain = slider_to_gain(up);
+                let gain = if gain.abs() < 0.5 { 0.0 } else { gain };
+                match slider {
+                    0 => self.config.equalizer.preamp = gain,
+                    band => self.config.equalizer.bands[band - 1] = gain,
+                }
+                self.apply_sound();
+                self.show_gain(slider);
+            }
+            Widget::Scroll => {
+                let size = self.playlist_size();
+                let at = value(y, size.list().y, 18, size.scroll_travel());
+                self.scroll = (at * self.scroll_max() as f32).round() as usize;
+            }
+            Widget::Resize => {
+                let (steps_x, steps_y) = PlaylistSize::steps_at(x, y);
+                self.config.playlist.steps_x = steps_x;
+                self.config.playlist.steps_y = steps_y;
+            }
+            _ => {}
+        }
+    }
+
+    /// A button is released where it was pressed.
+    fn release(&mut self, ctx: &egui::Context, panel: Panel, widget: Widget, double: bool) {
+        let shade = match panel {
+            Panel::Main => Command::ToggleMainShade,
+            Panel::Equalizer => Command::ToggleEqualizerShade,
+            Panel::Playlist => Command::TogglePlaylistShade,
+        };
+        let command = match widget {
+            Widget::Title if double => {
+                // Only on the title bar.
+                let y = ctx.input(|input| input.pointer.latest_pos().map_or(0.0, |p| p.y));
+                let scale = Scale::new(ctx, self.config.double_size);
+                let top = self.panels().into_iter().find(|(p, _)| *p == panel);
+                let top = top.map_or(0, |(_, rect)| rect.y);
+                if scale.pixel(Pos2::new(0.0, y)).1 - top >= layout::SHADE_HEIGHT {
+                    return;
+                }
+                shade
+            }
+            Widget::Shade => shade,
+            Widget::Minimize => Command::Minimize,
+            Widget::Close => match panel {
+                Panel::Main => Command::Exit,
+                Panel::Equalizer => Command::ToggleEqualizer,
+                Panel::Playlist => Command::TogglePlaylist,
+            },
+            Widget::ClutterA => Command::ToggleOnTop,
+            Widget::ClutterI => Command::ShowInfo,
+            Widget::ClutterD => Command::ToggleDoubleSize,
+            Widget::ClutterV => Command::OpenMenu(Page::Visualizer),
+            Widget::Time => Command::ToggleTime,
+            Widget::Visualizer => Command::SetVisualizer(self.config.visualizer.next()),
+            Widget::EqualizerButton => Command::ToggleEqualizer,
+            Widget::PlaylistButton => Command::TogglePlaylist,
+            Widget::Previous => Command::Previous,
+            Widget::Play => Command::Play,
+            Widget::Pause => Command::Pause,
+            Widget::Stop => Command::Stop,
+            Widget::Next => Command::Next,
+            Widget::Eject => Command::Ask(Request::OpenFiles),
+            Widget::Shuffle => Command::ToggleShuffle,
+            Widget::Repeat => Command::ToggleRepeat,
+            Widget::About => Command::ShowAbout,
+            Widget::EqOn => Command::ToggleEqualizerOn,
+            Widget::EqAuto => Command::ToggleEqualizerAuto,
+            Widget::EqPresets => Command::OpenMenu(Page::Presets),
+            Widget::Row(row) if double => Command::PlayIndex(self.scroll + row as usize),
+            _ => return,
+        };
+        self.execute(ctx, command);
+    }
+
+    /// The keys of Winamp.
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        let keys: Vec<(Key, Modifiers)> = ctx.input(|input| {
+            let events = input.events.iter();
+            events
+                .filter_map(|event| match event {
+                    egui::Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some((*key, *modifiers)),
+                    // Shortcuts that egui turns into something else.
+                    _ => None,
+                })
+                .collect()
+        });
+        for (key, modifiers) in keys {
+            if key == Key::Escape {
+                self.menu = None;
+                self.playlist_menu = None;
+            }
+            if let Some(command) = self.shortcut(key, modifiers) {
+                self.execute(ctx, command);
+            }
+        }
+    }
+
+    fn shortcut(&mut self, key: Key, modifiers: Modifiers) -> Option<Command> {
+        if modifiers.command {
+            return Some(match key {
+                Key::D => Command::ToggleDoubleSize,
+                Key::T => Command::ToggleTime,
+                Key::W => Command::ToggleMainShade,
+                Key::Q => Command::Exit,
+                Key::A if self.active == Panel::Playlist => Command::SelectAll,
+                Key::A => Command::ToggleOnTop,
+                Key::I if self.active == Panel::Playlist => Command::InvertSelection,
+                Key::N if self.active == Panel::Playlist => Command::ClearPlaylist,
+                Key::O if self.active == Panel::Playlist => Command::Ask(Request::LoadPlaylist),
+                Key::S if self.active == Panel::Playlist => Command::Ask(Request::SavePlaylist),
+                _ => return None,
+            });
+        }
+        if modifiers.alt {
+            return Some(match key {
+                Key::E => Command::TogglePlaylist,
+                Key::G => Command::ToggleEqualizer,
+                Key::S => Command::OpenMenu(Page::Skins),
+                Key::F => Command::OpenMenu(Page::Main),
+                Key::Num3 => Command::ShowInfo,
+                _ => return None,
+            });
+        }
+        if self.active == Panel::Playlist {
+            match key {
+                Key::Delete => return Some(Command::RemoveSelected),
+                Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown => {
+                    self.move_selection(key, modifiers.shift);
+                    return None;
+                }
+                Key::Enter => {
+                    let entries = self.playlist.entries();
+                    let index = entries.iter().position(|e| self.playlist.is_selected(e.id));
+                    return index.map(Command::PlayIndex);
+                }
+                _ => {}
+            }
+        }
+        Some(match key {
+            Key::Z => Command::Previous,
+            Key::X => Command::Play,
+            Key::C => Command::Pause,
+            Key::V => Command::Stop,
+            Key::B => Command::Next,
+            Key::L if modifiers.shift => Command::Ask(Request::OpenFolder),
+            Key::L => Command::Ask(Request::OpenFiles),
+            Key::R => Command::ToggleRepeat,
+            Key::S => Command::ToggleShuffle,
+            Key::ArrowLeft => Command::SeekBy(-5.0),
+            Key::ArrowRight => Command::SeekBy(5.0),
+            Key::ArrowUp => Command::ChangeVolume(0.02),
+            Key::ArrowDown => Command::ChangeVolume(-0.02),
+            _ => return None,
+        })
+    }
+
+    fn move_selection(&mut self, key: Key, extend: bool) {
+        let entries = self.playlist.entries();
+        let Some(last) = entries.len().checked_sub(1) else {
+            return;
+        };
+        let page = self.playlist_size().rows();
+        let is_selected = |index: &usize| self.playlist.is_selected(entries[*index].id);
+        let up = matches!(key, Key::ArrowUp | Key::PageUp);
+        let from = if up {
+            (0..=last).find(is_selected)
+        } else {
+            (0..=last).rfind(is_selected)
+        };
+        let index = match (from, key) {
+            (None, _) => self.playlist.current_index().unwrap_or(0),
+            (Some(from), Key::ArrowUp) => from.saturating_sub(1),
+            (Some(from), Key::PageUp) => from.saturating_sub(page),
+            (Some(from), Key::ArrowDown) => from + 1,
+            (Some(from), _) => from + page,
+        };
+        let index = index.min(last);
+        self.playlist.click(index, false, extend);
+        self.reveal(index);
+    }
+
+    // Lines of the playlist on the screen
+
+    pub(super) fn scroll_max(&self) -> usize {
+        let rows = self.playlist_size().rows();
+        self.playlist.entries().len().saturating_sub(rows)
+    }
+
+    fn scroll_by(&mut self, rows: isize) {
+        self.scroll = self
+            .scroll
+            .saturating_add_signed(rows)
+            .min(self.scroll_max());
+    }
+
+    fn reveal(&mut self, index: usize) {
+        let rows = self.playlist_size().rows().max(1);
+        self.scroll = self.scroll.clamp((index + 1).saturating_sub(rows), index);
+    }
+
+    pub(super) fn reveal_current(&mut self) {
+        if let Some(index) = self.playlist.current_index() {
+            self.reveal(index);
+        }
+    }
+}

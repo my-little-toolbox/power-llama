@@ -1,0 +1,100 @@
+language-name = English
+
+# Menu
+menu-back = Back
+menu-open-files = Play files...
+menu-open-folder = Play folder...
+menu-file-info = File info...
+menu-equalizer = Equalizer
+menu-playlist = Playlist
+menu-shade = Windowshade mode
+menu-double-size = Double size
+menu-always-on-top = Always on top
+menu-time-remaining = Show time remaining
+menu-skins = Skins
+menu-skin-default = Default skin
+menu-skin-load = Load skin...
+menu-skins-folder = Open the skins folder
+menu-visualizer = Visualization
+menu-visualizer-spectrum = Spectrum analyzer
+menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-off = Off
+menu-language = Language
+menu-language-system = System language
+menu-auto-update = Update automatically
+menu-check-updates = Check for updates...
+menu-about = About Power Llama...
+menu-exit = Exit
+
+# Equalizer presets
+menu-preset-load = Load preset...
+menu-preset-save = Save preset...
+
+# Playlist
+menu-sort-title = Sort by title
+menu-sort-path = Sort by path and file name
+menu-reverse = Reverse the list
+menu-randomize = Randomize the list
+
+# File dialogs
+dialog-audio = Audio files and playlists
+dialog-playlists = Playlists
+dialog-skins = Winamp skins
+dialog-presets = Equalizer presets
+
+# Display of the main window
+display-volume = Volume: { $percent }%
+display-balance-center = Balance: center
+display-balance-left = Balance: { $percent }% left
+display-balance-right = Balance: { $percent }% right
+display-seek = Seek to: { $position }/{ $duration } ({ $percent }%)
+display-equalizer = EQ: { $band } { $gain } dB
+display-preamp = Preamp
+display-skin = Skin: { $name }
+display-on = on
+display-off = off
+display-shuffle = Shuffle: { $state }
+display-repeat = Repeat: { $state }
+display-cannot-play = Cannot play { $file }: { $error }
+display-cannot-load-skin = Cannot load the skin: { $error }
+display-cannot-save = Cannot save: { $error }
+display-cannot-read = Cannot read the file
+display-no-stream = Internet addresses are not supported yet
+display-no-auto = Automatic presets are not supported yet
+display-updated = Power Llama { $version } is installed: restart to use it
+
+# File info
+info-title = File info
+info-file = File
+info-artist = Artist
+info-song = Title
+info-album = Album
+info-duration = Duration
+info-format = Format
+info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
+    [1] mono
+    [2] stereo
+   *[other] { $channels } channels
+}
+info-none = No file
+
+# About and updates
+about-title = About Power Llama
+about-description = An audio player that works like Winamp.
+about-disclaimer = Not affiliated with Winamp or its owners.
+update-check = Check for updates
+update-checking = Checking for updates...
+update-up-to-date = This is the latest version.
+update-none = No version has been published yet.
+update-available = Version { $version } is available.
+update-install = Install
+update-page = Open the download page
+update-downloading = Downloading version { $version }: { $percent }%
+update-installed = Version { $version } is installed.
+update-restart = Restart now
+update-failed = The update failed: { $error }
+error-network = GitHub cannot be reached ({ $detail })
+error-status = GitHub answered with error { $detail }
+error-answer = the answer of GitHub is not understood
+error-damaged = the downloaded file is damaged, nothing was changed
+error-write = { $detail } cannot be replaced

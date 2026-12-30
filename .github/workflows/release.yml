@@ -1,0 +1,43 @@
+# A tag vX.Y.Z, made by packaging/release.sh, builds the AppImage and publishes it in a GitHub
+# release. That is where the program looks for its updates (src/update/).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag is the version of Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "::error::Cargo.toml says $version"; exit 1; }
+          ./packaging/release.sh --notes "$version" >/dev/null
+      - uses: ./.github/actions/appimage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-linux
+          path: target/package/*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: ./packaging/release.sh --notes "${GITHUB_REF_NAME#v}" >notes.md
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Power Llama $GITHUB_REF_NAME" --notes-file notes.md packages/*
+        env:
+          GH_TOKEN: ${{ github.token }}

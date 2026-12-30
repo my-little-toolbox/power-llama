@@ -1,0 +1,529 @@
+//! The application: its state, and what each command does.
+
+mod command;
+mod dialogs;
+mod files;
+mod input;
+mod menu;
+mod view;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+
+use crate::audio::equalizer::{self, FREQUENCIES};
+use crate::audio::{Engine, Event};
+use crate::config::{self, Config, Folders};
+use crate::i18n::I18n;
+use crate::playlist::formats;
+use crate::playlist::metadata::{Metadata, Reader};
+use crate::playlist::{Playlist, Step};
+use crate::render::duration_text;
+use crate::render::layout::Widget;
+use crate::render::main_window::Playback;
+use crate::skin::Skin;
+use crate::update::{self, Updater};
+use crate::visualizer::Visualizer;
+use files::{Choice, Dialogs};
+use menu::Menu;
+
+const NAME: &str = "Power Llama";
+/// Also the name of the launcher, for the icon of the window.
+const APP_ID: &str = "power-llama";
+/// How long a message replaces the title.
+const MESSAGE: Duration = Duration::from_secs(4);
+
+pub fn run(files: Vec<PathBuf>) -> eframe::Result {
+    let folders = Folders::new();
+    let config = Config::load(&folders.config_file());
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/power-llama.png"));
+    let level = if config.always_on_top {
+        egui::WindowLevel::AlwaysOnTop
+    } else {
+        egui::WindowLevel::Normal
+    };
+    let viewport = egui::ViewportBuilder::default()
+        .with_title(NAME)
+        .with_app_id(APP_ID)
+        .with_icon(icon.unwrap_or_default())
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(false)
+        .with_window_level(level)
+        .with_inner_size(view::initial_size(&config));
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
+    let create = move |context: &eframe::CreationContext<'_>| {
+        let app = App::new(&context.egui_ctx, folders, config, files);
+        Ok(Box::new(app) as Box<dyn eframe::App>)
+    };
+    eframe::run_native(APP_ID, options, Box::new(create))
+}
+
+/// The three parts of the window, from top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Panel {
+    Main,
+    Equalizer,
+    Playlist,
+}
+
+struct App {
+    config: Config,
+    /// What the file has.
+    saved: Config,
+    changed: Option<Instant>,
+    playlist_changed: bool,
+    folders: Folders,
+    i18n: I18n,
+    skin: Skin,
+
+    engine: Engine,
+    reader: Reader,
+    playlist: Playlist,
+    playback: Playback,
+    /// About the current entry.
+    metadata: Metadata,
+    /// Files that failed in a row.
+    failures: usize,
+    visualizer: Visualizer,
+
+    /// Part that receives the keyboard.
+    active: Panel,
+    pressed: Option<(Panel, Widget)>,
+    /// Shown pressed only while the pointer is on it.
+    hovered: bool,
+    /// Position chosen on the slide, until it is released.
+    seeking: Option<f32>,
+    /// First line of the playlist on the screen.
+    scroll: usize,
+    /// Open menu at the bottom of the playlist.
+    playlist_menu: Option<usize>,
+    message: Option<(String, Instant)>,
+    started: Instant,
+    textures: view::Textures,
+    window_title: String,
+
+    menu: Option<Menu>,
+    about: bool,
+    info: bool,
+    dialogs: Dialogs,
+    updater: Updater,
+    seen_update: update::State,
+}
+
+impl App {
+    fn new(ctx: &egui::Context, folders: Folders, config: Config, files: Vec<PathBuf>) -> Self {
+        // Everything has the size decided by the skin.
+        ctx.options_mut(|options| options.zoom_with_keyboard = false);
+        let wake = || {
+            let ctx = ctx.clone();
+            move || ctx.request_repaint()
+        };
+        let mut app = Self {
+            saved: config.clone(),
+            changed: None,
+            playlist_changed: false,
+            folders,
+            i18n: I18n::new(config.language.as_deref()),
+            skin: Skin::builtin(),
+            engine: Engine::new(wake()),
+            reader: Reader::new(wake()),
+            playlist: Playlist::default(),
+            playback: Playback::Stopped,
+            metadata: Metadata::default(),
+            failures: 0,
+            visualizer: Visualizer::default(),
+            active: Panel::Main,
+            pressed: None,
+            hovered: false,
+            seeking: None,
+            scroll: 0,
+            playlist_menu: None,
+            message: None,
+            started: Instant::now(),
+            textures: view::Textures::default(),
+            window_title: NAME.to_owned(),
+            menu: None,
+            about: false,
+            info: false,
+            dialogs: Dialogs::new(wake()),
+            updater: Updater::new(wake()),
+            seen_update: update::State::Idle,
+            config,
+        };
+        app.visualizer.mode = app.config.visualizer;
+        app.apply_sound();
+        if let Some(path) = app.config.skin.clone()
+            && let Err(e) = Skin::load(&path).map(|skin| app.skin = skin)
+        {
+            app.show(
+                app.i18n
+                    .format("display-cannot-load-skin", &[("error", &e.to_string())]),
+            );
+        }
+        let (skins, music): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| config::is_skin(p));
+        if let Some(skin) = skins.first() {
+            app.load_skin(skin);
+        }
+        if music.is_empty() {
+            app.add(&[app.folders.playlist_file()]);
+            app.playlist_changed = false;
+        } else {
+            app.open(&music);
+        }
+        if app.config.auto_update && app.updater.program.is_some() {
+            app.updater.check(true);
+        }
+        app
+    }
+
+    /// Shows a message in the place of the title for a while.
+    fn show(&mut self, message: String) {
+        self.message = Some((message, Instant::now()));
+    }
+
+    fn apply_sound(&self) {
+        self.engine
+            .set_volume(self.config.volume, self.config.balance);
+        self.engine.set_equalizer(self.config.equalizer.settings());
+    }
+
+    // Playing
+
+    /// Replaces the playlist and plays it.
+    fn open(&mut self, paths: &[PathBuf]) {
+        self.playlist.clear();
+        self.scroll = 0;
+        if self.add(paths) > 0 {
+            let first = self.playlist.entries()[0].id;
+            self.play(first);
+        }
+    }
+
+    fn add(&mut self, paths: &[PathBuf]) -> usize {
+        let count = paths
+            .iter()
+            .filter(|path| path.exists())
+            .map(|path| self.playlist.add(path))
+            .sum();
+        let entries = self.playlist.entries();
+        for entry in &entries[entries.len() - count..] {
+            self.reader.request(entry.id, &entry.path);
+        }
+        self.playlist_changed = true;
+        count
+    }
+
+    fn play(&mut self, id: u64) {
+        let Some(entry) = self.playlist.entry(id) else {
+            return;
+        };
+        self.engine.play(id, &entry.path);
+        self.reader.request(id, &entry.path);
+        self.metadata = Metadata {
+            seconds: entry.seconds,
+            ..Metadata::default()
+        };
+        self.playlist.set_current(id);
+        self.playback = Playback::Playing;
+        self.seeking = None;
+        self.started = Instant::now();
+        self.reveal_current();
+    }
+
+    fn stop(&mut self) {
+        self.engine.stop();
+        self.playback = Playback::Stopped;
+        self.seeking = None;
+        self.visualizer.clear();
+    }
+
+    fn pause(&mut self, paused: bool) {
+        self.engine.pause(paused);
+        self.playback = if paused {
+            Playback::Paused
+        } else {
+            Playback::Playing
+        };
+    }
+
+    fn go(&mut self, step: Step) {
+        let (random, repeat) = (self.config.shuffle, self.config.repeat);
+        if let Some(id) = self.playlist.neighbor(step, random, repeat) {
+            if self.playback == Playback::Stopped {
+                self.playlist.set_current(id);
+                self.metadata = Metadata::default();
+                self.reveal_current();
+            } else {
+                self.play(id);
+            }
+        } else if step == Step::Next && self.playback != Playback::Stopped {
+            self.stop();
+        }
+    }
+
+    /// Duration of the current file in seconds.
+    fn duration(&self) -> Option<u64> {
+        self.metadata
+            .seconds
+            .or(self.playlist.current()?.seconds)
+            .filter(|seconds| *seconds > 0)
+    }
+
+    fn seek(&mut self, seconds: f32) {
+        if self.playback == Playback::Stopped {
+            return;
+        }
+        let end = self.duration().map_or(f32::MAX, |d| d as f32);
+        let position = Duration::from_secs_f32(seconds.clamp(0.0, end.min(1e6)));
+        self.engine.seek(position);
+    }
+
+    fn poll(&mut self) {
+        while let Some(event) = self.engine.next_event() {
+            let current = self.playlist.current().map(|entry| entry.id);
+            match event {
+                Event::Started(id, duration) if Some(id) == current => {
+                    self.failures = 0;
+                    if let Some(duration) = duration {
+                        self.metadata.seconds = Some(duration.as_secs());
+                    }
+                }
+                Event::Finished(id) if Some(id) == current => {
+                    self.go(Step::Next);
+                }
+                // The current entry was removed from the list while it played.
+                Event::Finished(_) if current.is_none() => self.go(Step::Next),
+                Event::Failed(id, error) if Some(id) == current => self.failed(&error),
+                _ => {}
+            }
+        }
+        while let Some((id, metadata)) = self.reader.next_result() {
+            self.playlist.set_metadata(id, &metadata);
+            if self.playlist.current().is_some_and(|entry| entry.id == id) {
+                let seconds = metadata.seconds.or(self.metadata.seconds);
+                self.metadata = Metadata {
+                    seconds,
+                    ..metadata
+                };
+            }
+        }
+        while let Some(choice) = self.dialogs.next() {
+            self.chosen(choice);
+        }
+        let update = self.updater.state();
+        if update != self.seen_update {
+            if let update::State::Installed(version) = &update {
+                self.show(self.i18n.format("display-updated", &[("version", version)]));
+            }
+            self.seen_update = update;
+        }
+    }
+
+    fn failed(&mut self, error: &str) {
+        let file = self.playlist.current().map(|entry| entry.title.clone());
+        let values = [("file", file.as_deref().unwrap_or("")), ("error", error)];
+        self.show(self.i18n.format("display-cannot-play", &values));
+        self.failures += 1;
+        // Goes on with the next file, unless none of them plays.
+        if self.failures < self.playlist.entries().len() {
+            self.go(Step::Next);
+        } else {
+            self.failures = 0;
+            self.stop();
+        }
+    }
+
+    fn chosen(&mut self, choice: Choice) {
+        let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
+            return match choice {
+                Choice::Skin(path) => self.load_skin(&path),
+                Choice::SavePlaylist(path) => {
+                    let result = formats::write(&path, self.playlist.entries());
+                    self.report(result);
+                }
+                Choice::LoadPreset(path) => self.load_preset(&path),
+                Choice::SavePreset(path) => self.save_preset(&path),
+                Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
+            };
+        };
+        self.config.folder = paths
+            .first()
+            .and_then(|path| Some(path.parent()?.to_owned()));
+        match &choice {
+            Choice::Open(paths) => self.open(paths),
+            _ => _ = self.add(paths),
+        }
+    }
+
+    fn report(&mut self, result: std::io::Result<()>) {
+        if let Err(e) = result {
+            self.show(
+                self.i18n
+                    .format("display-cannot-save", &[("error", &e.to_string())]),
+            );
+        }
+    }
+
+    // Skins and presets
+
+    fn load_skin(&mut self, path: &Path) {
+        match Skin::load(path) {
+            Ok(skin) => {
+                self.skin = skin;
+                let installed = self.folders.install_skin(path);
+                self.config.skin = Some(installed.unwrap_or_else(|_| path.to_owned()));
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                self.show(self.i18n.format("display-skin", &[("name", &name)]));
+            }
+            Err(e) => {
+                let error = e.to_string();
+                self.show(
+                    self.i18n
+                        .format("display-cannot-load-skin", &[("error", &error)]),
+                );
+            }
+        }
+    }
+
+    fn load_preset(&mut self, path: &Path) {
+        let presets = std::fs::read(path)
+            .ok()
+            .and_then(|b| equalizer::read_eqf(&b));
+        let Some(preset) = presets.and_then(|presets| presets.into_iter().next()) else {
+            self.show(self.i18n.text("display-cannot-read"));
+            return;
+        };
+        self.config.equalizer.preamp = preset.preamp;
+        self.config.equalizer.bands = preset.bands;
+        self.apply_sound();
+    }
+
+    fn save_preset(&mut self, path: &Path) {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let bytes = equalizer::write_eqf(&equalizer::Preset {
+            name: name.into_owned(),
+            bands: self.config.equalizer.bands,
+            preamp: self.config.equalizer.preamp,
+        });
+        self.report(std::fs::write(path, bytes));
+    }
+
+    // Messages of the slides
+
+    fn show_volume(&mut self) {
+        let percent = format!("{:.0}", self.config.volume * 100.0);
+        self.show(self.i18n.format("display-volume", &[("percent", &percent)]));
+    }
+
+    fn show_balance(&mut self) {
+        let percent = format!("{:.0}", self.config.balance.abs() * 100.0);
+        let key = if percent == "0" {
+            "display-balance-center"
+        } else if self.config.balance < 0.0 {
+            "display-balance-left"
+        } else {
+            "display-balance-right"
+        };
+        self.show(self.i18n.format(key, &[("percent", &percent)]));
+    }
+
+    fn show_seek(&mut self, position: f32) {
+        let duration = self.duration().unwrap_or(0);
+        let values = [
+            (
+                "position",
+                duration_text((position * duration as f32) as u64),
+            ),
+            ("duration", duration_text(duration)),
+            ("percent", format!("{:.0}", position * 100.0)),
+        ];
+        let values = values.each_ref().map(|(key, value)| (*key, value.as_str()));
+        self.show(self.i18n.format("display-seek", &values));
+    }
+
+    /// `slider`: 0 is the preamp, then the bands.
+    fn show_gain(&mut self, slider: usize) {
+        let equalizer = &self.config.equalizer;
+        let (band, gain) = if slider == 0 {
+            (self.i18n.text("display-preamp"), equalizer.preamp)
+        } else {
+            let band = match FREQUENCIES[slider - 1] {
+                f if f >= 1000.0 => format!("{}KHz", f / 1000.0),
+                f => format!("{f}Hz"),
+            };
+            (band, equalizer.bands[slider - 1])
+        };
+        let values = [("band", band.as_str()), ("gain", &format!("{gain:+.1}"))];
+        self.show(self.i18n.format("display-equalizer", &values));
+    }
+
+    fn show_state(&mut self, key: &str, on: bool) {
+        let state = self
+            .i18n
+            .text(if on { "display-on" } else { "display-off" });
+        self.show(self.i18n.format(key, &[("state", &state)]));
+    }
+
+    // Saving
+
+    fn save_later(&mut self, ctx: &egui::Context) {
+        if self.config == self.saved && !self.playlist_changed {
+            self.changed = None;
+            return;
+        }
+        let since = *self.changed.get_or_insert_with(Instant::now);
+        if since.elapsed() >= config::SAVE_DELAY && self.pressed.is_none() {
+            self.save();
+        } else {
+            ctx.request_repaint_after(config::SAVE_DELAY);
+        }
+    }
+
+    fn save(&mut self) {
+        self.changed = None;
+        if self.config != self.saved {
+            let result = self.config.save(&self.folders.config_file());
+            self.report(result);
+            // Even after a failure: not again until the next change.
+            self.saved = self.config.clone();
+        }
+        if std::mem::take(&mut self.playlist_changed) {
+            let path = self.folders.playlist_file();
+            let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+            let result = folder.and_then(|()| formats::write(&path, self.playlist.entries()));
+            self.report(result);
+        }
+    }
+}
+
+impl eframe::App for App {
+    /// Also called while the window is minimized: the music goes on to the next file.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll();
+        self.save_later(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let scale = view::Scale::new(&ctx, self.config.double_size);
+        self.handle_input(&ctx, scale);
+        self.update_visualizer(&ctx);
+        self.paint(ui, scale);
+        self.show_menu(&ctx);
+        self.show_dialogs(&ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        // The parts that skins cut show what is behind.
+        [0.0; 4]
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.save();
+    }
+}

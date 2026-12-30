@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Power Llama
+GenericName=Audio player
+GenericName[fr]=Lecteur audio
+Comment=Plays music like Winamp, with its classic skins
+Comment[fr]=Lit la musique comme Winamp, avec ses thèmes classiques
+Exec=power-llama %F
+Icon=power-llama
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;mp3;winamp;skin;playlist;
+Keywords[fr]=musique;mp3;winamp;thème;liste de lecture;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/mp4;audio/aac;audio/x-aiff;audio/x-mpegurl;audio/x-scpls;inode/directory;
+# Same name as the app_id of the window (src/app/mod.rs).
+StartupWMClass=power-llama

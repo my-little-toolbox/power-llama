@@ -1,0 +1,61 @@
+[package]
+name = "power-llama"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "A cross-platform audio player that works like Winamp and loads its classic skins"
+license = "MIT"
+repository = "https://github.com/my-little-toolbox/power-llama"
+default-run = "power-llama"
+
+[dependencies]
+directories = "6"
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
+fluent-bundle = "0.16"
+image = { version = "0.25.10", default-features = false, features = ["bmp", "png"] }
+lofty = "0.26"
+pollster = "0.4"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland", "pollster"] }
+rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-aac", "symphonia-adpcm", "symphonia-aiff", "symphonia-alac", "symphonia-flac", "symphonia-isomp4", "symphonia-mp1", "symphonia-mp2", "symphonia-mp3", "symphonia-ogg", "symphonia-pcm", "symphonia-vorbis", "symphonia-wav"] }
+rustfft = "6.4"
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sys-locale = "0.3"
+toml = "1"
+unic-langid = "0.9"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+# Replaces a running .exe or Mach-O binary. An AppImage is a plain file: see src/update/install.rs.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+self-replace = "1.5"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+# Decoding is far too slow without optimizations. Only there: the whole takes minutes.
+[profile.dev.package.symphonia-core]
+opt-level = 3
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+[profile.dev.package.symphonia-codec-alac]
+opt-level = 3
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.dev.package.rodio]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3

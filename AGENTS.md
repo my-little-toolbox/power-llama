@@ -1,0 +1,56 @@
+# AGENTS.md - Power Llama
+
+An audio player in Rust + egui (eframe) that reproduces Winamp 2.x: same layout to the pixel, same
+keys, same skins. `README.md` describes the features, GitHub milestones what is left to do.
+
+## Expectations
+
+- Answer the owner **in French**. Code, comments, documentation, commits and issues are **in
+  English**. The interface is in English and translated, French first.
+- Faithful to Winamp: when in doubt, do what Winamp 2.x does.
+- Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.
+- Never include a file of Winamp or someone's skin: not even in tests.
+- `cargo run` works at once. `Cargo.lock` is versioned.
+
+## Code
+
+| Folder | Content |
+| --- | --- |
+| `src/skin/` | reads `.wsz` files; `sprites.rs` has the place of each element in the bitmaps; `builtin.rs` draws the default skin |
+| `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
+| `src/audio/` | a thread that plays (`mod.rs`); equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
+| `src/playlist/` | list, playlist files, metadata |
+| `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui |
+| `src/update/` | looks for a release, checks it and installs it |
+
+- `skin/` and `render/` do not depend on egui: they are tested without a screen.
+- Everything that buttons, menus and keys do goes through `Command` (`src/app/command.rs`).
+- The pixels of a skin are always whole pixels of the screen (`Scale`, `src/app/view.rs`).
+
+## Translations
+
+Texts are in `locales/<code>/main.ftl` ([Fluent](https://projectfluent.org)). For a new language,
+copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
+languages have the same keys and variables. Texts drawn on skins are not translated.
+
+## Checks
+
+```bash
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+```
+
+To see the interface without disturbing the desktop, run it in `Xvfb` with a window manager and a
+`HOME` of its own, and `volume = 0.0` in its `config.toml`.
+
+## Versions
+
+`X.Y.Z` (Semantic Versioning), in `Cargo.toml`. Changes are written in the `[Unreleased]` section
+of `CHANGELOG.md`. Then, on `master`:
+
+```bash
+packaging/release.sh X.Y.Z && git push --follow-tags
+```
+
+The tag starts `release.yml`, which publishes the AppImage. The running programs look for
+`power-llama-X.Y.Z-linux-<arch>.AppImage` in the latest release: never rename the packages without
+changing `package_name` (`src/update/install.rs`).

@@ -1,0 +1,336 @@
+//! The menu. It is a window of its own: the others are too small to contain it.
+
+use std::path::PathBuf;
+
+use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Vec2};
+
+use super::App;
+use super::command::Command;
+use super::files::Request;
+use crate::audio::equalizer::PRESETS;
+use crate::i18n::languages;
+use crate::visualizer::Mode;
+
+const WIDTH: f32 = 250.0;
+const ITEM: f32 = 22.0;
+const SEPARATOR: f32 = 7.0;
+const BORDER: f32 = 3.0;
+const MAX_HEIGHT: f32 = 480.0;
+/// The pointer must not be on an item when the menu opens on its other side.
+const GAP: f32 = 4.0;
+
+const FACE: Color32 = Color32::from_rgb(44, 40, 54);
+const EDGE: Color32 = Color32::from_rgb(128, 120, 146);
+const TEXT: Color32 = Color32::from_rgb(226, 220, 238);
+const LIT: Color32 = Color32::from_rgb(255, 180, 50);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page {
+    Main,
+    Skins,
+    Visualizer,
+    Language,
+    Presets,
+    Sort,
+}
+
+pub struct Menu {
+    page: Page,
+    /// On the screen. `None`: the system decides (Wayland).
+    position: Option<Pos2>,
+    /// It closes when it loses the focus, which it does not have at first.
+    had_focus: bool,
+    skins: Vec<(String, PathBuf)>,
+}
+
+enum Item {
+    Separator,
+    Action(String, Command),
+    Check(String, bool, Command),
+    Submenu(String, Page),
+}
+
+impl App {
+    pub(super) fn open_menu(&mut self, ctx: &egui::Context, page: Page) {
+        let position = ctx.input(|input| {
+            let origin = input.viewport().inner_rect?.min;
+            Some(origin + input.pointer.latest_pos()?.to_vec2())
+        });
+        self.menu = Some(Menu {
+            page,
+            position,
+            had_focus: false,
+            skins: self.folders.installed_skins(),
+        });
+    }
+
+    fn menu_items(&self, menu: &Menu) -> Vec<Item> {
+        use Item::*;
+        let text = |key: &str| self.i18n.text(key);
+        let config = &self.config;
+        let mut items = match menu.page {
+            Page::Main => {
+                return vec![
+                    Action(text("menu-open-files"), Command::Ask(Request::OpenFiles)),
+                    Action(text("menu-open-folder"), Command::Ask(Request::OpenFolder)),
+                    Action(text("menu-file-info"), Command::ShowInfo),
+                    Separator,
+                    Check(
+                        text("menu-equalizer"),
+                        config.equalizer.visible,
+                        Command::ToggleEqualizer,
+                    ),
+                    Check(
+                        text("menu-playlist"),
+                        config.playlist.visible,
+                        Command::TogglePlaylist,
+                    ),
+                    Check(
+                        text("menu-shade"),
+                        config.main_shade,
+                        Command::ToggleMainShade,
+                    ),
+                    Check(
+                        text("menu-double-size"),
+                        config.double_size,
+                        Command::ToggleDoubleSize,
+                    ),
+                    Check(
+                        text("menu-always-on-top"),
+                        config.always_on_top,
+                        Command::ToggleOnTop,
+                    ),
+                    Check(
+                        text("menu-time-remaining"),
+                        config.time_remaining,
+                        Command::ToggleTime,
+                    ),
+                    Separator,
+                    Submenu(text("menu-skins"), Page::Skins),
+                    Submenu(text("menu-visualizer"), Page::Visualizer),
+                    Submenu(text("menu-language"), Page::Language),
+                    Separator,
+                    Check(
+                        text("menu-auto-update"),
+                        config.auto_update,
+                        Command::ToggleAutoUpdate,
+                    ),
+                    Action(text("menu-check-updates"), Command::CheckUpdates),
+                    Action(text("menu-about"), Command::ShowAbout),
+                    Separator,
+                    Action(text("menu-exit"), Command::Exit),
+                ];
+            }
+            Page::Skins => {
+                let mut items = vec![
+                    Action(text("menu-skin-load"), Command::Ask(Request::LoadSkin)),
+                    Action(text("menu-skins-folder"), Command::OpenSkinsFolder),
+                    Separator,
+                    Check(
+                        text("menu-skin-default"),
+                        config.skin.is_none(),
+                        Command::SetSkin(None),
+                    ),
+                ];
+                items.extend(menu.skins.iter().map(|(name, path)| {
+                    let chosen = config.skin.as_ref() == Some(path);
+                    Check(name.clone(), chosen, Command::SetSkin(Some(path.clone())))
+                }));
+                items
+            }
+            Page::Visualizer => [
+                ("menu-visualizer-spectrum", Mode::Spectrum),
+                ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
+                ("menu-visualizer-off", Mode::Off),
+            ]
+            .map(|(key, mode)| {
+                let chosen = config.visualizer == mode;
+                Check(text(key), chosen, Command::SetVisualizer(mode))
+            })
+            .into(),
+            Page::Language => {
+                let system = config.language.is_none();
+                let mut items = vec![Check(
+                    text("menu-language-system"),
+                    system,
+                    Command::SetLanguage(None),
+                )];
+                items.extend(languages().into_iter().map(|(code, name)| {
+                    let chosen = config.language.as_deref() == Some(code);
+                    Check(name, chosen, Command::SetLanguage(Some(code)))
+                }));
+                items
+            }
+            Page::Presets => {
+                let mut items = vec![
+                    Action(text("menu-preset-load"), Command::Ask(Request::LoadPreset)),
+                    Action(text("menu-preset-save"), Command::Ask(Request::SavePreset)),
+                    Separator,
+                ];
+                items.extend(PRESETS.iter().enumerate().map(|(i, (name, bands))| {
+                    let chosen = config.equalizer.bands == *bands;
+                    Check((*name).to_owned(), chosen, Command::SetPreset(i))
+                }));
+                return items;
+            }
+            Page::Sort => {
+                return vec![
+                    Action(text("menu-sort-title"), Command::SortByTitle),
+                    Action(text("menu-sort-path"), Command::SortByPath),
+                    Separator,
+                    Action(text("menu-reverse"), Command::Reverse),
+                    Action(text("menu-randomize"), Command::Randomize),
+                ];
+            }
+        };
+        items.insert(0, Submenu(text("menu-back"), Page::Main));
+        items.insert(1, Separator);
+        items
+    }
+
+    pub(super) fn show_menu(&mut self, ctx: &egui::Context) {
+        let Some(mut menu) = self.menu.take() else {
+            return;
+        };
+        let items = self.menu_items(&menu);
+        let height = |item: &Item| match item {
+            Item::Separator => SEPARATOR,
+            _ => ITEM,
+        };
+        let content: f32 = items.iter().map(height).sum();
+        let size = Vec2::new(WIDTH, (content + 2.0 * BORDER).min(MAX_HEIGHT));
+
+        let mut builder = egui::ViewportBuilder::default()
+            .with_title("Power Llama")
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_taskbar(false)
+            .with_always_on_top()
+            .with_window_type(egui::X11WindowType::PopupMenu)
+            .with_inner_size(size);
+        if let Some(position) = menu.position {
+            builder = builder.with_position(inside(ctx, position, size));
+        }
+
+        let mut clicked = None;
+        let id = egui::ViewportId::from_hash_of("menu");
+        let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
+            let area = ui.max_rect();
+            ui.painter().rect_filled(area, CornerRadius::ZERO, FACE);
+            let edge = Stroke::new(1.0, EDGE);
+            ui.painter()
+                .rect_stroke(area, CornerRadius::ZERO, edge, egui::StrokeKind::Inside);
+            let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(BORDER)));
+            inner.spacing_mut().item_spacing = Vec2::ZERO;
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(&mut inner, |ui| {
+                    for item in &items {
+                        if show_item(ui, item) {
+                            clicked = Some(item);
+                        }
+                    }
+                });
+            let (focused, close) = ui.input(|input| {
+                let close = input.key_pressed(egui::Key::Escape);
+                (input.focused, close || input.viewport().close_requested())
+            });
+            let lost = menu.had_focus && !focused;
+            menu.had_focus |= focused;
+            !(close || lost)
+        });
+
+        match clicked {
+            Some(Item::Action(_, command) | Item::Check(_, _, command)) => {
+                let command = command.clone();
+                self.execute(ctx, command);
+            }
+            Some(Item::Submenu(_, page)) => {
+                menu.page = *page;
+                self.menu = Some(menu);
+                ctx.request_repaint();
+            }
+            _ if open => self.menu = Some(menu),
+            _ => {}
+        }
+    }
+}
+
+/// Keeps the menu on the screen of the window.
+fn inside(ctx: &egui::Context, position: Pos2, size: Vec2) -> Pos2 {
+    // Its origin is unknown: only right when the window is on the first screen, and then the
+    // menu opens on the other side of the pointer rather than over the edge.
+    let Some(screen) = ctx.input(|input| input.viewport().monitor_size) else {
+        return position;
+    };
+    let fit = |at: f32, size: f32, end: f32| {
+        if at < end && at + size > end {
+            (at - size - GAP).max(0.0)
+        } else {
+            at
+        }
+    };
+    Pos2::new(
+        fit(position.x, size.x, screen.x),
+        fit(position.y, size.y, screen.y),
+    )
+}
+
+fn show_item(ui: &mut egui::Ui, item: &Item) -> bool {
+    let (label, mark) = match item {
+        Item::Separator => {
+            let size = Vec2::new(ui.available_width(), SEPARATOR);
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            let line = Stroke::new(1.0, EDGE.gamma_multiply(0.6));
+            ui.painter()
+                .hline(rect.x_range().shrink(4.0), rect.center().y.round(), line);
+            return false;
+        }
+        Item::Action(label, _) | Item::Submenu(label, _) => (label, false),
+        Item::Check(label, on, _) => (label, *on),
+    };
+    let size = Vec2::new(ui.available_width(), ITEM);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let color = if response.hovered() { FACE } else { TEXT };
+    if response.hovered() {
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, LIT);
+    }
+    if mark {
+        let center = Pos2::new(rect.left() + 11.0, rect.center().y);
+        let dot = if response.hovered() { FACE } else { LIT };
+        ui.painter().circle_filled(center, 3.0, dot);
+    }
+    if let Item::Submenu(_, page) = item {
+        // Towards the page: forward, or back to the main one.
+        let direction = if *page == Page::Main { -1.0 } else { 1.0 };
+        let x = if direction > 0.0 {
+            rect.right() - 11.0
+        } else {
+            rect.left() + 11.0
+        };
+        let center = Pos2::new(x, rect.center().y);
+        let points = [(-2.0, -4.0), (-2.0, 4.0), (3.0, 0.0)]
+            .map(|(dx, dy)| center + Vec2::new(dx * direction, dy));
+        ui.painter().add(egui::Shape::convex_polygon(
+            points.into(),
+            color,
+            Stroke::NONE,
+        ));
+    }
+    let place = rect
+        .with_min_x(rect.left() + 22.0)
+        .with_max_x(rect.right() - 18.0);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(place)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let text = RichText::new(label).color(color).size(13.0);
+    child.add(
+        egui::Label::new(text)
+            .truncate()
+            .selectable(false)
+            .sense(Sense::empty()),
+    );
+    response.clicked()
+}

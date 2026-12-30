@@ -1,0 +1,15 @@
+name: AppImage
+description: Builds the AppImage in target/package
+
+runs:
+  using: composite
+  steps:
+    # The dependencies, compiled in the container.
+    - uses: actions/cache@v6
+      with:
+        path: |
+          target/appimage/cargo
+          target/appimage/target
+        key: appimage-${{ hashFiles('Cargo.lock', 'packaging/linux/appimage/Dockerfile') }}
+    - run: ./packaging/linux/appimage/package.sh
+      shell: bash

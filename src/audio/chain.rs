@@ -1,0 +1,201 @@
+//! What samples go through between the decoder and the sound card.
+
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::time::Duration;
+
+use rodio::source::SeekError;
+use rodio::{ChannelCount, Sample, SampleRate, Source};
+
+use super::equalizer::{Equalizer, Settings};
+
+/// Samples kept for the visualizer.
+const RING: usize = 4096;
+
+/// Settings read, and samples written, by the audio thread.
+#[derive(Debug)]
+pub struct Shared {
+    /// Gains of the left and right channels, as bits of `f32`.
+    gains: [AtomicU32; 2],
+    equalizer: Mutex<Settings>,
+    /// Changes with each new `equalizer`.
+    version: AtomicU32,
+    ring: Vec<AtomicU32>,
+    written: AtomicUsize,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            gains: [1.0_f32, 1.0].map(|gain| AtomicU32::new(gain.to_bits())),
+            equalizer: Mutex::default(),
+            version: AtomicU32::new(0),
+            ring: (0..RING).map(|_| AtomicU32::new(0)).collect(),
+            written: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Shared {
+    /// `volume` from 0 to 1, `balance` from -1 (left) to 1 (right).
+    pub fn set_volume(&self, volume: f32, balance: f32) {
+        // Closer to what ears perceive than a straight line.
+        let volume = volume * volume;
+        let left = volume * (1.0 - balance.max(0.0));
+        let right = volume * (1.0 + balance.min(0.0));
+        self.gains[0].store(left.to_bits(), Relaxed);
+        self.gains[1].store(right.to_bits(), Relaxed);
+    }
+
+    pub fn set_equalizer(&self, settings: Settings) {
+        *self.equalizer.lock().unwrap() = settings;
+        self.version.fetch_add(1, Relaxed);
+    }
+
+    fn push(&self, sample: f32) {
+        let i = self.written.fetch_add(1, Relaxed);
+        self.ring[i % RING].store(sample.to_bits(), Relaxed);
+    }
+
+    /// The last `samples.len()` samples, mixed to a single channel.
+    pub fn latest(&self, samples: &mut [f32]) {
+        let start = self.written.load(Relaxed).wrapping_sub(samples.len());
+        for (i, sample) in samples.iter_mut().enumerate() {
+            let i = start.wrapping_add(i) % RING;
+            *sample = f32::from_bits(self.ring[i].load(Relaxed));
+        }
+    }
+}
+
+pub struct Chain<S> {
+    source: S,
+    shared: Arc<Shared>,
+    equalizer: Equalizer,
+    /// Of `shared.equalizer`, and of the sound: what `equalizer` was made for.
+    configured: Option<(u32, u32, usize)>,
+    channel: usize,
+    sum: f32,
+}
+
+impl<S: Source> Chain<S> {
+    pub fn new(source: S, shared: Arc<Shared>) -> Self {
+        Self {
+            source,
+            shared,
+            equalizer: Equalizer::default(),
+            configured: None,
+            channel: 0,
+            sum: 0.0,
+        }
+    }
+
+    fn configure(&mut self) {
+        let wanted = (
+            self.shared.version.load(Relaxed),
+            self.source.sample_rate().get(),
+            usize::from(self.source.channels().get()),
+        );
+        if self.configured != Some(wanted) {
+            // Never wait in the audio thread: the next sample will do.
+            if let Ok(settings) = self.shared.equalizer.try_lock() {
+                self.equalizer.configure(&settings, wanted.1, wanted.2);
+                self.configured = Some(wanted);
+            }
+        }
+    }
+}
+
+impl<S: Source> Iterator for Chain<S> {
+    type Item = Sample;
+
+    fn next(&mut self) -> Option<Sample> {
+        let sample = self.source.next()?;
+        if self.channel == 0 {
+            self.configure();
+        }
+        let Some((_, _, channels)) = self.configured else {
+            return Some(0.0);
+        };
+        let sample = self.equalizer.process(sample, self.channel);
+        self.sum += sample;
+        // Beyond stereo, channels are only subject to the louder side.
+        let gain = |i: usize| f32::from_bits(self.shared.gains[i].load(Relaxed));
+        let gain = match (channels, self.channel) {
+            (2, channel) => gain(channel),
+            _ => gain(0).max(gain(1)),
+        };
+        self.channel += 1;
+        if self.channel >= channels {
+            self.shared.push(self.sum / channels as f32);
+            self.sum = 0.0;
+            self.channel = 0;
+        }
+        Some((sample * gain).clamp(-1.0, 1.0))
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.source.size_hint()
+    }
+}
+
+impl<S: Source> Source for Chain<S> {
+    fn current_span_len(&self) -> Option<usize> {
+        self.source.current_span_len()
+    }
+
+    fn channels(&self) -> ChannelCount {
+        self.source.channels()
+    }
+
+    fn sample_rate(&self) -> SampleRate {
+        self.source.sample_rate()
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.source.total_duration()
+    }
+
+    fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
+        self.source.try_seek(position)?;
+        self.channel = 0;
+        self.sum = 0.0;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rodio::buffer::SamplesBuffer;
+
+    fn play(shared: &Arc<Shared>) -> Vec<f32> {
+        let samples = vec![0.5, 0.25, 0.5, 0.25];
+        let source = SamplesBuffer::new(
+            ChannelCount::new(2).unwrap(),
+            SampleRate::new(44100).unwrap(),
+            samples,
+        );
+        Chain::new(source, shared.clone()).collect()
+    }
+
+    #[test]
+    fn applies_volume_and_balance() {
+        let shared = Arc::new(Shared::default());
+        assert_eq!(play(&shared), [0.5, 0.25, 0.5, 0.25]);
+        shared.set_volume(1.0, 1.0);
+        assert_eq!(play(&shared), [0.0, 0.25, 0.0, 0.25]);
+        shared.set_volume(0.0, 0.0);
+        assert_eq!(play(&shared), [0.0; 4]);
+    }
+
+    #[test]
+    fn the_visualizer_ignores_the_volume() {
+        let shared = Arc::new(Shared::default());
+        shared.set_volume(0.0, 0.0);
+        play(&shared);
+        let mut latest = [0.0; 3];
+        shared.latest(&mut latest);
+        assert_eq!(latest, [0.0, 0.375, 0.375]);
+    }
+}

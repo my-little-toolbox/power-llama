@@ -1,0 +1,100 @@
+language-name = Français
+
+# Menu
+menu-back = Retour
+menu-open-files = Lire des fichiers...
+menu-open-folder = Lire un dossier...
+menu-file-info = Informations sur le fichier...
+menu-equalizer = Égaliseur
+menu-playlist = Liste de lecture
+menu-shade = Mode réduit
+menu-double-size = Taille double
+menu-always-on-top = Toujours visible
+menu-time-remaining = Afficher le temps restant
+menu-skins = Thèmes
+menu-skin-default = Thème par défaut
+menu-skin-load = Charger un thème...
+menu-skins-folder = Ouvrir le dossier des thèmes
+menu-visualizer = Visualisation
+menu-visualizer-spectrum = Analyseur de spectre
+menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-off = Aucune
+menu-language = Langue
+menu-language-system = Langue du système
+menu-auto-update = Mettre à jour automatiquement
+menu-check-updates = Rechercher des mises à jour...
+menu-about = À propos de Power Llama...
+menu-exit = Quitter
+
+# Equalizer presets
+menu-preset-load = Charger un préréglage...
+menu-preset-save = Enregistrer le préréglage...
+
+# Playlist
+menu-sort-title = Trier par titre
+menu-sort-path = Trier par chemin et nom de fichier
+menu-reverse = Inverser la liste
+menu-randomize = Mélanger la liste
+
+# File dialogs
+dialog-audio = Fichiers audio et listes de lecture
+dialog-playlists = Listes de lecture
+dialog-skins = Thèmes Winamp
+dialog-presets = Préréglages de l'égaliseur
+
+# Display of the main window
+display-volume = Volume : { $percent } %
+display-balance-center = Balance : centre
+display-balance-left = Balance : { $percent } % à gauche
+display-balance-right = Balance : { $percent } % à droite
+display-seek = Aller à : { $position }/{ $duration } ({ $percent } %)
+display-equalizer = EQ : { $band } { $gain } dB
+display-preamp = Préampli
+display-skin = Thème : { $name }
+display-on = oui
+display-off = non
+display-shuffle = Lecture aléatoire : { $state }
+display-repeat = Répétition : { $state }
+display-cannot-play = Lecture impossible de { $file } : { $error }
+display-cannot-load-skin = Thème illisible : { $error }
+display-cannot-save = Enregistrement impossible : { $error }
+display-cannot-read = Fichier illisible
+display-no-stream = Les adresses Internet ne sont pas encore prises en charge
+display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
+display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser
+
+# File info
+info-title = Informations sur le fichier
+info-file = Fichier
+info-artist = Artiste
+info-song = Titre
+info-album = Album
+info-duration = Durée
+info-format = Format
+info-format-value = { $kbps } kbit/s, { $hertz } Hz, { $channels ->
+    [1] mono
+    [2] stéréo
+   *[other] { $channels } canaux
+}
+info-none = Aucun fichier
+
+# About and updates
+about-title = À propos de Power Llama
+about-description = Un lecteur audio qui fonctionne comme Winamp.
+about-disclaimer = Sans lien avec Winamp ni ses propriétaires.
+update-check = Rechercher des mises à jour
+update-checking = Recherche de mises à jour...
+update-up-to-date = Cette version est la plus récente.
+update-none = Aucune version n'est encore publiée.
+update-available = La version { $version } est disponible.
+update-install = Installer
+update-page = Ouvrir la page de téléchargement
+update-downloading = Téléchargement de la version { $version } : { $percent } %
+update-installed = La version { $version } est installée.
+update-restart = Redémarrer maintenant
+update-failed = La mise à jour a échoué : { $error }
+error-network = GitHub est injoignable ({ $detail })
+error-status = GitHub répond par l'erreur { $detail }
+error-answer = la réponse de GitHub est incompréhensible
+error-damaged = le fichier reçu est abîmé, rien n'a changé
+error-write = { $detail } ne peut pas être remplacé

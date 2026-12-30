@@ -1,0 +1,5 @@
+/target
+.idea/
+.vscode/
+# Winamp skins are the work of their authors: never commit them.
+*.wsz

@@ -1,0 +1,114 @@
+//! The file dialogs of the system, which must not block the interface.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use rfd::{AsyncFileDialog, FileHandle};
+
+use crate::audio::EXTENSIONS;
+use crate::i18n::I18n;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Request {
+    OpenFiles,
+    OpenFolder,
+    AddFiles,
+    AddFolder,
+    LoadPlaylist,
+    SavePlaylist,
+    LoadSkin,
+    LoadPreset,
+    SavePreset,
+}
+
+#[derive(Debug)]
+pub enum Choice {
+    Open(Vec<PathBuf>),
+    Add(Vec<PathBuf>),
+    SavePlaylist(PathBuf),
+    Skin(PathBuf),
+    LoadPreset(PathBuf),
+    SavePreset(PathBuf),
+}
+
+pub struct Dialogs {
+    sender: Sender<Choice>,
+    receiver: Receiver<Choice>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Dialogs {
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let (sender, receiver) = channel();
+        Self {
+            sender,
+            receiver,
+            wake: Arc::new(wake),
+        }
+    }
+
+    pub fn next(&self) -> Option<Choice> {
+        self.receiver.try_recv().ok()
+    }
+
+    pub fn ask(&self, request: Request, i18n: &I18n, folder: Option<&Path>) {
+        let playlists = ["m3u8", "m3u", "pls"];
+        let audio = || {
+            let extensions = [&EXTENSIONS[..], &playlists[..]].concat();
+            AsyncFileDialog::new().add_filter(i18n.text("dialog-audio"), &extensions)
+        };
+        let of = |key: &str, extensions: &[&str]| {
+            AsyncFileDialog::new().add_filter(i18n.text(key), extensions)
+        };
+        let dialog = match request {
+            Request::OpenFiles | Request::AddFiles => audio(),
+            Request::OpenFolder | Request::AddFolder => AsyncFileDialog::new(),
+            Request::LoadPlaylist => of("dialog-playlists", &playlists),
+            Request::SavePlaylist => {
+                of("dialog-playlists", &playlists).set_file_name("playlist.m3u8")
+            }
+            Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
+            Request::LoadPreset => of("dialog-presets", &["eqf"]),
+            Request::SavePreset => of("dialog-presets", &["eqf"]).set_file_name("preset.eqf"),
+        };
+        let dialog = match folder {
+            Some(folder) => dialog.set_directory(folder),
+            None => dialog,
+        };
+        // Created here, in the main thread, as macOS demands; waited for elsewhere.
+        match request {
+            Request::OpenFiles => self.wait(dialog.pick_files(), |f| Choice::Open(paths(f))),
+            Request::AddFiles => self.wait(dialog.pick_files(), |f| Choice::Add(paths(f))),
+            Request::OpenFolder => self.wait(dialog.pick_folders(), |f| Choice::Open(paths(f))),
+            Request::AddFolder => self.wait(dialog.pick_folders(), |f| Choice::Add(paths(f))),
+            Request::LoadPlaylist => {
+                self.wait(dialog.pick_file(), |f| Choice::Open(paths(vec![f])));
+            }
+            Request::SavePlaylist => {
+                self.wait(dialog.save_file(), |f| Choice::SavePlaylist(f.into()))
+            }
+            Request::LoadSkin => self.wait(dialog.pick_file(), |f| Choice::Skin(f.into())),
+            Request::LoadPreset => self.wait(dialog.pick_file(), |f| Choice::LoadPreset(f.into())),
+            Request::SavePreset => self.wait(dialog.save_file(), |f| Choice::SavePreset(f.into())),
+        }
+    }
+
+    fn wait<T: 'static>(
+        &self,
+        dialog: impl Future<Output = Option<T>> + Send + 'static,
+        choice: impl FnOnce(T) -> Choice + Send + 'static,
+    ) {
+        let (sender, wake) = (self.sender.clone(), self.wake.clone());
+        std::thread::spawn(move || {
+            if let Some(chosen) = pollster::block_on(dialog) {
+                let _ = sender.send(choice(chosen));
+                wake();
+            }
+        });
+    }
+}
+
+fn paths(files: Vec<FileHandle>) -> Vec<PathBuf> {
+    files.into_iter().map(PathBuf::from).collect()
+}

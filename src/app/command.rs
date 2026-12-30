@@ -1,0 +1,244 @@
+//! What buttons, menus and keys can ask for.
+
+use std::path::PathBuf;
+
+use eframe::egui::{self, ViewportCommand};
+
+use super::App;
+use super::files::Request;
+use super::menu::Page;
+use crate::audio::equalizer::PRESETS;
+use crate::i18n::I18n;
+use crate::playlist::Step;
+use crate::render::main_window::Playback;
+use crate::skin::Skin;
+use crate::update::install;
+use crate::update::release::Release;
+use crate::visualizer::Mode;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    Previous,
+    Play,
+    /// Plays a line of the playlist.
+    PlayIndex(usize),
+    Pause,
+    Stop,
+    Next,
+    /// In seconds.
+    SeekBy(f32),
+    ChangeVolume(f32),
+    ToggleShuffle,
+    ToggleRepeat,
+    ToggleTime,
+    SetVisualizer(Mode),
+
+    Ask(Request),
+    AddUrl,
+    ClearPlaylist,
+    RemoveSelected,
+    CropToSelected,
+    RemoveMissing,
+    SelectAll,
+    SelectNone,
+    InvertSelection,
+    SortByTitle,
+    SortByPath,
+    Reverse,
+    Randomize,
+
+    ToggleEqualizerOn,
+    ToggleEqualizerAuto,
+    /// Number of the preset in `PRESETS`.
+    SetPreset(usize),
+
+    ToggleEqualizer,
+    TogglePlaylist,
+    ToggleMainShade,
+    ToggleEqualizerShade,
+    TogglePlaylistShade,
+    ToggleDoubleSize,
+    ToggleOnTop,
+    Minimize,
+    /// `None`: the skin of Power Llama.
+    SetSkin(Option<PathBuf>),
+    OpenSkinsFolder,
+    /// `None`: that of the system.
+    SetLanguage(Option<&'static str>),
+    OpenMenu(Page),
+    ShowInfo,
+    ShowAbout,
+
+    ToggleAutoUpdate,
+    CheckUpdates,
+    InstallUpdate(Release),
+    OpenPage(String),
+    Restart,
+    Exit,
+}
+
+impl App {
+    pub(super) fn execute(&mut self, ctx: &egui::Context, command: Command) {
+        match command {
+            Command::Previous => self.go(Step::Previous),
+            Command::Next => self.go(Step::Next),
+            Command::Play => match self.playback {
+                Playback::Paused => self.pause(false),
+                _ => self.play_current(),
+            },
+            Command::PlayIndex(index) => {
+                if let Some(entry) = self.playlist.entries().get(index) {
+                    self.play(entry.id);
+                }
+            }
+            Command::Pause => match self.playback {
+                Playback::Playing => self.pause(true),
+                Playback::Paused => self.pause(false),
+                Playback::Stopped => {}
+            },
+            Command::Stop => self.stop(),
+            Command::SeekBy(seconds) => {
+                self.seek(self.engine.position().as_secs_f32() + seconds);
+            }
+            Command::ChangeVolume(change) => {
+                self.config.volume = (self.config.volume + change).clamp(0.0, 1.0);
+                self.apply_sound();
+                self.show_volume();
+            }
+            Command::ToggleShuffle => {
+                self.config.shuffle ^= true;
+                self.show_state("display-shuffle", self.config.shuffle);
+            }
+            Command::ToggleRepeat => {
+                self.config.repeat ^= true;
+                self.show_state("display-repeat", self.config.repeat);
+            }
+            Command::ToggleTime => self.config.time_remaining ^= true,
+            Command::SetVisualizer(mode) => {
+                self.config.visualizer = mode;
+                self.visualizer.mode = mode;
+            }
+
+            Command::Ask(request) => {
+                let folder = self.config.folder.as_deref();
+                self.dialogs.ask(request, &self.i18n, folder);
+            }
+            Command::AddUrl => self.show(self.i18n.text("display-no-stream")),
+            Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
+            Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
+            Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),
+            Command::RemoveMissing => self.edit_playlist(|list| list.remove_missing()),
+            Command::SelectAll => self.playlist.select_all(),
+            Command::SelectNone => self.playlist.select_none(),
+            Command::InvertSelection => self.playlist.invert_selection(),
+            Command::SortByTitle => self.edit_playlist(|list| list.sort_by_title()),
+            Command::SortByPath => self.edit_playlist(|list| list.sort_by_path()),
+            Command::Reverse => self.edit_playlist(|list| list.reverse()),
+            Command::Randomize => self.edit_playlist(|list| list.randomize()),
+
+            Command::ToggleEqualizerOn => {
+                self.config.equalizer.on ^= true;
+                self.apply_sound();
+            }
+            Command::ToggleEqualizerAuto => self.show(self.i18n.text("display-no-auto")),
+            Command::SetPreset(index) => {
+                self.config.equalizer.bands = PRESETS[index].1;
+                self.config.equalizer.preamp = 0.0;
+                self.apply_sound();
+            }
+
+            Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
+            Command::TogglePlaylist => self.config.playlist.visible ^= true,
+            Command::ToggleMainShade => self.config.main_shade ^= true,
+            Command::ToggleEqualizerShade => self.config.equalizer.shade ^= true,
+            Command::TogglePlaylistShade => self.config.playlist.shade ^= true,
+            Command::ToggleDoubleSize => self.config.double_size ^= true,
+            Command::ToggleOnTop => {
+                self.config.always_on_top ^= true;
+                let level = if self.config.always_on_top {
+                    egui::WindowLevel::AlwaysOnTop
+                } else {
+                    egui::WindowLevel::Normal
+                };
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+            }
+            Command::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+            Command::SetSkin(None) => {
+                self.config.skin = None;
+                self.skin = Skin::builtin();
+            }
+            Command::SetSkin(Some(path)) => self.load_skin(&path),
+            Command::OpenSkinsFolder => {
+                let folder = self.folders.skins();
+                if let Err(e) = std::fs::create_dir_all(&folder) {
+                    self.report(Err(e));
+                } else {
+                    open_folder(&folder);
+                }
+            }
+            Command::SetLanguage(code) => {
+                self.config.language = code.map(str::to_owned);
+                self.i18n = I18n::new(code);
+            }
+            Command::OpenMenu(page) => self.open_menu(ctx, page),
+            Command::ShowInfo => self.info = true,
+            Command::ShowAbout => self.about = true,
+
+            Command::ToggleAutoUpdate => self.config.auto_update ^= true,
+            Command::CheckUpdates => {
+                self.about = true;
+                self.updater.check(false);
+            }
+            Command::InstallUpdate(release) => self.updater.install(release),
+            Command::OpenPage(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            Command::Restart => {
+                if let Some(program) = self.updater.program.clone() {
+                    // Before the new one reads them.
+                    self.save();
+                    match install::restart(&program) {
+                        Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                        Err(e) => self.report(Err(e)),
+                    }
+                }
+            }
+            Command::Exit => ctx.send_viewport_cmd(ViewportCommand::Close),
+        }
+    }
+
+    fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
+        edit(&mut self.playlist);
+        self.playlist_changed = true;
+    }
+
+    /// The current entry, or else the first selected one, or the first.
+    fn play_current(&mut self) {
+        let entries = self.playlist.entries();
+        let selected = || entries.iter().find(|e| self.playlist.is_selected(e.id));
+        let entry = self
+            .playlist
+            .current()
+            .or_else(selected)
+            .or_else(|| entries.first());
+        match entry.map(|entry| entry.id) {
+            Some(id) => self.play(id),
+            None => {
+                let folder = self.config.folder.as_deref();
+                self.dialogs.ask(Request::OpenFiles, &self.i18n, folder);
+            }
+        }
+    }
+}
+
+fn open_folder(folder: &std::path::Path) {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    if let Ok(mut child) = std::process::Command::new(program).arg(folder).spawn() {
+        // Waited for, or it would stay as a zombie.
+        std::thread::spawn(move || child.wait());
+    }
+}

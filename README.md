@@ -1,0 +1,74 @@
+<p align="center"><img src="assets/power-llama.png" alt="Power Llama" width="128"></p>
+
+# Power Llama
+
+An audio player that works like Winamp and loads its classic skins (`.wsz`). Written in Rust with
+[egui](https://github.com/emilk/egui) for Linux, Windows and macOS.
+
+Not affiliated with Winamp or its owners. No file of Winamp is included: the default skin was drawn
+for this program.
+
+## Status
+
+The main window, the equalizer and the playlist work. What is left to be like Winamp is in the
+[milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main differences:
+
+- the three windows are attached, one under the other: they cannot be moved apart yet;
+- cursors and generic windows of skins are ignored, and modern skins (`.wal`) are not supported;
+- no Internet radio, media library, nor plugins;
+- only Linux is built and tested. The code targets Windows and macOS, but was never run there.
+
+## Install
+
+Download the AppImage from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases), then:
+
+```bash
+chmod +x power-llama-*.AppImage
+```
+
+It updates itself: at each launch, it looks for a newer release, checks it (SHA-256), and replaces
+its own file. The new version is used from the next launch. The menu turns this off.
+
+**While this repository is private**, GitHub only answers with a token that can read it:
+
+```bash
+POWER_LLAMA_GITHUB_TOKEN=$(gh auth token) ./power-llama-*.AppImage
+```
+
+## Skins
+
+Load one from the menu (button at the top left, or right click), drop it on the window, or give it
+on the command line. It is copied to `~/.local/share/power-llama/skins`, and listed in the menu.
+[The Winamp Skin Museum](https://skins.webamp.org) has thousands of them.
+
+To make one, start from the bitmaps of the default skin:
+
+```bash
+cargo run --example export_skin -- my-skin
+```
+
+## Keys
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| `Z` `X` `C` `V` `B` | previous, play, pause, stop, next | `Ctrl+D` | double size |
+| `L`, `Shift+L` | play files, a folder | `Ctrl+W` | windowshade mode |
+| `←` `→` | 5 seconds back, forward | `Ctrl+T` | elapsed or remaining time |
+| `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
+| `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |
+| `Delete` | remove from the playlist | `Alt+S`, `Alt+F` | skins, menu |
+
+## Development
+
+Linux needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
+
+```bash
+cargo run -- some-folder
+```
+
+[AGENTS.md](AGENTS.md) describes the code, and how to translate it, test it and publish a version.
+
+## License
+
+[MIT](LICENSE)

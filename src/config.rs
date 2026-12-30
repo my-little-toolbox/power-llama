@@ -1,0 +1,259 @@
+//! Settings kept between two launches.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use directories::ProjectDirs;
+use serde::{Deserialize, Serialize};
+
+use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::visualizer::Mode;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    /// Code of a language. `None`: that of the system.
+    pub language: Option<String>,
+    /// A .wsz file or a folder. `None`: the skin of Power Llama.
+    pub skin: Option<PathBuf>,
+    pub volume: f32,
+    pub balance: f32,
+    pub shuffle: bool,
+    pub repeat: bool,
+    pub time_remaining: bool,
+    pub visualizer: Mode,
+    pub double_size: bool,
+    pub always_on_top: bool,
+    /// Installs new versions without asking.
+    pub auto_update: bool,
+    pub main_shade: bool,
+    pub equalizer: Equalizer,
+    pub playlist: Playlist,
+    /// Last folder of the file dialogs.
+    pub folder: Option<PathBuf>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Equalizer {
+    pub visible: bool,
+    pub shade: bool,
+    pub on: bool,
+    pub auto: bool,
+    pub preamp: f32,
+    pub bands: [f32; BANDS],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Playlist {
+    pub visible: bool,
+    pub shade: bool,
+    /// Size, in steps beyond the smallest.
+    pub steps_x: i32,
+    pub steps_y: i32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            language: None,
+            skin: None,
+            volume: 0.8,
+            balance: 0.0,
+            shuffle: false,
+            repeat: false,
+            time_remaining: false,
+            visualizer: Mode::default(),
+            double_size: false,
+            always_on_top: false,
+            auto_update: true,
+            main_shade: false,
+            equalizer: Equalizer::default(),
+            playlist: Playlist::default(),
+            folder: None,
+        }
+    }
+}
+
+impl Default for Equalizer {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            shade: false,
+            on: true,
+            auto: false,
+            preamp: 0.0,
+            bands: [0.0; BANDS],
+        }
+    }
+}
+
+impl Equalizer {
+    pub fn settings(&self) -> equalizer::Settings {
+        equalizer::Settings {
+            on: self.on,
+            preamp: self.preamp,
+            bands: self.bands,
+        }
+    }
+}
+
+impl Default for Playlist {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            shade: false,
+            steps_x: 0,
+            steps_y: 4,
+        }
+    }
+}
+
+impl Config {
+    /// Default settings when the file is missing or unreadable.
+    pub fn load(path: &Path) -> Self {
+        let text = fs::read_to_string(path).unwrap_or_default();
+        toml::from_str::<Self>(&text).unwrap_or_default().checked()
+    }
+
+    /// The file may have been edited by hand.
+    fn checked(mut self) -> Self {
+        let within = |value: f32, low: f32, high: f32| {
+            if value.is_finite() {
+                value.clamp(low, high)
+            } else {
+                0.0
+            }
+        };
+        self.volume = within(self.volume, 0.0, 1.0);
+        self.balance = within(self.balance, -1.0, 1.0);
+        let equalizer = &mut self.equalizer;
+        equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
+        for band in &mut equalizer.bands {
+            *band = within(*band, -MAX_GAIN, MAX_GAIN);
+        }
+        self
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        let text = toml::to_string_pretty(self).map_err(io::Error::other)?;
+        write_atomically(path, &text)
+    }
+}
+
+/// A crash never leaves half a file.
+fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let part = path.with_extension("part");
+    fs::write(&part, text)?;
+    fs::rename(part, path)
+}
+
+/// Folders of the user.
+#[derive(Debug, Clone)]
+pub struct Folders {
+    config: PathBuf,
+    data: PathBuf,
+}
+
+impl Folders {
+    pub fn new() -> Self {
+        match ProjectDirs::from("", "", "power-llama") {
+            Some(dirs) => Self {
+                config: dirs.config_dir().to_owned(),
+                data: dirs.data_dir().to_owned(),
+            },
+            None => Self {
+                config: ".".into(),
+                data: ".".into(),
+            },
+        }
+    }
+
+    pub fn config_file(&self) -> PathBuf {
+        self.config.join("config.toml")
+    }
+
+    /// The playlist, found again at the next launch.
+    pub fn playlist_file(&self) -> PathBuf {
+        self.data.join("playlist.m3u8")
+    }
+
+    pub fn skins(&self) -> PathBuf {
+        self.data.join("skins")
+    }
+
+    /// Skins of the user: name and path, sorted.
+    pub fn installed_skins(&self) -> Vec<(String, PathBuf)> {
+        let entries = fs::read_dir(self.skins()).into_iter().flatten().flatten();
+        let mut skins: Vec<_> = entries
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir() || is_skin(path))
+            .filter_map(|path| Some((path.file_stem()?.to_string_lossy().into_owned(), path)))
+            .collect();
+        skins.sort_by_key(|(name, _)| name.to_lowercase());
+        skins
+    }
+
+    /// Copies a skin with the others. One that is already there, or a folder, stays in place.
+    pub fn install_skin(&self, path: &Path) -> io::Result<PathBuf> {
+        let folder = self.skins();
+        let Some(name) = path.file_name().filter(|_| path.is_file()) else {
+            return Ok(path.to_owned());
+        };
+        let target = folder.join(name);
+        if !target.exists() {
+            fs::create_dir_all(&folder)?;
+            fs::copy(path, &target)?;
+        } else if fs::read(path)? != fs::read(&target)? {
+            // Another skin with the same name: used from where it is.
+            return Ok(path.to_owned());
+        }
+        Ok(target)
+    }
+}
+
+impl Default for Folders {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn is_skin(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("wsz") || e.eq_ignore_ascii_case("zip"))
+}
+
+/// Between a change and its writing.
+pub const SAVE_DELAY: Duration = Duration::from_secs(2);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn survives_a_round_trip_and_a_bad_file() {
+        let folder = std::env::temp_dir().join(format!("power-llama-cfg-{}", std::process::id()));
+        let path = folder.join("config.toml");
+        let mut config = Config {
+            language: Some("fr".to_owned()),
+            volume: 0.5,
+            ..Config::default()
+        };
+        config.equalizer.bands[2] = 3.0;
+        config.save(&path).unwrap();
+        assert_eq!(Config::load(&path), config);
+        fs::write(&path, "volume = 7.0\n[playlist]\nshade = true\n").unwrap();
+        let loaded = Config::load(&path);
+        assert_eq!(loaded.volume, 1.0);
+        assert!(loaded.playlist.shade && loaded.playlist.visible);
+        fs::write(&path, "nonsense").unwrap();
+        assert_eq!(Config::load(&path), Config::default());
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}

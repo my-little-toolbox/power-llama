@@ -1,0 +1,344 @@
+//! The list of files to play, its selection, and what comes next.
+
+pub mod formats;
+pub mod metadata;
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::audio::is_audio;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub id: u64,
+    pub path: PathBuf,
+    pub title: String,
+    pub seconds: Option<u64>,
+}
+
+#[derive(Debug, Default)]
+pub struct Playlist {
+    entries: Vec<Entry>,
+    last_id: u64,
+    current: Option<u64>,
+    selected: HashSet<u64>,
+    /// Where a selection with Shift starts.
+    anchor: Option<usize>,
+    /// Entries in the order of the shuffle.
+    shuffled: Vec<u64>,
+}
+
+/// Direction in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Next,
+    Previous,
+}
+
+impl Playlist {
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub fn current(&self) -> Option<&Entry> {
+        self.entry(self.current?)
+    }
+
+    pub fn current_index(&self) -> Option<usize> {
+        self.index(self.current?)
+    }
+
+    pub fn set_current(&mut self, id: u64) {
+        self.current = Some(id);
+    }
+
+    pub fn entry(&self, id: u64) -> Option<&Entry> {
+        self.entries.iter().find(|entry| entry.id == id)
+    }
+
+    fn index(&self, id: u64) -> Option<usize> {
+        self.entries.iter().position(|entry| entry.id == id)
+    }
+
+    /// Adds files, folders with all they contain, and the content of playlists. Returns the
+    /// number of new entries, which are the last ones.
+    pub fn add(&mut self, path: &Path) -> usize {
+        let before = self.entries.len();
+        if path.is_dir() {
+            for file in files_in(path) {
+                self.push(file, None, None);
+            }
+        } else if formats::is_playlist(path) {
+            for item in formats::read(path).unwrap_or_default() {
+                self.push(item.path, item.title, item.seconds);
+            }
+        } else {
+            self.push(path.to_owned(), None, None);
+        }
+        self.shuffled.clear();
+        self.entries.len() - before
+    }
+
+    fn push(&mut self, path: PathBuf, title: Option<String>, seconds: Option<u64>) {
+        self.last_id += 1;
+        self.entries.push(Entry {
+            id: self.last_id,
+            title: title.unwrap_or_else(|| metadata::file_title(&path)),
+            path,
+            seconds,
+        });
+    }
+
+    pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
+            entry.seconds = metadata.seconds.or(entry.seconds);
+            if metadata.title.is_some() {
+                entry.title = metadata.display_title(&entry.path);
+            }
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.retain(|_, _| false);
+    }
+
+    fn retain(&mut self, keep: impl Fn(&Entry, bool) -> bool) {
+        let selected = std::mem::take(&mut self.selected);
+        self.entries
+            .retain(|entry| keep(entry, selected.contains(&entry.id)));
+        self.selected = selected;
+        self.selected
+            .retain(|id| self.entries.iter().any(|entry| entry.id == *id));
+        self.anchor = None;
+        self.shuffled.clear();
+    }
+
+    pub fn remove_selected(&mut self) {
+        self.retain(|_, selected| !selected);
+    }
+
+    pub fn crop_to_selected(&mut self) {
+        self.retain(|_, selected| selected);
+    }
+
+    pub fn remove_missing(&mut self) {
+        self.retain(|entry, _| entry.path.exists());
+    }
+
+    pub fn is_selected(&self, id: u64) -> bool {
+        self.selected.contains(&id)
+    }
+
+    /// A click on a line: alone, with Ctrl or with Shift.
+    pub fn click(&mut self, index: usize, toggle: bool, extend: bool) {
+        let Some(entry) = self.entries.get(index) else {
+            if !toggle && !extend {
+                self.selected.clear();
+            }
+            return;
+        };
+        let id = entry.id;
+        if extend {
+            let anchor = self.anchor.unwrap_or(index).min(self.entries.len() - 1);
+            let range = anchor.min(index)..=anchor.max(index);
+            self.selected = self.entries[range].iter().map(|e| e.id).collect();
+            self.anchor = Some(anchor);
+            return;
+        }
+        if !toggle {
+            self.selected = HashSet::from([id]);
+        } else if !self.selected.remove(&id) {
+            self.selected.insert(id);
+        }
+        self.anchor = Some(index);
+    }
+
+    pub fn select_all(&mut self) {
+        self.selected = self.entries.iter().map(|entry| entry.id).collect();
+    }
+
+    pub fn select_none(&mut self) {
+        self.selected.clear();
+    }
+
+    pub fn invert_selection(&mut self) {
+        let ids = self.entries.iter().map(|entry| entry.id);
+        self.selected = ids.filter(|id| !self.selected.contains(id)).collect();
+    }
+
+    pub fn sort_by_title(&mut self) {
+        self.entries.sort_by_cached_key(|e| e.title.to_lowercase());
+        self.anchor = None;
+    }
+
+    pub fn sort_by_path(&mut self) {
+        self.entries.sort_by(|a, b| a.path.cmp(&b.path));
+        self.anchor = None;
+    }
+
+    pub fn reverse(&mut self) {
+        self.entries.reverse();
+        self.anchor = None;
+    }
+
+    pub fn randomize(&mut self) {
+        shuffle(&mut self.entries);
+        self.anchor = None;
+    }
+
+    /// Duration of the selection and of the whole list, in seconds.
+    pub fn durations(&self) -> (u64, u64) {
+        let total = |only_selected: bool| {
+            self.entries
+                .iter()
+                .filter(|entry| !only_selected || self.is_selected(entry.id))
+                .filter_map(|entry| entry.seconds)
+                .sum()
+        };
+        (total(true), total(false))
+    }
+
+    /// The entry before or after the current one. `None` at the end, unless `repeat`.
+    pub fn neighbor(&mut self, step: Step, random: bool, repeat: bool) -> Option<u64> {
+        if self.entries.is_empty() {
+            return None;
+        }
+        if random && self.shuffled.len() != self.entries.len() {
+            self.shuffled = self.entries.iter().map(|entry| entry.id).collect();
+            shuffle(&mut self.shuffled);
+            // What plays now opens the order, or some entries would never come.
+            if let Some(at) = self
+                .shuffled
+                .iter()
+                .position(|id| Some(*id) == self.current)
+            {
+                self.shuffled.swap(0, at);
+            }
+        }
+        let count = self.entries.len();
+        let at = if random {
+            self.shuffled
+                .iter()
+                .position(|id| Some(*id) == self.current)
+        } else {
+            self.current_index()
+        };
+        let index = match (at, step) {
+            (None, _) => 0,
+            (Some(at), Step::Next) if at + 1 < count => at + 1,
+            (Some(at), Step::Previous) if at > 0 => at - 1,
+            (Some(_), Step::Next) if repeat => {
+                if random {
+                    shuffle(&mut self.shuffled);
+                }
+                0
+            }
+            (Some(_), Step::Previous) if repeat => count - 1,
+            _ => return None,
+        };
+        Some(if random {
+            self.shuffled[index]
+        } else {
+            self.entries[index].id
+        })
+    }
+}
+
+/// Audio files of a folder and of those inside, in order.
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    // Links to folders may loop.
+    fn visit(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(folder) else {
+            return;
+        };
+        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        paths.sort();
+        for path in paths {
+            if path.is_dir() {
+                if depth < 16 {
+                    visit(&path, depth + 1, files);
+                }
+            } else if is_audio(&path) {
+                files.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    visit(folder, 0, &mut files);
+    files
+}
+
+/// Fisher-Yates, with a small generator (xorshift): nothing here has to be unpredictable.
+fn shuffle<T>(items: &mut [T]) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let mut state = now.map_or(1, |d| d.as_nanos() as u64) | 1;
+    for i in (1..items.len()).rev() {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        items.swap(i, (state >> 16) as usize % (i + 1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list(count: usize) -> Playlist {
+        let mut list = Playlist::default();
+        for i in 0..count {
+            list.add(Path::new(&format!("{i}.mp3")));
+        }
+        list
+    }
+
+    #[test]
+    fn goes_through_the_list() {
+        let mut list = list(3);
+        assert_eq!(list.neighbor(Step::Next, false, false), Some(1));
+        list.set_current(2);
+        assert_eq!(list.neighbor(Step::Previous, false, false), Some(1));
+        list.set_current(3);
+        assert_eq!(list.neighbor(Step::Next, false, false), None);
+        assert_eq!(list.neighbor(Step::Next, false, true), Some(1));
+    }
+
+    #[test]
+    fn shuffle_plays_everything_once() {
+        let mut list = list(20);
+        list.set_current(7);
+        let mut played = HashSet::from([7]);
+        while let Some(id) = list.neighbor(Step::Next, true, false) {
+            assert!(played.insert(id));
+            list.set_current(id);
+        }
+        assert_eq!(played.len(), 20);
+    }
+
+    #[test]
+    fn selects() {
+        let mut list = list(5);
+        list.click(1, false, false);
+        list.click(3, false, true);
+        assert_eq!(list.selected.len(), 3);
+        list.click(2, true, false);
+        assert!(!list.is_selected(3));
+        list.invert_selection();
+        assert!(list.is_selected(1) && list.is_selected(3) && list.is_selected(5));
+        list.remove_selected();
+        assert_eq!(list.entries().len(), 2);
+        assert!(list.selected.is_empty());
+    }
+
+    #[test]
+    fn next_after_removing_the_current_entry() {
+        let mut list = list(3);
+        list.set_current(2);
+        list.click(1, false, false);
+        list.remove_selected();
+        assert!(list.current().is_none());
+        assert_eq!(list.neighbor(Step::Next, false, false), Some(1));
+    }
+}
