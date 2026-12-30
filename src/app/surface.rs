@@ -32,6 +32,8 @@ pub struct State {
     at: Option<Pos2>,
     /// Where it is on the desktop, in the units of `pointer.rs`.
     pub place: Option<Rect>,
+    /// See `pointer::unit`.
+    pub unit: f32,
     /// The system gave it the keyboard when it opened, and it was given back.
     calmed: bool,
     /// Of what its shape was made.
@@ -44,6 +46,7 @@ impl State {
             opened: Instant::now(),
             at,
             place: None,
+            unit: 1.0,
             calmed: false,
             shaped: None,
         }
@@ -215,8 +218,7 @@ impl App {
         if let Some(at) = self.windows[panel as usize].as_ref().and_then(|w| w.at) {
             builder = builder.with_position(at);
         }
-        let id = ViewportId::from_hash_of(panel);
-        let closed = ctx.show_viewport_immediate(id, builder, |ui, _| {
+        let closed = ctx.show_viewport_immediate(panel.viewport(), builder, |ui, _| {
             self.show_surface(ui, panel);
             ui.input(|input| input.viewport().close_requested())
         });
@@ -284,7 +286,8 @@ impl App {
                 viewport.minimized == Some(true),
             )
         });
-        state.place = place.map(|place| place * pointer::unit(ctx));
+        state.unit = pointer::unit(ctx);
+        state.place = place.map(|place| place * state.unit);
         if settling {
             // Opened by a click or a key in another window, which keeps the keyboard.
             if focused && window != Panel::Main && !state.calmed {

@@ -1,7 +1,8 @@
-//! Moves the windows, which stick to each other and to the edges of the screens.
+//! Moves the windows, the main one with those docked to it. They stick to each other and to the edges of the screens.
 
 use eframe::egui::{self, Pos2, Rangef, Rect, Vec2, ViewportCommand};
 
+use super::dock;
 use super::pointer::{self, Pointer};
 use super::surface::Surface;
 use super::{App, Panel};
@@ -15,6 +16,8 @@ pub struct Drag {
     pointer: Pointer,
     /// Where it is held, from its corner.
     held: Vec2,
+    /// The windows it takes along, and where they are from it.
+    docked: Vec<(Panel, Vec2)>,
     /// Filled once it has begun.
     pub screens: Vec<Rect>,
 }
@@ -29,10 +32,21 @@ impl App {
             .and_then(|handles| Pointer::new(handles.window));
         match pointer {
             Some(pointer) => {
+                let window = surface.window();
+                let places = self.places();
+                // The others leave those that they touch.
+                let docked = match (window, places[window as usize]) {
+                    (Panel::Main, Some(main)) => dock::docked(&places)
+                        .into_iter()
+                        .filter_map(|panel| Some((panel, places[panel as usize]?.min - main.min)))
+                        .collect(),
+                    _ => Vec::new(),
+                };
                 self.drag = Some(Drag {
-                    window: surface.window(),
+                    window,
                     pointer,
                     held: held.to_vec2() * pointer::unit(ctx),
+                    docked,
                     screens: Vec::new(),
                 });
                 ctx.request_repaint();
@@ -52,20 +66,31 @@ impl App {
         let state = drag.pointer.state();
         if let Some((pointer, _)) = state {
             let wanted = Rect::from_min_size(pointer - drag.held, surface.size() * unit);
-            let others: Vec<_> = Panel::ALL
-                .into_iter()
-                .filter(|panel| *panel != window)
-                .filter_map(|panel| self.windows[panel as usize].as_ref()?.place)
-                .collect();
+            let places = self.places();
+            let mut moving = vec![wanted];
+            let mut others = Vec::new();
+            for panel in Panel::ALL.into_iter().filter(|panel| *panel != window) {
+                let Some(place) = places[panel as usize] else {
+                    continue;
+                };
+                match drag.docked.iter().find(|(docked, _)| *docked == panel) {
+                    Some((_, from)) => {
+                        moving.push(Rect::from_min_size(wanted.min + *from, place.size()));
+                    }
+                    None => others.push(place),
+                }
+            }
             let distance = if cfg!(target_os = "macos") {
                 DISTANCE
             } else {
                 DISTANCE * ctx.pixels_per_point().round().max(1.0)
             };
-            let at = snap(wanted, &others, &drag.screens, distance);
-            let current = self.windows[window as usize].as_ref();
-            if current.and_then(|state| state.place).map(|place| place.min) != Some(at) {
-                ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at / unit));
+            let by = snap(&moving, &others, &drag.screens, distance);
+            let at = (wanted.min + by).round();
+            let docked = drag.docked.clone();
+            self.move_window(ctx, window, at);
+            for (panel, from) in docked {
+                self.move_window(ctx, panel, at + from);
             }
         }
         if state.is_some_and(|(_, down)| down) {
@@ -95,11 +120,16 @@ pub fn screens(frame: &eframe::Frame) -> Vec<Rect> {
     screens.collect()
 }
 
-/// Corner of a window that would be at `wanted`.
-fn snap(wanted: Rect, others: &[Rect], screens: &[Rect], distance: f32) -> Pos2 {
+/// How far to move windows that would be at `moving`, together.
+fn snap(moving: &[Rect], others: &[Rect], screens: &[Rect], distance: f32) -> Vec2 {
     let near = |a: Rangef, b: Rangef| a.min <= b.max + distance && b.min <= a.max + distance;
     let mut moves = [Vec::new(), Vec::new()];
-    for other in others {
+    let pairs = |fixed| {
+        moving
+            .iter()
+            .flat_map(move |m: &Rect| std::iter::repeat(*m).zip(fixed))
+    };
+    for (wanted, other) in pairs(others) {
         // Side by side, or with their sides in line.
         let mut add = |axis: usize, a: Rangef, b: Rangef| {
             moves[axis].extend([b.min - a.max, b.max - a.min, b.min - a.min, b.max - a.max]);
@@ -112,7 +142,7 @@ fn snap(wanted: Rect, others: &[Rect], screens: &[Rect], distance: f32) -> Pos2 
         }
     }
     // From the inside only.
-    for screen in screens.iter().filter(|screen| screen.intersects(wanted)) {
+    for (wanted, screen) in pairs(screens).filter(|(wanted, screen)| screen.intersects(*wanted)) {
         moves[0].extend([screen.min.x - wanted.min.x, screen.max.x - wanted.max.x]);
         moves[1].extend([screen.min.y - wanted.min.y, screen.max.y - wanted.max.y]);
     }
@@ -122,7 +152,7 @@ fn snap(wanted: Rect, others: &[Rect], screens: &[Rect], distance: f32) -> Pos2 
             .min_by(|a, b| a.abs().total_cmp(&b.abs()))
             .unwrap_or(0.0)
     });
-    (wanted.min + Vec2::new(x, y)).round()
+    Vec2::new(x, y)
 }
 
 #[cfg(test)]
@@ -139,7 +169,8 @@ mod tests {
     }
 
     fn snapped(x: f32, y: f32, others: &[Rect], screens: &[Rect]) -> (f32, f32) {
-        let at = snap(window(x, y), others, screens, DISTANCE);
+        let wanted = window(x, y);
+        let at = wanted.min + snap(&[wanted], others, screens, DISTANCE);
         (at.x, at.y)
     }
 
@@ -177,6 +208,13 @@ mod tests {
         assert_eq!(at(-280.0, 1100.0), (-275.0, 1108.0));
         // The top of the second screen is nothing on the first one.
         assert_eq!(at(600.0, 205.0), (600.0, 205.0));
+    }
+
+    #[test]
+    fn docked_windows_stick_too() {
+        // The one under the main window reaches the bottom of the screen.
+        let moving = [window(600.0, 842.0), window(600.0, 958.0)];
+        assert_eq!(snap(&moving, &[], &[SCREEN], DISTANCE), Vec2::new(0.0, 6.0));
     }
 
     #[test]
