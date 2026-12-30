@@ -14,6 +14,7 @@ use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::visualizer::{self, Mode};
+use crate::visuals::Scene;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -56,6 +57,7 @@ pub struct Config {
     #[serde(skip)]
     pub system_places: bool,
     pub visualizer_options: visualizer::Options,
+    pub visuals: Visuals,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -104,6 +106,27 @@ pub struct Playlist {
     pub font_size: u32,
 }
 
+/// The window of the visualizations.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Visuals {
+    pub scene: Scene,
+    /// The scenes change by themselves.
+    pub auto: bool,
+    /// Of the window, in points.
+    pub size: Option<[f32; 2]>,
+}
+
+impl Default for Visuals {
+    fn default() -> Self {
+        Self {
+            scene: Scene::default(),
+            auto: true,
+            size: None,
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -131,6 +154,7 @@ impl Default for Config {
             position: None,
             system_places: false,
             visualizer_options: visualizer::Options::default(),
+            visuals: Visuals::default(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
@@ -201,6 +225,8 @@ impl Config {
         if self.visualizer == Mode::Meter {
             self.visualizer = Mode::default();
         }
+        let size = &mut self.visuals.size;
+        *size = size.filter(|size| size.iter().all(|side| (100.0..10000.0).contains(side)));
         self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
