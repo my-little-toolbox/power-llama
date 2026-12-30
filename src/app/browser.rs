@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Align2, CornerRadius, FontId, Key, Pos2, ScrollArea, Sense, Vec2};
+use eframe::egui::{self, Key, Vec2};
 
 use super::App;
 use super::command::Command;
@@ -11,7 +11,6 @@ use super::window::{self, Window};
 use crate::playlist::shuffle;
 
 const SIZE: Vec2 = Vec2::new(320.0, 300.0);
-const ROW: f32 = 17.0;
 /// Rows for the keys Page Up and Page Down.
 const PAGE: usize = 10;
 
@@ -38,7 +37,7 @@ impl Browser {
 }
 
 /// Where a key leads in a list of `count` rows.
-fn moved(key: Key, selected: usize, count: usize) -> Option<usize> {
+pub(super) fn moved(key: Key, selected: usize, count: usize) -> Option<usize> {
     let target = match key {
         Key::ArrowUp => selected.saturating_sub(1),
         Key::ArrowDown => selected + 1,
@@ -48,7 +47,7 @@ fn moved(key: Key, selected: usize, count: usize) -> Option<usize> {
         Key::End => count,
         _ => return None,
     };
-    Some(target.min(count - 1)).filter(|target| *target != selected)
+    Some(target.min(count.checked_sub(1)?)).filter(|target| *target != selected)
 }
 
 impl App {
@@ -102,8 +101,10 @@ impl App {
             let below = look.button_height(ui) + ui.spacing().interact_size.y + 24.0;
             let mut list = ui.available_rect_before_wrap();
             list.max.y -= below;
-            let clicked = show_list(ui, list, &look, &mut browser);
-            let count = browser.skins.len();
+            let (count, selected) = (browser.skins.len(), browser.selected);
+            let name = |row: usize| browser.skins[row].0.clone();
+            let clicked = look.list(ui, list, count, selected, &mut browser.reveal, name);
+            let clicked = clicked.map(|(row, _)| row);
             let pressed = ui.input(|input| {
                 let keys = input.events.iter().filter_map(|event| match event {
                     egui::Event::Key {
@@ -196,55 +197,6 @@ impl App {
             browser.select(self.config.skin.as_deref());
         }
     }
-}
-
-fn show_list(
-    ui: &mut egui::Ui,
-    place: egui::Rect,
-    look: &window::Look,
-    browser: &mut Browser,
-) -> Option<usize> {
-    let colors = &look.colors;
-    let color = window::color;
-    ui.painter()
-        .rect_filled(place, CornerRadius::ZERO, color(colors.item_bg));
-    let edge = egui::Stroke::new(1.0, color(colors.divider));
-    ui.painter()
-        .rect_stroke(place, CornerRadius::ZERO, edge, egui::StrokeKind::Inside);
-    let mut clicked = None;
-    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(place.shrink(2.0)));
-    inside.spacing_mut().item_spacing = Vec2::ZERO;
-    ScrollArea::vertical()
-        .auto_shrink(false)
-        .show(&mut inside, |ui| {
-            for (i, (name, _)) in browser.skins.iter().enumerate() {
-                let size = Vec2::new(ui.available_width(), ROW);
-                let (row, response) = ui.allocate_exact_size(size, Sense::click());
-                let selected = i == browser.selected;
-                if selected && browser.reveal {
-                    ui.scroll_to_rect(row, None);
-                    browser.reveal = false;
-                }
-                if !ui.is_rect_visible(row) {
-                    continue;
-                }
-                let mut text = colors.item_fg;
-                if selected {
-                    let fill = color(colors.selected_bg);
-                    ui.painter().rect_filled(row, CornerRadius::ZERO, fill);
-                    text = colors.selected_fg;
-                }
-                let at = Pos2::new(row.left() + 5.0, row.center().y);
-                let font = FontId::proportional(12.0);
-                let painter = ui.painter().with_clip_rect(row.intersect(ui.clip_rect()));
-                painter.text(at, Align2::LEFT_CENTER, name, font, color(text));
-                if response.is_pointer_button_down_on() || response.clicked() {
-                    clicked = Some(i);
-                }
-            }
-        });
-    ui.advance_cursor_after_rect(place);
-    clicked
 }
 
 #[cfg(test)]

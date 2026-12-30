@@ -1,8 +1,8 @@
 //! Windows with the generic frame of the skin, and the few controls they need.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, TextureHandle,
-    TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, ScrollArea, Sense, Stroke,
+    TextureHandle, TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 
 use super::App;
@@ -14,6 +14,8 @@ use crate::skin::{GenericColors, Skin};
 
 const MARGIN: f32 = 10.0;
 const FONT_SIZE: f32 = 12.0;
+/// Height of a line of a list.
+const ROW: f32 = 17.0;
 /// Around the text of a button.
 const PADDING: f32 = 10.0;
 
@@ -128,6 +130,64 @@ impl Look {
             .min;
         ui.painter().galley(at, text, text_color);
         response.clicked()
+    }
+}
+
+impl Look {
+    /// A list of `count` lines, of which only those on the screen are asked for. `reveal` scrolls to
+    /// the selected one, once. Returns the line under the mouse button, and whether it is a double
+    /// click.
+    pub fn list(
+        &self,
+        ui: &mut egui::Ui,
+        place: Rect,
+        count: usize,
+        selected: usize,
+        reveal: &mut bool,
+        text: impl Fn(usize) -> String,
+    ) -> Option<(usize, bool)> {
+        let colors = &self.colors;
+        ui.painter()
+            .rect_filled(place, CornerRadius::ZERO, color(colors.item_bg));
+        let edge = Stroke::new(1.0, color(colors.divider));
+        ui.painter()
+            .rect_stroke(place, CornerRadius::ZERO, edge, egui::StrokeKind::Inside);
+        let mut clicked = None;
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(place.shrink(2.0)));
+        ScrollArea::vertical()
+            .auto_shrink(false)
+            .show_viewport(&mut inside, |ui, shown| {
+                ui.set_height(ROW * count as f32);
+                let all = ui.max_rect();
+                let line = |row: usize| {
+                    let top = all.top() + ROW * row as f32;
+                    Rect::from_x_y_ranges(all.x_range(), top..=top + ROW)
+                };
+                if selected < count && std::mem::take(reveal) {
+                    ui.scroll_to_rect(line(selected), None);
+                }
+                let first = (shown.top() / ROW).max(0.0) as usize;
+                let end = ((shown.bottom() / ROW).ceil().max(0.0) as usize).min(count);
+                for row in first..end {
+                    let place = line(row);
+                    let response = ui.interact(place, ui.scope_id().with(row), Sense::click());
+                    let mut text_color = colors.item_fg;
+                    if row == selected {
+                        let fill = color(colors.selected_bg);
+                        ui.painter().rect_filled(place, CornerRadius::ZERO, fill);
+                        text_color = colors.selected_fg;
+                    }
+                    let at = Pos2::new(place.left() + 5.0, place.center().y);
+                    let font = FontId::proportional(FONT_SIZE);
+                    let painter = ui.painter().with_clip_rect(place.intersect(ui.clip_rect()));
+                    painter.text(at, Align2::LEFT_CENTER, text(row), font, color(text_color));
+                    if response.is_pointer_button_down_on() || response.clicked() {
+                        clicked = Some((row, response.double_clicked()));
+                    }
+                }
+            });
+        ui.advance_cursor_after_rect(place);
+        clicked
     }
 }
 

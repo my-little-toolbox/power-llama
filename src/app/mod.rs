@@ -11,6 +11,7 @@ mod input;
 mod menu;
 mod pointer;
 mod screens;
+mod search;
 mod shape;
 mod snap;
 mod splash;
@@ -162,6 +163,7 @@ struct App {
     info: Option<window::Window>,
     jump: Option<dialogs::Jump>,
     editor: Option<dialogs::Editor>,
+    search: Option<search::Search>,
     browser: Option<browser::Browser>,
     dialogs: Dialogs,
     updater: Updater,
@@ -225,6 +227,7 @@ impl App {
             info: None,
             jump: None,
             editor: None,
+            search: None,
             browser: None,
             dialogs: Dialogs::new(wake()),
             updater,

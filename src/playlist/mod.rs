@@ -3,6 +3,7 @@
 pub mod formats;
 pub mod html;
 pub mod metadata;
+pub mod search;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -61,6 +62,10 @@ pub struct Playlist {
     shuffled: Vec<u64>,
     /// The order that comes after, when the list repeats.
     shuffled_next: Vec<u64>,
+    /// What plays before the rest, in this order.
+    queue: Vec<u64>,
+    /// Changes with the entries and their titles.
+    version: u64,
     /// The last change is at the end.
     undo: Vec<Before>,
     /// As they were, the entries removed or modified by the change in progress.
@@ -87,12 +92,59 @@ impl Playlist {
         self.index(self.current?)
     }
 
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Adds an entry to the queue, or removes it.
+    pub fn toggle_queued(&mut self, id: u64) {
+        match self.queued(id) {
+            Some(place) => _ = self.queue.remove(place),
+            None => self.queue.push(id),
+        }
+    }
+
+    /// Place of an entry in the queue.
+    pub fn queued(&self, id: u64) -> Option<usize> {
+        self.queue.iter().position(|queued| *queued == id)
+    }
+
+    /// The selection joins the queue, or leaves it when it is already all there.
+    pub fn toggle_selected_queued(&mut self) {
+        let selected = self.entries.iter().map(|entry| entry.id);
+        let selected: Vec<u64> = selected.filter(|id| self.is_selected(*id)).collect();
+        let all = selected.iter().all(|id| self.queued(*id).is_some());
+        for id in selected {
+            if all || self.queued(id).is_none() {
+                self.toggle_queued(id);
+            }
+        }
+    }
+
     pub fn set_current(&mut self, id: u64) {
+        if let Some(place) = self.queued(id) {
+            self.queue.remove(place);
+            self.bring_forward(id);
+        }
         let ended = self.current.is_some() && self.shuffled.last() == self.current.as_ref();
         if ended && self.shuffled_next.first() == Some(&id) {
             self.shuffled = std::mem::take(&mut self.shuffled_next);
         }
         self.current = Some(id);
+    }
+
+    /// Puts an entry just after the current one in the order of the shuffle: those that it jumps over
+    /// still come.
+    fn bring_forward(&mut self, id: u64) {
+        if self.current == Some(id) {
+            return;
+        }
+        let place = |list: &Self, id| list.shuffled.iter().position(|other| *other == id);
+        if let Some(from) = place(self, id) {
+            self.shuffled.remove(from);
+            let after = self.current.and_then(|current| place(self, current));
+            self.shuffled.insert(after.map_or(0, |at| at + 1), id);
+        }
     }
 
     pub fn entry(&self, id: u64) -> Option<&Entry> {
@@ -115,6 +167,7 @@ impl Playlist {
                 self.undo.remove(0);
             }
             self.undo.push(Before { order, changed });
+            self.version += 1;
         }
         result
     }
@@ -143,6 +196,9 @@ impl Playlist {
         } else {
             self.selected = back;
         }
+        let left: HashSet<u64> = self.entries.iter().map(|entry| entry.id).collect();
+        self.queue.retain(|id| left.contains(id));
+        self.version += 1;
         self.anchor = None;
         self.shuffled.clear();
         self.shuffled_next.clear();
@@ -198,7 +254,9 @@ impl Playlist {
         if metadata.title.is_some() {
             entry.title = metadata.display_title(&entry.path);
         }
-        before != (entry.title.clone(), entry.seconds)
+        let changed = before != (entry.title.clone(), entry.seconds);
+        self.version += u64::from(changed);
+        changed
     }
 
     /// Entries of which nothing is known. For the others, what the playlist file said is enough
@@ -222,6 +280,8 @@ impl Playlist {
         for entry in &removed {
             self.selected.remove(&entry.id);
         }
+        let gone: HashSet<u64> = removed.iter().map(|entry| entry.id).collect();
+        self.queue.retain(|id| !gone.contains(id));
         self.entries = kept;
         self.changed.extend(removed);
         self.anchor = None;
@@ -402,6 +462,11 @@ impl Playlist {
         if self.entries.is_empty() {
             return None;
         }
+        if step == Step::Next
+            && let Some(id) = self.queue.first()
+        {
+            return Some(*id);
+        }
         if random && self.shuffled.len() != self.entries.len() {
             self.shuffled = self.entries.iter().map(|entry| entry.id).collect();
             shuffle(&mut self.shuffled);
@@ -544,6 +609,50 @@ mod tests {
         for round in played.chunks(20) {
             assert_eq!(round.iter().collect::<HashSet<_>>().len(), 20);
         }
+    }
+
+    #[test]
+    fn the_queue_plays_first() {
+        let mut list = list(5);
+        list.set_current(1);
+        list.click(3, false, false);
+        list.click(1, true, false);
+        list.toggle_selected_queued();
+        list.toggle_queued(5);
+        list.toggle_queued(4);
+        assert_eq!(
+            [2, 5, 4, 3].map(|id| list.queued(id)),
+            [Some(0), Some(1), None, None]
+        );
+        for id in [2, 5] {
+            assert_eq!(list.neighbor(Step::Next, false, false), Some(id));
+            list.set_current(id);
+        }
+        // Then the list goes on from there.
+        assert_eq!(list.neighbor(Step::Next, false, false), None);
+        list.toggle_queued(3);
+        list.click(2, false, false);
+        list.remove_selected();
+        assert_eq!(list.neighbor(Step::Next, false, false), None);
+    }
+
+    #[test]
+    fn shuffle_plays_everything_once_with_a_queue() {
+        let mut list = list(20);
+        list.set_current(7);
+        list.neighbor(Step::Next, true, false);
+        let mut played = vec![7];
+        while let Some(id) = list.neighbor(Step::Next, true, false) {
+            played.push(id);
+            list.set_current(id);
+            if played.len() == 5 {
+                let left: Vec<u64> = (1..=20).filter(|id| !played.contains(id)).collect();
+                list.toggle_queued(left[3]);
+                list.toggle_queued(left[9]);
+            }
+        }
+        assert_eq!(played.len(), 20);
+        assert_eq!(played.iter().collect::<HashSet<_>>().len(), 20);
     }
 
     #[test]
