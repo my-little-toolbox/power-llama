@@ -8,7 +8,9 @@ mod files;
 mod fonts;
 mod input;
 mod menu;
+mod pointer;
 mod shape;
+mod snap;
 mod splash;
 mod surface;
 mod title;
@@ -124,6 +126,8 @@ struct App {
     fonts: fonts::Fonts,
     /// By part. When they are attached, only the main one has a window.
     windows: [Option<surface::State>; 3],
+    /// The window being moved.
+    drag: Option<snap::Drag>,
     /// Of the main window.
     handles: Option<shape::Handles>,
     window_title: title::WindowTitle,
@@ -178,6 +182,7 @@ impl App {
             cursors: cursors::Cursors::default(),
             fonts: fonts::Fonts::new(wake()),
             windows: Default::default(),
+            drag: None,
             handles: None,
             window_title: title::WindowTitle::new(),
             menu: None,

@@ -3,10 +3,12 @@
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel as Level,
+    self, Pos2, Rect, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel as Level,
 };
 
+use super::pointer;
 use super::shape::{self, Handles};
+use super::snap;
 use super::view::Scale;
 use super::{APP_ID, App, NAME, Panel};
 use crate::config::Config;
@@ -28,6 +30,8 @@ pub struct State {
     opened: Instant,
     /// Where it opened. Not where it is now: egui would move it back there.
     at: Option<Pos2>,
+    /// Where it is on the desktop, in the units of `pointer.rs`.
+    pub place: Option<Rect>,
     /// The system gave it the keyboard when it opened, and it was given back.
     calmed: bool,
     /// Of what its shape was made.
@@ -39,6 +43,7 @@ impl State {
         Self {
             opened: Instant::now(),
             at,
+            place: None,
             calmed: false,
             shaped: None,
         }
@@ -129,6 +134,11 @@ impl Surface {
         self.scale.rect(PixelRect::new(0, 0, width, height)).size()
     }
 
+    /// The part that gives its name to the window.
+    pub fn window(&self) -> Panel {
+        self.panels.first().map_or(Panel::Main, |(panel, _)| *panel)
+    }
+
     pub fn place(&self, panel: Panel) -> Option<PixelRect> {
         let mut places = self.panels.iter();
         places.find(|(p, _)| *p == panel).map(|(_, place)| *place)
@@ -161,6 +171,11 @@ impl App {
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handles = Handles::of(frame);
+        if let Some(drag) = &mut self.drag
+            && drag.screens.is_empty()
+        {
+            drag.screens = snap::screens(frame);
+        }
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));
         self.show_surface(ui, Panel::Main);
@@ -172,6 +187,7 @@ impl App {
                 self.show_window(&ctx, panel);
             } else {
                 self.windows[panel as usize] = None;
+                self.drag.take_if(|drag| drag.window == panel);
             }
         }
     }
@@ -260,11 +276,15 @@ impl App {
             return;
         };
         let settling = state.is_settling();
-        let (focused, at, minimized) = ctx.input(|input| {
+        let (focused, place, minimized) = ctx.input(|input| {
             let viewport = input.viewport();
-            let at = viewport.outer_rect.map(|place| place.min);
-            (input.focused, at, viewport.minimized == Some(true))
+            (
+                input.focused,
+                viewport.outer_rect,
+                viewport.minimized == Some(true),
+            )
         });
+        state.place = place.map(|place| place * pointer::unit(ctx));
         if settling {
             // Opened by a click or a key in another window, which keeps the keyboard.
             if focused && window != Panel::Main && !state.calmed {
@@ -277,8 +297,8 @@ impl App {
         if focused && !self.config.is_attached() {
             self.active = window;
         }
-        if let Some(at) = at.filter(|_| !minimized) {
-            *position(&mut self.config, window) = Some(at.into());
+        if let Some(place) = place.filter(|_| !minimized) {
+            *position(&mut self.config, window) = Some(place.min.into());
         }
     }
 

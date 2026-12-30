@@ -1,6 +1,6 @@
 //! Mouse and keyboard.
 
-use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, ViewportCommand};
+use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2};
 
 use super::command::Command;
 use super::files::Request;
@@ -44,6 +44,7 @@ impl App {
         if let Some(pos) = pointer {
             self.handle_pointer(ctx, surface, pos);
         }
+        self.follow_mouse(ctx, surface);
         self.handle_keys(ctx);
     }
 
@@ -104,9 +105,9 @@ impl App {
                 self.drag(panel, widget, x, y);
             }
             if widget == Widget::Title && moved && !released {
-                // From here on, the system moves the window and keeps the mouse.
                 self.pressed = None;
-                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+                let held = ctx.input(|input| input.pointer.press_origin());
+                self.start_drag(ctx, surface, held.unwrap_or(pos));
             }
         }
 
