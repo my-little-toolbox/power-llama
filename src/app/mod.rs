@@ -265,6 +265,7 @@ impl App {
         self.engine
             .set_volume(self.config.volume, self.config.balance);
         self.engine.set_equalizer(self.config.equalizer.settings());
+        self.engine.set_replay_gain(self.config.replay_gain);
     }
 
     // Playing

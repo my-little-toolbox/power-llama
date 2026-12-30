@@ -9,6 +9,7 @@ use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
 use crate::audio::equalizer::PRESETS;
+use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
@@ -36,6 +37,7 @@ pub enum Command {
     /// In seconds.
     SetCrossfade(u32),
     ToggleCrossfadeAlbums,
+    SetReplayGain(gain::Settings),
     /// `None`: that of the system.
     SetBank(Option<PathBuf>),
     /// `None`: the default one of the system.
@@ -134,6 +136,10 @@ impl App {
             }
             Command::SetCrossfade(seconds) => self.config.crossfade = seconds,
             Command::ToggleCrossfadeAlbums => self.config.crossfade_albums ^= true,
+            Command::SetReplayGain(settings) => {
+                self.config.replay_gain = settings;
+                self.apply_sound();
+            }
             Command::SetBank(path) => self.set_bank(path),
             Command::SetOutput(device) => {
                 self.engine

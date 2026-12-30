@@ -9,6 +9,7 @@ use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
 use super::equalizer::{Equalizer, Settings};
+use super::gain;
 
 /// Samples kept for the visualizer.
 const RING: usize = 4096;
@@ -24,6 +25,8 @@ pub struct Shared {
     equalizer: Mutex<Settings>,
     /// Changes with each new `equalizer`.
     version: AtomicU32,
+    /// Used before the files are joined: each one has its own gain.
+    pub replay_gain: Arc<gain::Shared>,
     ring: Vec<AtomicU32>,
     written: AtomicUsize,
 }
@@ -34,6 +37,7 @@ impl Default for Shared {
             gains: [1.0_f32, 1.0].map(|gain| AtomicU32::new(gain.to_bits())),
             equalizer: Mutex::default(),
             version: AtomicU32::new(0),
+            replay_gain: Arc::default(),
             ring: (0..RING).map(|_| AtomicU32::new(0)).collect(),
             written: AtomicUsize::new(0),
         }

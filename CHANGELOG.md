@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   file chosen in the menu.
 - The menu chooses the sound output. When it is unplugged, the music goes on in the default one, and
   comes back once it is plugged again.
+- ReplayGain, from the tags of the files (also those of Opus): the menu chooses the same level for all
+  files or all albums, a preamp, and whether to prevent clipping. Off by default.
 - Messages longer than the place of the title stay until their end was shown.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 

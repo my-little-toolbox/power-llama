@@ -9,6 +9,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::visualizer::Mode;
 
@@ -50,6 +51,7 @@ pub struct Config {
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
     #[serde(skip)]
     pub system_places: bool,
+    pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
     /// Last folder of the file dialogs.
@@ -117,6 +119,7 @@ impl Default for Config {
             attached: None,
             position: None,
             system_places: false,
+            replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
             folder: None,
@@ -179,6 +182,8 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        let preamp = &mut self.replay_gain.preamp;
+        *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
         let equalizer = &mut self.equalizer;
         equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
         for band in &mut equalizer.bands {
