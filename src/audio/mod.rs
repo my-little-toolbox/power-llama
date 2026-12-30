@@ -2,17 +2,18 @@
 
 mod chain;
 pub mod equalizer;
+mod output;
 
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player, Source as _};
+use rodio::{Decoder, MixerDeviceSink, Player, Source as _};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
@@ -146,7 +147,14 @@ struct Worker {
     send: Box<dyn Fn(Event) + Send>,
     /// Opened with the first file. It must stay in this thread.
     output: Option<MixerDeviceSink>,
-    current: Option<(u64, Player)>,
+    current: Option<Playing>,
+}
+
+struct Playing {
+    id: u64,
+    player: Player,
+    /// See `Chain::stopping`.
+    stopping: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -161,16 +169,16 @@ impl Worker {
             match received {
                 Ok(Command::Play(id, path)) => {
                     self.current = None;
-                    match self.play(&path) {
-                        Ok((player, duration)) => {
-                            self.current = Some((id, player));
+                    match self.play(id, &path) {
+                        Ok((playing, duration)) => {
+                            self.current = Some(playing);
                             (self.send)(Event::Started(id, duration));
                         }
                         Err(e) => (self.send)(Event::Failed(id, e)),
                     }
                 }
                 Ok(Command::Pause(paused)) => {
-                    if let Some((_, player)) = &self.current {
+                    if let Some(Playing { player, .. }) = &self.current {
                         if paused {
                             player.pause();
                         } else {
@@ -178,9 +186,9 @@ impl Worker {
                         }
                     }
                 }
-                Ok(Command::Stop) => self.current = None,
+                Ok(Command::Stop) => self.stop(),
                 Ok(Command::Seek(position)) => {
-                    if let Some((_, player)) = &self.current {
+                    if let Some(Playing { player, .. }) = &self.current {
                         // Some files cannot seek: they go on from where they are.
                         let _ = player.try_seek(position);
                     }
@@ -192,8 +200,18 @@ impl Worker {
         }
     }
 
+    /// The sound fades out by itself, whatever plays next.
+    fn stop(&mut self) {
+        if let Some(playing) = self.current.take()
+            && !playing.player.is_paused()
+        {
+            playing.stopping.store(true, Relaxed);
+            playing.player.detach();
+        }
+    }
+
     fn watch(&mut self) {
-        if let Some((id, player)) = &self.current {
+        if let Some(Playing { id, player, .. }) = &self.current {
             if player.empty() {
                 let id = *id;
                 self.current = None;
@@ -205,21 +223,27 @@ impl Worker {
         }
     }
 
-    fn play(&mut self, path: &Path) -> Result<(Player, Option<Duration>), String> {
+    fn play(&mut self, id: u64, path: &Path) -> Result<(Playing, Option<Duration>), String> {
         let decoder = decode(path)?;
         let duration = decoder.total_duration();
         let output = match &mut self.output {
             Some(output) => output,
             none => {
-                let mut output =
-                    DeviceSinkBuilder::open_default_sink().map_err(|e| e.to_string())?;
+                let mut output = output::open()?;
                 output.log_on_drop(false);
                 none.insert(output)
             }
         };
         let player = Player::connect_new(output.mixer());
-        player.append(Chain::new(decoder, self.shared.clone()));
-        Ok((player, duration))
+        let chain = Chain::new(decoder, self.shared.clone());
+        let stopping = chain.stopping();
+        player.append(chain);
+        let playing = Playing {
+            id,
+            player,
+            stopping,
+        };
+        Ok((playing, duration))
     }
 }
 

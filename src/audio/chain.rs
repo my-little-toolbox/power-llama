@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
 use rodio::source::SeekError;
@@ -12,6 +12,9 @@ use super::equalizer::{Equalizer, Settings};
 
 /// Samples kept for the visualizer.
 const RING: usize = 4096;
+
+/// Of the fade out when the sound is stopped, in seconds.
+const FADE: f32 = 0.25;
 
 /// Settings read, and samples written, by the audio thread.
 #[derive(Debug)]
@@ -76,6 +79,10 @@ pub struct Chain<S> {
     configured: Option<(u32, u32, usize)>,
     channel: usize,
     sum: f32,
+    /// Once set, the sound fades out, then ends.
+    stopping: Arc<AtomicBool>,
+    /// From 1 to 0 while it fades out.
+    fade: f32,
 }
 
 impl<S: Source> Chain<S> {
@@ -87,7 +94,14 @@ impl<S: Source> Chain<S> {
             configured: None,
             channel: 0,
             sum: 0.0,
+            stopping: Arc::default(),
+            fade: 1.0,
         }
+    }
+
+    /// Set it to fade out and end the sound.
+    pub fn stopping(&self) -> Arc<AtomicBool> {
+        self.stopping.clone()
     }
 
     fn configure(&mut self) {
@@ -110,6 +124,12 @@ impl<S: Source> Iterator for Chain<S> {
     type Item = Sample;
 
     fn next(&mut self) -> Option<Sample> {
+        if self.channel == 0 && self.stopping.load(Relaxed) {
+            self.fade -= 1.0 / (FADE * self.source.sample_rate().get() as f32);
+            if self.fade <= 0.0 {
+                return None;
+            }
+        }
         let sample = self.source.next()?;
         if self.channel == 0 {
             self.configure();
@@ -127,11 +147,14 @@ impl<S: Source> Iterator for Chain<S> {
         };
         self.channel += 1;
         if self.channel >= channels {
-            self.shared.push(self.sum / channels as f32);
+            // The next file may already play.
+            if self.fade == 1.0 {
+                self.shared.push(self.sum / channels as f32);
+            }
             self.sum = 0.0;
             self.channel = 0;
         }
-        Some((sample * gain).clamp(-1.0, 1.0))
+        Some((sample * gain).clamp(-1.0, 1.0) * self.fade * self.fade)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -187,6 +210,24 @@ mod tests {
         assert_eq!(play(&shared), [0.0, 0.25, 0.0, 0.25]);
         shared.set_volume(0.0, 0.0);
         assert_eq!(play(&shared), [0.0; 4]);
+    }
+
+    #[test]
+    fn fades_out_when_stopped() {
+        let rate = 1000;
+        let source = SamplesBuffer::new(
+            ChannelCount::new(2).unwrap(),
+            SampleRate::new(rate).unwrap(),
+            vec![0.5; 2 * rate as usize],
+        );
+        let mut chain = Chain::new(source, Arc::new(Shared::default()));
+        assert!(chain.by_ref().take(100).all(|sample| sample == 0.5));
+        chain.stopping().store(true, Relaxed);
+        let end: Vec<f32> = chain.collect();
+        let expected = 2.0 * FADE * rate as f32;
+        assert!((end.len() as f32 - expected).abs() <= 2.0, "{}", end.len());
+        assert!(end.is_sorted_by(|a, b| a >= b));
+        assert!(end[0] > 0.49 && end[end.len() - 1] < 0.001);
     }
 
     #[test]
