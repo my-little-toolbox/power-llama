@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Flat presets from files are exactly flat.
 - AUTO works: a file that has its own preset plays with it. PRESETS saves one for the current file, and a
   default one for the others; without it, they play with the gains you had.
+- A click on the +12, 0 and -12 dB labels of the equalizer sets all the bands.
 
 ## [0.5.0] - 2026-12-30
 

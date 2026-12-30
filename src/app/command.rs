@@ -8,6 +8,7 @@ use super::App;
 use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
+use crate::audio::equalizer::BANDS;
 use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
@@ -80,6 +81,8 @@ pub enum Command {
 
     ToggleEqualizerOn,
     ToggleEqualizerAuto,
+    /// All of them to the same gain, in decibels.
+    SetBands(f32),
     SetPreset(Preset),
     /// Keeps the gains under a name.
     SavePreset(String),
@@ -240,6 +243,11 @@ impl App {
                 self.apply_sound();
             }
             Command::ToggleEqualizerAuto => self.toggle_auto(),
+            Command::SetBands(gain) => {
+                self.config.equalizer.bands = [gain; BANDS];
+                self.apply_sound();
+                self.show_gains(&self.i18n.text("display-all-bands"), gain);
+            }
             Command::SetPreset(preset) => self.set_preset(&preset),
             Command::SavePreset(name) => self.save_preset(name),
             Command::RemovePreset(name) => self.remove_preset(&name),
