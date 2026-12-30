@@ -2118,6 +2118,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "mpt"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b3a20bb7147b4397ba02246b05ee9fce138f44861251a65d66563bf72d52f82b"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2998,6 +3007,7 @@ dependencies = [
  "fontique",
  "image",
  "lofty",
+ "mpt",
  "opus-pure",
  "oxideav-speex",
  "pollster 0.4.0",

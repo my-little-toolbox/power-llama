@@ -115,7 +115,9 @@ impl App {
         };
         let look = self.look(ctx);
         let title = self.i18n.text("info-title");
-        let frame = ("info", title.as_str(), Vec2::new(440.0, 190.0));
+        let names = !self.metadata.samples.is_empty() || !self.metadata.instruments.is_empty();
+        let height = if names { 380.0 } else { 190.0 };
+        let frame = ("info", title.as_str(), Vec2::new(440.0, height));
         let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| match self
             .playlist
             .current()
@@ -130,7 +132,7 @@ impl App {
                     ("channels", number(metadata.channels.map(u32::from))),
                 ];
                 let format = format.each_ref().map(|(key, value)| (*key, value.as_str()));
-                let lines = [
+                let mut lines = vec![
                     ("info-file", entry.path.display().to_string()),
                     ("info-artist", metadata.artist.clone().unwrap_or_default()),
                     ("info-song", metadata.title.clone().unwrap_or_default()),
@@ -144,12 +146,24 @@ impl App {
                         self.i18n.format("info-format-value", &format),
                     ),
                 ];
-                egui::Grid::new("info").num_columns(2).show(ui, |ui| {
-                    for (key, value) in lines {
-                        ui.label(RichText::new(self.i18n.text(key)).strong());
-                        ui.add(egui::Label::new(value).wrap());
-                        ui.end_row();
+                for (key, names) in [
+                    ("info-samples", &metadata.samples),
+                    ("info-instruments", &metadata.instruments),
+                ] {
+                    if !names.is_empty() {
+                        lines.push((key, names.join("\n")));
                     }
+                }
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    egui::Grid::new("info").num_columns(2).show(ui, |ui| {
+                        for (key, value) in lines {
+                            let key = RichText::new(self.i18n.text(key)).strong();
+                            let top = egui::Layout::top_down(egui::Align::Min);
+                            ui.with_layout(top, |ui| ui.add(egui::Label::new(key).extend()));
+                            ui.with_layout(top, |ui| ui.add(egui::Label::new(value).wrap()));
+                            ui.end_row();
+                        }
+                    });
                 });
             }
         });

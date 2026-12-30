@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Crossfade between files, from 2 to 12 seconds, chosen in the menu. The files of an album still follow
   each other without a gap, unless the menu says otherwise.
 - Plays Opus (`.opus`, `.ogg`) and Speex (`.spx`) files.
+- Plays modules (`.mod`, `.s3m`, `.xm`, `.it`). The file info shows the names of their samples and
+  instruments, where authors often leave messages.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 
 ## [0.3.0] - 2026-12-30

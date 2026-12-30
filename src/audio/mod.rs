@@ -2,6 +2,7 @@
 
 mod chain;
 pub mod equalizer;
+pub mod module;
 mod ogg;
 mod output;
 mod queue;
@@ -21,6 +22,7 @@ use rodio::{Decoder, MixerDeviceSink, Player, Source};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
+use module::Tune;
 use ogg::Ogg;
 use queue::{Following, Progress, Queue};
 use trim::{Range, Trimmed};
@@ -29,9 +31,9 @@ use trim::{Range, Trimmed};
 const AHEAD: Duration = Duration::from_secs(10);
 
 /// Extensions of the files that can be played, in lower case.
-pub const EXTENSIONS: [&str; 16] = [
+pub const EXTENSIONS: [&str; 20] = [
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "m4b", "mp4", "aac", "aif", "aiff", "mp2",
-    "mp1", "opus", "spx",
+    "mp1", "opus", "spx", "mod", "s3m", "xm", "it",
 ];
 
 pub fn is_audio(path: &Path) -> bool {
@@ -381,6 +383,11 @@ impl Playing {
 /// A file, without the silence added by its encoder.
 fn open(path: &Path) -> Result<Track, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
+    if let Some(module) = module::load(path, &mut file) {
+        let tune = module.and_then(Tune::new)?;
+        return Ok(Trimmed::new(Box::new(tune), None));
+    }
+    file.rewind().map_err(|e| e.to_string())?;
     let range = trim::mp4_range(&mut file);
     file.rewind().map_err(|e| e.to_string())?;
     let mut magic = [0; 4];
@@ -438,7 +445,13 @@ mod tests {
         let mut count = 0;
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            if !is_audio(&path) {
+            // The modules hold a tune: module.rs tests them.
+            let sine = path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("sine");
+            if !sine || !is_audio(&path) {
                 continue;
             }
             count += 1;
