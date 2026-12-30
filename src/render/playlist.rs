@@ -7,6 +7,7 @@ use crate::skin::Skin;
 use crate::skin::canvas::{Canvas, Rect};
 use crate::skin::sprites::playlist as sprites;
 use crate::skin::text::CHAR_WIDTH;
+use crate::visualizer::Visualizer;
 
 #[derive(Debug, Clone)]
 pub struct PlaylistView {
@@ -20,6 +21,8 @@ pub struct PlaylistView {
     /// Duration of the selection and of the list.
     pub total: String,
     pub time: Option<(u64, bool)>,
+    /// Shows the visualizer, if there is room.
+    pub visualizer: bool,
     /// Title and duration of the windowshade mode.
     pub title: String,
     pub duration: String,
@@ -27,12 +30,12 @@ pub struct PlaylistView {
     pub menu: Option<(usize, Option<i32>)>,
 }
 
-pub fn draw(skin: &Skin, view: &PlaylistView) -> Canvas {
+pub fn draw(skin: &Skin, view: &PlaylistView, visualizer: &Visualizer) -> Canvas {
     let mut canvas = window(view.size.width, view.size.height);
     if view.size.shade {
         draw_shade(&mut canvas, skin, view);
     } else {
-        draw_full(&mut canvas, skin, view);
+        draw_full(&mut canvas, skin, view, visualizer);
     }
     canvas
 }
@@ -70,7 +73,7 @@ fn shorten(value: &str, room: usize) -> String {
     start + "\u{2026}"
 }
 
-fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
+fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView, visualizer: &Visualizer) {
     let (width, height) = (view.size.width, view.size.height);
     let list = view.size.list();
     canvas.fill(list, skin.playlist.normal_bg);
@@ -105,9 +108,12 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
     for x in (125..width - 150).step_by(25) {
         skin.draw(canvas, sprites::BOTTOM_TILE, x, bottom);
     }
-    // Room for a small visualizer as soon as it fits.
-    if width >= layout::WIDTH + 75 {
-        skin.draw(canvas, sprites::BOTTOM_VISUALIZER, width - 150 - 75, bottom);
+    if let Some(place) = view.size.visualizer() {
+        let x = width - 150 - layout::VISUALIZER_ROOM;
+        skin.draw(canvas, sprites::BOTTOM_VISUALIZER, x, bottom);
+        if view.visualizer {
+            visualizer.draw(canvas, skin, place);
+        }
     }
     skin.draw(canvas, sprites::BOTTOM_LEFT, 0, bottom);
     skin.draw(canvas, sprites::BOTTOM_RIGHT, width - 150, bottom);

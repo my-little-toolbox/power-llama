@@ -183,6 +183,8 @@ const ROW_SPACE: i32 = 3;
 pub const PLAYLIST_FONT: u32 = 10;
 const LIST_TOP: i32 = 20;
 const BOTTOM: i32 = 38;
+/// Width of the part of the bottom that has the visualizer.
+pub const VISUALIZER_ROOM: i32 = 75;
 const STEP_X: i32 = 25;
 const STEP_Y: i32 = 29;
 
@@ -237,6 +239,13 @@ impl PlaylistSize {
     /// Line at a height of the window. Negative above the list.
     pub fn row_at(&self, y: i32) -> i32 {
         (y - self.row(0).y).div_euclid(self.row)
+    }
+
+    /// Small visualizer at the bottom, as soon as it fits.
+    pub fn visualizer(&self) -> Option<Rect> {
+        let fits = !self.shade && self.width >= WIDTH + VISUALIZER_ROOM;
+        let left = self.width - 150 - VISUALIZER_ROOM;
+        fits.then(|| Rect::new(left + 2, self.height - BOTTOM + 12, 72, 16))
     }
 
     pub fn scroll_travel(&self) -> i32 {
@@ -336,6 +345,9 @@ mod tests {
             [44, 45].map(|y| large.widget(50, y)),
             [0, 1].map(Widget::Row)
         );
+        assert_eq!(PlaylistSize::new(2, 4, false).visualizer(), None);
+        let place = PlaylistSize::new(3, 4, false).visualizer();
+        assert_eq!(place, Some(Rect::new(127, 206, 72, 16)));
         let shade = PlaylistSize::new(1, 4, true);
         assert_eq!(shade.widget(270, 7), Widget::Title);
         assert_eq!(shade.widget(271, 7), Widget::Resize);

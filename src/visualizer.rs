@@ -1,4 +1,4 @@
-//! The spectrum analyzer and the oscilloscope of the main window.
+//! The spectrum analyzer and the oscilloscope of the main window, and of the playlist.
 
 use std::fmt;
 use std::sync::Arc;
@@ -144,7 +144,9 @@ impl Visualizer {
         // 3 pixels and a space, half of it in the windowshade mode.
         let (step, width) = if small { (2, 1) } else { (4, 3) };
         let scale = place.h as f32 / LINES;
-        for bar in 0..BARS as i32 {
+        // The playlist has no room for the last one.
+        let count = (BARS as i32).min((place.w + step - width) / step);
+        for bar in 0..count {
             let x = place.x + bar * step;
             let height = (self.bars[bar as usize] * scale).round() as i32;
             for line in 0..height {
@@ -209,6 +211,25 @@ mod tests {
     fn bars_follow_the_frequency() {
         assert!(highest(&sine(200.0)) < highest(&sine(2000.0)));
         assert!(highest(&sine(2000.0)) < highest(&sine(9000.0)));
+    }
+
+    #[test]
+    fn stays_in_its_place() {
+        let mut visualizer = sine(1000.0);
+        visualizer.bars = [LINES; BARS];
+        visualizer.peaks = visualizer.bars;
+        let skin = Skin::builtin();
+        for mode in [Mode::Spectrum, Mode::Oscilloscope] {
+            visualizer.mode = mode;
+            for (w, h) in [(76, 16), (72, 16), (38, 5)] {
+                let place = Rect::new(3, 2, w, h);
+                let mut canvas = Canvas::new(100, 30);
+                visualizer.draw(&mut canvas, &skin, place);
+                let mut inside = Canvas::new(100, 30);
+                inside.blit(&canvas, place, place.x, place.y);
+                assert_eq!(canvas, inside, "{mode:?} {w} x {h}");
+            }
+        }
     }
 
     #[test]
