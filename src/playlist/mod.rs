@@ -1,6 +1,7 @@
 //! The list of files to play, its selection, and what comes next.
 
 pub mod formats;
+pub mod html;
 pub mod metadata;
 
 use std::collections::{HashMap, HashSet};

@@ -400,6 +400,7 @@ impl App {
             Page::Entries => {
                 let mut items = vec![
                     Action(text("menu-edit-entry"), Command::EditEntry),
+                    Action(text("menu-html"), Command::Ask(Request::SaveHtml)),
                     Separator,
                 ];
                 items.extend(FONT_SIZES.map(|size| {

@@ -73,11 +73,13 @@ menu-undo = Annuler la dernière modification
 menu-remove-duplicates = Retirer les doublons
 menu-remove-missing = Retirer les fichiers introuvables
 menu-edit-entry = Modifier l'entrée...
+menu-html = Enregistrer en page web...
 menu-font-size = Taille de police { $size }
 
 # File dialogs
 dialog-audio = Fichiers audio et listes de lecture
 dialog-playlists = Listes de lecture
+dialog-html = Pages web
 dialog-skins = Thèmes Winamp
 dialog-banks = Banques de sons
 dialog-presets = Préréglages de l'égaliseur
@@ -130,6 +132,12 @@ jump-cancel = Annuler
 editor-title = Modifier l'entrée
 editor-path = Chemin du fichier :
 editor-save = Enregistrer
+
+# The playlist as a web page
+html-summary = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}, { $duration }
 
 # File info
 info-title = Informations sur le fichier

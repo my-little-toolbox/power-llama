@@ -269,7 +269,7 @@ impl App {
                 if let Err(e) = std::fs::create_dir_all(&folder) {
                     self.report(Err(e));
                 } else {
-                    open_folder(&folder);
+                    open(&folder);
                 }
             }
             Command::SetLanguage(code) => {
@@ -344,7 +344,8 @@ impl App {
     }
 }
 
-fn open_folder(folder: &std::path::Path) {
+/// Shows a folder or a file with the program that the system chooses.
+pub(super) fn open(path: &std::path::Path) {
     let program = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -352,7 +353,7 @@ fn open_folder(folder: &std::path::Path) {
     } else {
         "xdg-open"
     };
-    if let Ok(mut child) = std::process::Command::new(program).arg(folder).spawn() {
+    if let Ok(mut child) = std::process::Command::new(program).arg(path).spawn() {
         // Waited for, or it would stay as a zombie.
         std::thread::spawn(move || child.wait());
     }
