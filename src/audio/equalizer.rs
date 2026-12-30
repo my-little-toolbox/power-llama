@@ -1,19 +1,49 @@
-//! The 10-band equalizer: its settings, its filters, and the .eqf files.
+//! The 10-band equalizer: its settings and its filters.
 
-use std::f32::consts::PI;
+use std::f64::consts::TAU;
+
+use serde::{Deserialize, Serialize};
 
 pub const BANDS: usize = 10;
-pub const FREQUENCIES: [f32; BANDS] = [
-    60.0, 170.0, 310.0, 600.0, 1000.0, 3000.0, 6000.0, 12000.0, 14000.0, 16000.0,
-];
-/// Widths suited to the space between the bands: the last three are close together.
-const Q: [f32; BANDS] = [1.0, 1.2, 1.4, 1.4, 1.2, 1.2, 1.4, 2.5, 4.0, 4.0];
 /// In decibels, both ways.
 pub const MAX_GAIN: f32 = 12.0;
+
+/// Those of the bands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Frequencies {
+    /// Those written on skins.
+    #[default]
+    Classic,
+    /// One for each octave (ISO 266).
+    Iso,
+}
+
+impl Frequencies {
+    pub fn hertz(self) -> [f32; BANDS] {
+        match self {
+            Self::Classic => [
+                60.0, 170.0, 310.0, 600.0, 1000.0, 3000.0, 6000.0, 12000.0, 14000.0, 16000.0,
+            ],
+            Self::Iso => [
+                31.5, 63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
+            ],
+        }
+    }
+
+    /// Widths suited to the space between the bands: the last three classic ones are close together.
+    fn q(self) -> [f64; BANDS] {
+        match self {
+            Self::Classic => [1.0, 1.2, 1.4, 1.4, 1.2, 1.2, 1.4, 2.5, 4.0, 4.0],
+            Self::Iso => [1.41; BANDS],
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Settings {
     pub on: bool,
+    pub frequencies: Frequencies,
     /// Gains in decibels.
     pub preamp: f32,
     pub bands: [f32; BANDS],
@@ -23,34 +53,74 @@ pub fn decibels(gain: f32) -> f32 {
     10_f32.powf(gain / 20.0)
 }
 
-/// A second-order filter (peaking equalizer of the Audio EQ Cookbook).
+/// A second-order filter (peaking equalizer of the Audio EQ Cookbook). With the precision of `f32`,
+/// the lowest bands would be wrong at high sample rates.
 #[derive(Debug, Clone, Copy)]
 struct Filter {
-    b0: f32,
-    b1: f32,
-    b2: f32,
-    a1: f32,
-    a2: f32,
+    b0: f64,
+    b1: f64,
+    b2: f64,
+    a1: f64,
+    a2: f64,
 }
 
 impl Filter {
-    fn new(band: usize, gain: f32, rate: f32) -> Option<Self> {
-        let frequency = FREQUENCIES[band];
-        if gain.abs() < 0.05 || frequency >= rate * 0.49 {
-            return None;
-        }
-        let a = 10_f32.powf(gain / 40.0);
-        let w = 2.0 * PI * frequency / rate;
-        let alpha = w.sin() / (2.0 * Q[band]);
+    /// `w`: its frequency, in radians for each sample.
+    fn new(w: f64, q: f64, gain: f64) -> Self {
+        let a = 10_f64.powf(gain / 40.0);
+        let alpha = w.sin() / (2.0 * q);
         let a0 = 1.0 + alpha / a;
-        Some(Self {
+        Self {
             b0: (1.0 + alpha * a) / a0,
             b1: -2.0 * w.cos() / a0,
             b2: (1.0 - alpha * a) / a0,
             a1: -2.0 * w.cos() / a0,
             a2: (1.0 - alpha / a) / a0,
-        })
+        }
     }
+
+    /// Its gain in decibels at a frequency given by its cosine.
+    fn response(&self, cos: f64) -> f64 {
+        let power = |c0: f64, c1: f64, c2: f64| {
+            let double = 2.0 * cos * cos - 1.0;
+            c0 * c0 + c1 * c1 + c2 * c2 + 2.0 * (c0 + c2) * c1 * cos + 2.0 * c0 * c2 * double
+        };
+        10.0 * (power(self.b0, self.b1, self.b2) / power(1.0, self.a1, self.a2)).log10()
+    }
+}
+
+/// Filters add up: with a gain of 12 dB each, the total would reach 21 dB. Finds those whose total is
+/// the wanted gain at the frequency of each band.
+fn design(settings: &Settings, rate: u32) -> [Option<Filter>; BANDS] {
+    /// Enough for an error under 0.1 dB, but for gains that go up and down as much as they can.
+    const ROUNDS: usize = 12;
+    const STEP: f64 = 0.7;
+    const LIMIT: f64 = 24.0;
+
+    let rate = f64::from(rate.max(1));
+    let hertz = settings.frequencies.hertz().map(f64::from);
+    let q = settings.frequencies.q();
+    let w = hertz.map(|hertz| TAU * hertz / rate);
+    let cos = w.map(f64::cos);
+    let wanted = settings.bands.map(f64::from);
+    // The sound has nothing above half of its rate.
+    let exists = |band: usize| hertz[band] < rate * 0.49;
+    let filters = |gains: &[f64; BANDS]| -> [Option<Filter>; BANDS] {
+        std::array::from_fn(|band| {
+            let useful = exists(band) && gains[band].abs() >= 0.01;
+            useful.then(|| Filter::new(w[band], q[band], gains[band]))
+        })
+    };
+    let mut gains = wanted;
+    for _ in 0..ROUNDS {
+        let filters = filters(&gains);
+        for band in (0..BANDS).filter(|&band| exists(band)) {
+            let responses = filters.iter().flatten().map(|f| f.response(cos[band]));
+            let error = wanted[band] - responses.sum::<f64>();
+            gains[band] = (gains[band] + STEP * error).clamp(-LIMIT, LIMIT);
+        }
+    }
+    filters(&gains)
 }
 
 /// Applies the settings to interleaved samples.
@@ -60,16 +130,14 @@ pub struct Equalizer {
     preamp: f32,
     filters: [Option<Filter>; BANDS],
     /// Memory of each filter, for each channel.
-    memory: Vec<[[f32; 2]; BANDS]>,
+    memory: Vec<[[f64; 2]; BANDS]>,
 }
 
 impl Equalizer {
     pub fn configure(&mut self, settings: &Settings, rate: u32, channels: usize) {
         self.on = settings.on;
         self.preamp = decibels(settings.preamp);
-        for (band, filter) in self.filters.iter_mut().enumerate() {
-            *filter = Filter::new(band, settings.bands[band], rate as f32);
-        }
+        self.filters = design(settings, rate);
         self.memory.resize(channels, Default::default());
     }
 
@@ -77,7 +145,7 @@ impl Equalizer {
         if !self.on {
             return sample;
         }
-        let mut x = sample * self.preamp;
+        let mut x = f64::from(sample * self.preamp);
         for (filter, z) in self.filters.iter().zip(&mut self.memory[channel]) {
             if let Some(f) = filter {
                 let y = f.b0 * x + z[0];
@@ -86,120 +154,26 @@ impl Equalizer {
                 x = y;
             }
         }
-        x
+        x as f32
     }
-}
-
-/// Presets, by their usual names.
-pub const PRESETS: [(&str, [f32; BANDS]); 16] = [
-    ("Flat", [0.0; BANDS]),
-    (
-        "Classical",
-        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -4.8, -4.8, -4.8, -6.0],
-    ),
-    ("Club", [0.0, 0.0, 2.4, 3.6, 3.6, 3.6, 2.4, 0.0, 0.0, 0.0]),
-    (
-        "Dance",
-        [6.0, 4.2, 1.2, 0.0, 0.0, -3.6, -4.8, -4.8, 0.0, 0.0],
-    ),
-    (
-        "Full Bass",
-        [6.0, 6.0, 6.0, 3.6, 1.2, -2.4, -4.8, -6.0, -6.6, -6.6],
-    ),
-    (
-        "Full Bass & Treble",
-        [4.2, 3.6, 0.0, -4.2, -3.0, 1.2, 5.4, 6.6, 7.2, 7.2],
-    ),
-    (
-        "Full Treble",
-        [-6.0, -6.0, -6.0, -2.4, 1.8, 6.6, 9.6, 9.6, 9.6, 10.2],
-    ),
-    (
-        "Headphones",
-        [3.0, 6.6, 3.0, -2.4, -1.2, 1.2, 3.0, 5.4, 7.2, 8.4],
-    ),
-    (
-        "Large Hall",
-        [6.0, 6.0, 3.6, 3.6, 0.0, -3.0, -3.0, -3.0, 0.0, 0.0],
-    ),
-    ("Live", [-3.0, 0.0, 2.4, 3.0, 3.6, 3.6, 2.4, 1.8, 1.8, 1.2]),
-    ("Party", [4.2, 4.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.2, 4.2]),
-    (
-        "Pop",
-        [-1.2, 3.0, 4.2, 4.8, 3.0, 0.0, -1.2, -1.2, -1.2, -1.2],
-    ),
-    (
-        "Reggae",
-        [0.0, 0.0, 0.0, -3.6, 0.0, 4.2, 4.2, 0.0, 0.0, 0.0],
-    ),
-    (
-        "Rock",
-        [4.8, 3.0, -3.6, -4.8, -2.4, 2.4, 5.4, 6.6, 6.6, 6.6],
-    ),
-    ("Soft", [3.0, 1.2, 0.0, -1.2, 0.0, 2.4, 4.8, 5.4, 6.0, 6.6]),
-    (
-        "Techno",
-        [4.8, 3.6, 0.0, -3.6, -3.0, 0.0, 4.8, 6.0, 6.0, 5.4],
-    ),
-];
-
-/// The format demands these exact bytes.
-const EQF_HEADER: &[u8] = b"Winamp EQ library file v1.1\x1a!--";
-const EQF_NAME: usize = 257;
-const EQF_ENTRY: usize = EQF_NAME + BANDS + 1;
-
-/// A preset of an .eqf file: name, bands and preamp.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Preset {
-    pub name: String,
-    pub bands: [f32; BANDS],
-    pub preamp: f32,
-}
-
-/// Reads an .eqf file. The gains go from 0 (+12 dB) to 63 (-12 dB).
-pub fn read_eqf(bytes: &[u8]) -> Option<Vec<Preset>> {
-    let entries = bytes.strip_prefix(EQF_HEADER)?;
-    let gain = |byte: u8| MAX_GAIN - f32::from(byte.min(63)) / 63.0 * 2.0 * MAX_GAIN;
-    let presets = entries.as_chunks::<EQF_ENTRY>().0.iter().map(|entry| {
-        let (name, values) = entry.split_at(EQF_NAME);
-        let end = name.iter().position(|&b| b == 0).unwrap_or(EQF_NAME);
-        Preset {
-            name: String::from_utf8_lossy(&name[..end]).into_owned(),
-            bands: std::array::from_fn(|i| gain(values[i])),
-            preamp: gain(values[BANDS]),
-        }
-    });
-    Some(presets.collect())
-}
-
-pub fn write_eqf(preset: &Preset) -> Vec<u8> {
-    let mut bytes = EQF_HEADER.to_vec();
-    let mut name = preset.name.as_bytes().to_vec();
-    name.resize(EQF_NAME, 0);
-    name[EQF_NAME - 1] = 0;
-    bytes.extend(name);
-    let byte = |gain: f32| ((MAX_GAIN - gain) / (2.0 * MAX_GAIN) * 63.0).round() as u8;
-    bytes.extend(
-        preset
-            .bands
-            .iter()
-            .chain([&preset.preamp])
-            .map(|&g| byte(g)),
-    );
-    bytes
 }
 
 #[cfg(test)]
 mod tests {
+    use std::f32::consts::PI;
+
     use super::*;
+    use crate::audio::presets;
+
+    const RATE: u32 = 44100;
 
     /// Gain in decibels measured on a sine wave.
     fn measure(settings: &Settings, frequency: f32) -> f32 {
         let mut equalizer = Equalizer::default();
-        equalizer.configure(settings, 44100, 1);
+        equalizer.configure(settings, RATE, 1);
         let mut peak = 0.0_f32;
         for i in 0..44100 {
-            let x = (2.0 * PI * frequency * i as f32 / 44100.0).sin() * 0.1;
+            let x = (2.0 * PI * frequency * (i as f32 / RATE as f32)).sin() * 0.1;
             let y = equalizer.process(x, 0);
             if i > 22050 {
                 peak = peak.max(y.abs());
@@ -231,20 +205,80 @@ mod tests {
         assert!((measure(&settings, 440.0) + 6.0).abs() < 0.1);
     }
 
-    #[test]
-    fn eqf_files() {
-        let preset = Preset {
-            name: "Mine".to_owned(),
-            bands: [12.0, -12.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            preamp: 3.0,
+    fn total(settings: &Settings, rate: u32, hertz: f32) -> f32 {
+        let cos = (TAU * f64::from(hertz) / f64::from(rate)).cos();
+        let filters = design(settings, rate);
+        filters
+            .iter()
+            .flatten()
+            .map(|f| f.response(cos))
+            .sum::<f64>() as f32
+    }
+
+    /// Loud and quiet bands, each preset of the program, for both sets of frequencies.
+    fn all_settings() -> Vec<Settings> {
+        let mut curves = vec![[12.0; BANDS], [-12.0; BANDS]];
+        curves.extend(presets::builtin().map(|preset| preset.bands));
+        let settings = |bands, frequencies| Settings {
+            on: true,
+            frequencies,
+            preamp: 0.0,
+            bands,
         };
-        let bytes = write_eqf(&preset);
-        assert_eq!(bytes.len(), EQF_HEADER.len() + EQF_ENTRY);
-        let read = read_eqf(&bytes).unwrap().remove(0);
-        assert_eq!(read.name, "Mine");
-        for (a, b) in read.bands.iter().zip(preset.bands) {
-            assert!((a - b).abs() < 0.3, "{a} {b}");
+        let both = [Frequencies::Classic, Frequencies::Iso];
+        let all = curves
+            .iter()
+            .flat_map(|&bands| both.map(|f| settings(bands, f)));
+        all.collect()
+    }
+
+    #[test]
+    fn each_band_has_the_gain_of_its_slider() {
+        for rate in [8000, 22050, 44100, 48000, 96000, 192_000] {
+            for settings in all_settings() {
+                for (hertz, gain) in settings.frequencies.hertz().into_iter().zip(settings.bands) {
+                    if hertz < rate as f32 * 0.49 {
+                        let error = (total(&settings, rate, hertz) - gain).abs();
+                        assert!(error < 0.1, "{rate} {hertz} {error} {settings:?}");
+                    }
+                }
+            }
         }
-        assert_eq!(read_eqf(b"something else"), None);
+    }
+
+    /// Between the bands, the curve does not go far beyond them.
+    #[test]
+    fn nothing_is_louder_than_the_sliders() {
+        for settings in all_settings() {
+            let highest = settings.bands.into_iter().fold(0.0, f32::max);
+            let lowest = settings.bands.into_iter().fold(0.0, f32::min);
+            for step in 0..200 {
+                let hertz = 20.0 * 1000_f32.powf(step as f32 / 200.0);
+                let gain = total(&settings, RATE, hertz);
+                assert!(gain < highest + 1.0, "{hertz} {gain} {settings:?}");
+                assert!(gain > lowest - 1.0, "{hertz} {gain} {settings:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_sound_has_the_computed_response() {
+        for settings in [all_settings()[0], all_settings()[1]] {
+            for hertz in settings.frequencies.hertz() {
+                let measured = measure(&settings, hertz);
+                assert!((measured - 12.0).abs() < 0.3, "{hertz} {measured}");
+            }
+        }
+    }
+
+    #[test]
+    fn flat_gains_change_nothing() {
+        let mut equalizer = Equalizer::default();
+        let settings = Settings {
+            on: true,
+            ..Settings::default()
+        };
+        equalizer.configure(&settings, RATE, 1);
+        assert_eq!(equalizer.process(0.123, 0), 0.123);
     }
 }

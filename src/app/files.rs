@@ -76,7 +76,7 @@ impl Dialogs {
             Request::SaveHtml => of("dialog-html", &["html"]).set_file_name("playlist.html"),
             Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
             Request::LoadBank => of("dialog-banks", &["sf2"]),
-            Request::LoadPreset => of("dialog-presets", &["eqf"]),
+            Request::LoadPreset => of("dialog-presets", &["eqf", "q1"]),
             Request::SavePreset => of("dialog-presets", &["eqf"]).set_file_name("preset.eqf"),
         };
         let dialog = match folder {

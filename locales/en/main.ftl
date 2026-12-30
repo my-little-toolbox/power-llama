@@ -34,7 +34,23 @@ menu-skins-folder = Open the skins folder
 menu-visualizer = Visualization
 menu-visualizer-spectrum = Spectrum analyzer
 menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-meter = VU meter
 menu-visualizer-off = Off
+menu-bars-normal = Bars: normal colors
+menu-bars-fire = Bars: fire
+menu-bars-line = Bars: a single color
+menu-bars-thin = Thin bars
+menu-bars-peaks = Peaks
+menu-bar-fall = Fall of the bars
+menu-peak-fall = Fall of the peaks
+menu-fall-slowest = Slowest
+menu-fall-slow = Slow
+menu-fall-medium = Medium
+menu-fall-fast = Fast
+menu-fall-fastest = Fastest
+menu-wave-dots = Oscilloscope: dots
+menu-wave-lines = Oscilloscope: lines
+menu-wave-solid = Oscilloscope: solid
 menu-output = Output device
 menu-output-system = That of the system
 menu-crossfade = Crossfade
@@ -62,8 +78,14 @@ menu-about = About Power Llama...
 menu-exit = Exit
 
 # Equalizer presets
-menu-preset-load = Load preset...
-menu-preset-save = Save preset...
+menu-presets = My presets...
+menu-preset-load = Load from a file...
+menu-preset-save = Save to a file...
+menu-preset-file = Save for this file
+menu-preset-file-remove = Forget that of this file
+menu-preset-default = Save as the default one
+menu-preset-default-remove = Forget the default one
+menu-iso = ISO frequencies (31.5 Hz to 16 kHz)
 
 # Playlist
 menu-sort-title = Sort by title
@@ -101,6 +123,7 @@ display-balance-right = Balance: { $percent }% right
 display-seek = Seek to: { $position }/{ $duration } ({ $percent }%)
 display-equalizer = EQ: { $band } { $gain } dB
 display-preamp = Preamp
+display-all-bands = All bands
 display-skin = Skin: { $name }
 display-on = on
 display-off = off
@@ -115,7 +138,16 @@ display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
 display-no-undo = Nothing to undo in the playlist
 display-no-stream = Internet addresses are not supported yet
-display-no-auto = Automatic presets are not supported yet
+display-auto = Automatic presets: { $state }
+display-preset-saved-no-auto = Preset saved for { $name }: turn AUTO on to use it
+display-preset-default = Default preset saved: AUTO uses it for files without their own
+display-preset-saved = Preset saved: { $name }
+display-presets-added = { $count ->
+    [0] No new preset in this file
+    [one] { $count } preset added
+   *[other] { $count } presets added
+}
+display-cannot-read-presets = Cannot read your presets: { $error }
 display-updated = Power Llama { $version } is installed: restart to use it
 
 # Skin browser
@@ -123,6 +155,15 @@ skins-title = Skin browser
 skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
+
+# Presets of the equalizer
+presets-title = My presets
+presets-name = Name:
+presets-save = Save
+presets-replace = Replace
+presets-load = Load
+presets-remove = Remove
+presets-remove-sure = Really remove?
 
 # Jump to time
 jump-title = Jump to time

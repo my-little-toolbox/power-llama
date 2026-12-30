@@ -81,6 +81,7 @@ impl App {
         self.show_editor(ctx);
         self.show_search(ctx);
         self.show_browser(ctx);
+        self.show_presets(ctx);
     }
 
     fn show_about(&mut self, ctx: &egui::Context) {

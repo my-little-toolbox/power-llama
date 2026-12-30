@@ -241,7 +241,7 @@ fn draw_title_text(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
 fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Visualizer) {
     skin.draw(canvas, sprites::SHADE_TITLE.get(view.focused), 0, 0);
     draw_title_buttons(canvas, skin, view);
-    visualizer.draw(canvas, skin, layout::SHADE_VISUALIZER);
+    visualizer.draw_shade(canvas, skin, layout::SHADE_VISUALIZER);
     draw_small_time(canvas, skin, view.time, layout::SHADE_TIME.x, 4);
     let place = layout::SHADE_POSITION;
     skin.draw(canvas, sprites::SHADE_POSITION, place.x, place.y);

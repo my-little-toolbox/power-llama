@@ -4,6 +4,23 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
+- Presets of the equalizer can be saved under a name. They are in the PRESETS menu, and `My presets...`
+  there saves, replaces, loads and removes them.
+- A preset file (`.eqf`) that has several presets, or a library (`.q1`), adds them all to this menu.
+- Flat presets from files are exactly flat.
+- AUTO works: a file that has its own preset plays with it. PRESETS saves one for the current file, and a
+  default one for the others; without it, they play with the gains you had.
+- The equalizer gives what its sliders show. Bands added up before: all at +12 dB, some frequencies
+  got +21 dB. Presets sound milder than they did.
+- PRESETS can change the bands to the ISO frequencies, one for each octave from 31.5 Hz to 16 kHz. The
+  labels are part of the skin and stay the same: the display has the right ones.
+- A click on the +12, 0 and -12 dB labels of the equalizer sets all the bands.
+- Options of the visualizer, with a right click on it: thin bars, fire and single color styles, peaks or
+  not, speeds of the fall, and an oscilloscope made of dots, lines or solid.
+- The windowshade mode has its own choice of visualizer, with a VU meter for the left and right channels.
+
 ## [0.5.0] - 2026-12-30
 
 - `J` finds a file of the playlist as you type: a few words, in any order, without accents. `Enter` plays

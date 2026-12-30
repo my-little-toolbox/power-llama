@@ -8,9 +8,10 @@ use super::App;
 use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
-use crate::audio::equalizer::PRESETS;
+use crate::audio::equalizer::{BANDS, Frequencies};
 use crate::audio::gain;
 use crate::audio::output::Device;
+use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
@@ -18,7 +19,7 @@ use crate::render::main_window::Playback;
 use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
-use crate::visualizer::Mode;
+use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -50,6 +51,9 @@ pub enum Command {
     SetOutput(Option<Device>),
     ToggleTime,
     SetVisualizer(Mode),
+    /// In the windowshade mode.
+    SetShadeVisualizer(Mode),
+    SetVisualizerOptions(visualizer::Options),
     SetTitleScroll(TitleScroll),
 
     Ask(Request),
@@ -80,8 +84,20 @@ pub enum Command {
 
     ToggleEqualizerOn,
     ToggleEqualizerAuto,
-    /// Number of the preset in `PRESETS`.
-    SetPreset(usize),
+    /// All of them to the same gain, in decibels.
+    SetBands(f32),
+    SetFrequencies(Frequencies),
+    SetPreset(Preset),
+    /// Keeps the gains under a name.
+    SavePreset(String),
+    RemovePreset(String),
+    ShowPresets,
+    /// For the current file.
+    SaveFilePreset,
+    RemoveFilePreset,
+    /// For the files that have none.
+    SaveDefaultPreset,
+    RemoveDefaultPreset,
 
     ToggleEqualizer,
     TogglePlaylist,
@@ -190,6 +206,14 @@ impl App {
                 self.config.visualizer = mode;
                 self.visualizer.mode = mode;
             }
+            Command::SetShadeVisualizer(mode) => {
+                self.config.shade_visualizer = mode;
+                self.visualizer.shade_mode = mode;
+            }
+            Command::SetVisualizerOptions(options) => {
+                self.config.visualizer_options = options;
+                self.visualizer.options = options;
+            }
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 
             Command::Ask(request) => {
@@ -230,12 +254,24 @@ impl App {
                 self.config.equalizer.on ^= true;
                 self.apply_sound();
             }
-            Command::ToggleEqualizerAuto => self.show(self.i18n.text("display-no-auto")),
-            Command::SetPreset(index) => {
-                self.config.equalizer.bands = PRESETS[index].1;
-                self.config.equalizer.preamp = 0.0;
+            Command::ToggleEqualizerAuto => self.toggle_auto(),
+            Command::SetBands(gain) => {
+                self.config.equalizer.bands = [gain; BANDS];
+                self.apply_sound();
+                self.show_gains(&self.i18n.text("display-all-bands"), gain);
+            }
+            Command::SetFrequencies(frequencies) => {
+                self.config.equalizer.frequencies = frequencies;
                 self.apply_sound();
             }
+            Command::SetPreset(preset) => self.set_preset(&preset),
+            Command::SavePreset(name) => self.save_preset(name),
+            Command::RemovePreset(name) => self.remove_preset(&name),
+            Command::ShowPresets => self.open_presets(),
+            Command::SaveFilePreset => self.save_file_preset(),
+            Command::RemoveFilePreset => self.remove_file_preset(),
+            Command::SaveDefaultPreset => self.set_default_preset(true),
+            Command::RemoveDefaultPreset => self.set_default_preset(false),
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,

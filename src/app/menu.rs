@@ -9,13 +9,14 @@ use super::App;
 use super::command::Command;
 use super::files::Request;
 use super::view::color;
-use crate::audio::equalizer::PRESETS;
+use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
+use crate::audio::presets::{self, Preset};
 use crate::config::TitleScroll;
 use crate::i18n::languages;
 use crate::skin::GenericColors;
-use crate::visualizer::Mode;
+use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 
 /// Durations to choose from, in seconds.
 const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
@@ -67,6 +68,10 @@ pub enum Page {
     Playback,
     Skins,
     Visualizer,
+    /// Speeds of the visualizer.
+    BarFall,
+    PeakFall,
+    ShadeVisualizer,
     Crossfade,
     ReplayGain,
     Bank,
@@ -107,6 +112,8 @@ enum Item {
     Action(String, Command),
     Check(String, bool, Command),
     Submenu(String, Page),
+    /// To the page that led to this one.
+    Back(String, Page),
 }
 
 impl App {
@@ -241,16 +248,83 @@ impl App {
                 }));
                 items
             }
-            Page::Visualizer => [
+            Page::Visualizer => {
+                let now = config.visualizer_options;
+                let mut items: Vec<_> = [
+                    ("menu-visualizer-spectrum", Mode::Spectrum),
+                    ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
+                    ("menu-visualizer-off", Mode::Off),
+                ]
+                .map(|(key, mode)| {
+                    let chosen = config.visualizer == mode;
+                    Check(text(key), chosen, Command::SetVisualizer(mode))
+                })
+                .into();
+                let option = |key: &str, chosen: bool, options: Options| {
+                    Check(text(key), chosen, Command::SetVisualizerOptions(options))
+                };
+                items.push(Separator);
+                items.extend(
+                    [
+                        ("menu-bars-normal", Style::Normal),
+                        ("menu-bars-fire", Style::Fire),
+                        ("menu-bars-line", Style::Line),
+                    ]
+                    .map(|(key, style)| option(key, now.style == style, Options { style, ..now })),
+                );
+                items.push(Separator);
+                let (thin, peaks) = (!now.thin, !now.peaks);
+                items.extend([
+                    option("menu-bars-thin", now.thin, Options { thin, ..now }),
+                    option("menu-bars-peaks", now.peaks, Options { peaks, ..now }),
+                    Submenu(text("menu-bar-fall"), Page::BarFall),
+                    Submenu(text("menu-peak-fall"), Page::PeakFall),
+                    Separator,
+                ]);
+                items.extend(
+                    [
+                        ("menu-wave-dots", Wave::Dots),
+                        ("menu-wave-lines", Wave::Lines),
+                        ("menu-wave-solid", Wave::Solid),
+                    ]
+                    .map(|(key, wave)| option(key, now.wave == wave, Options { wave, ..now })),
+                );
+                items.push(Separator);
+                items.push(Submenu(text("menu-shade"), Page::ShadeVisualizer));
+                items
+            }
+            Page::ShadeVisualizer => [
                 ("menu-visualizer-spectrum", Mode::Spectrum),
                 ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
+                ("menu-visualizer-meter", Mode::Meter),
                 ("menu-visualizer-off", Mode::Off),
             ]
             .map(|(key, mode)| {
-                let chosen = config.visualizer == mode;
-                Check(text(key), chosen, Command::SetVisualizer(mode))
+                let chosen = config.shade_visualizer == mode;
+                Check(text(key), chosen, Command::SetShadeVisualizer(mode))
             })
             .into(),
+            Page::BarFall | Page::PeakFall => {
+                let now = config.visualizer_options;
+                let keys = [
+                    "menu-fall-slowest",
+                    "menu-fall-slow",
+                    "menu-fall-medium",
+                    "menu-fall-fast",
+                    "menu-fall-fastest",
+                ];
+                let speeds = keys.into_iter().zip(Speed::ALL);
+                let items = speeds.map(|(key, speed)| {
+                    let mut options = now;
+                    let option = match menu.page {
+                        Page::BarFall => &mut options.bar_fall,
+                        _ => &mut options.peak_fall,
+                    };
+                    let chosen = std::mem::replace(option, speed) == speed;
+                    Check(text(key), chosen, Command::SetVisualizerOptions(options))
+                });
+                items.collect()
+            }
             Page::Crossfade => {
                 let mut items: Vec<_> = CROSSFADES
                     .iter()
@@ -379,15 +453,46 @@ impl App {
                 items
             }
             Page::Presets => {
+                let gains = &config.equalizer;
+                let same = |p: &Preset| p.bands == gains.bands && p.preamp == gains.preamp;
+                let item = |p: Preset| Check(p.name.clone(), same(&p), Command::SetPreset(p));
                 let mut items = vec![
+                    Action(text("menu-presets"), Command::ShowPresets),
                     Action(text("menu-preset-load"), Command::Ask(Request::LoadPreset)),
                     Action(text("menu-preset-save"), Command::Ask(Request::SavePreset)),
                     Separator,
                 ];
-                items.extend(PRESETS.iter().enumerate().map(|(i, (name, bands))| {
-                    let chosen = config.equalizer.bands == *bands;
-                    Check((*name).to_owned(), chosen, Command::SetPreset(i))
-                }));
+                if let Some(file) = self.current_file() {
+                    items.push(Action(text("menu-preset-file"), Command::SaveFilePreset));
+                    if self.presets.for_file(&file).is_some() {
+                        let name = text("menu-preset-file-remove");
+                        items.push(Action(name, Command::RemoveFilePreset));
+                    }
+                }
+                items.push(Action(
+                    text("menu-preset-default"),
+                    Command::SaveDefaultPreset,
+                ));
+                if self.presets.default.is_some() {
+                    let name = text("menu-preset-default-remove");
+                    items.push(Action(name, Command::RemoveDefaultPreset));
+                }
+                items.push(Separator);
+                let (frequencies, chosen) = match gains.frequencies {
+                    Frequencies::Classic => (Frequencies::Iso, false),
+                    Frequencies::Iso => (Frequencies::Classic, true),
+                };
+                items.push(Check(
+                    text("menu-iso"),
+                    chosen,
+                    Command::SetFrequencies(frequencies),
+                ));
+                items.push(Separator);
+                items.extend(self.presets.presets().iter().cloned().map(item));
+                if !self.presets.presets().is_empty() {
+                    items.push(Separator);
+                }
+                items.extend(presets::builtin().map(item));
                 return items;
             }
             Page::Remove => {
@@ -425,7 +530,11 @@ impl App {
                 ];
             }
         };
-        items.insert(0, Submenu(text("menu-back"), Page::Main));
+        let parent = match menu.page {
+            Page::BarFall | Page::PeakFall | Page::ShadeVisualizer => Page::Visualizer,
+            _ => Page::Main,
+        };
+        items.insert(0, Back(text("menu-back"), parent));
         items.insert(1, Separator);
         items
     }
@@ -489,7 +598,7 @@ impl App {
                 let command = command.clone();
                 self.execute(ctx, command);
             }
-            Some(Item::Submenu(_, page)) => {
+            Some(Item::Submenu(_, page) | Item::Back(_, page)) => {
                 menu.page = *page;
                 self.menu = Some(menu);
                 ctx.request_repaint();
@@ -530,7 +639,7 @@ fn show_item(ui: &mut egui::Ui, item: &Item, colors: &Colors) -> bool {
                 .hline(rect.x_range().shrink(4.0), rect.center().y.round(), line);
             return false;
         }
-        Item::Action(label, _) | Item::Submenu(label, _) => (label, false),
+        Item::Action(label, _) | Item::Submenu(label, _) | Item::Back(label, _) => (label, false),
         Item::Check(label, on, _) => (label, *on),
     };
     let size = Vec2::new(ui.available_width(), ITEM);
@@ -548,9 +657,13 @@ fn show_item(ui: &mut egui::Ui, item: &Item, colors: &Colors) -> bool {
         let center = Pos2::new(rect.left() + 11.0, rect.center().y);
         ui.painter().circle_filled(center, 3.0, color);
     }
-    if let Item::Submenu(_, page) = item {
-        // Towards the page: forward, or back to the main one.
-        let direction = if *page == Page::Main { -1.0 } else { 1.0 };
+    // Towards the page.
+    let direction = match item {
+        Item::Submenu(..) => 1.0,
+        Item::Back(..) => -1.0,
+        _ => 0.0,
+    };
+    if direction != 0.0 {
         let x = if direction > 0.0 {
             rect.right() - 11.0
         } else {

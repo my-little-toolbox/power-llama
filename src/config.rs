@@ -8,11 +8,12 @@ use std::time::Duration;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
-use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
+use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
-use crate::visualizer::Mode;
+use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -37,6 +38,8 @@ pub struct Config {
     pub output: Option<Device>,
     pub time_remaining: bool,
     pub visualizer: Mode,
+    /// In the windowshade mode.
+    pub shade_visualizer: Mode,
     pub title_scroll: TitleScroll,
     pub double_size: bool,
     pub always_on_top: bool,
@@ -52,6 +55,7 @@ pub struct Config {
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
     #[serde(skip)]
     pub system_places: bool,
+    pub visualizer_options: visualizer::Options,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -79,8 +83,11 @@ pub struct Equalizer {
     pub shade: bool,
     pub on: bool,
     pub auto: bool,
+    pub frequencies: Frequencies,
     pub preamp: f32,
     pub bands: [f32; BANDS],
+    /// The gains to go back to after a file that has its own.
+    pub before_auto: Option<Preset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -113,6 +120,7 @@ impl Default for Config {
             output: None,
             time_remaining: false,
             visualizer: Mode::default(),
+            shade_visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
             double_size: false,
             always_on_top: false,
@@ -122,6 +130,7 @@ impl Default for Config {
             attached: None,
             position: None,
             system_places: false,
+            visualizer_options: visualizer::Options::default(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
@@ -138,8 +147,10 @@ impl Default for Equalizer {
             shade: false,
             on: true,
             auto: false,
+            frequencies: Frequencies::default(),
             preamp: 0.0,
             bands: [0.0; BANDS],
+            before_auto: None,
         }
     }
 }
@@ -148,6 +159,7 @@ impl Equalizer {
     pub fn settings(&self) -> equalizer::Settings {
         equalizer::Settings {
             on: self.on,
+            frequencies: self.frequencies,
             preamp: self.preamp,
             bands: self.bands,
         }
@@ -186,11 +198,15 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        if self.visualizer == Mode::Meter {
+            self.visualizer = Mode::default();
+        }
         self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
         let equalizer = &mut self.equalizer;
         equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
+        equalizer.before_auto = equalizer.before_auto.take().map(Preset::checked);
         for band in &mut equalizer.bands {
             *band = within(*band, -MAX_GAIN, MAX_GAIN);
         }
@@ -252,6 +268,11 @@ impl Folders {
     /// The playlist, found again at the next launch.
     pub fn playlist_file(&self) -> PathBuf {
         self.data.join("playlist.m3u8")
+    }
+
+    /// The presets of the equalizer.
+    pub fn presets_file(&self) -> PathBuf {
+        self.config.join("presets.toml")
     }
 
     pub fn skins(&self) -> PathBuf {
@@ -316,6 +337,7 @@ mod tests {
             ..Config::default()
         };
         config.equalizer.bands[2] = 3.0;
+        config.equalizer.before_auto = Some(Preset::default());
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
         fs::write(

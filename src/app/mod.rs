@@ -11,6 +11,7 @@ mod info;
 mod input;
 mod menu;
 mod pointer;
+mod presets;
 mod screens;
 mod search;
 mod shape;
@@ -26,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::audio::equalizer::{self, FREQUENCIES};
+use crate::audio::presets::{Library, Preset};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
@@ -106,6 +107,10 @@ struct App {
     /// Titles or durations were read. Saved once no more are.
     titles_changed: bool,
     folders: Folders,
+    /// Those of the user.
+    presets: Library,
+    /// Those of the equalizer when the current file started.
+    first_gains: Preset,
     i18n: I18n,
     skin: Skin,
 
@@ -166,6 +171,7 @@ struct App {
     editor: Option<dialogs::Editor>,
     search: Option<search::Search>,
     browser: Option<browser::Browser>,
+    preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
     updater: Updater,
     seen_update: update::State,
@@ -189,6 +195,8 @@ impl App {
             changed: None,
             playlist_changed: false,
             titles_changed: false,
+            presets: Library::default(),
+            first_gains: Preset::default(),
             folders,
             i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
@@ -230,13 +238,17 @@ impl App {
             editor: None,
             search: None,
             browser: None,
+            preset_window: None,
             dialogs: Dialogs::new(wake()),
             updater,
             seen_update: update::State::Idle,
             config,
         };
         app.visualizer.mode = app.config.visualizer;
+        app.visualizer.shade_mode = app.config.shade_visualizer;
+        app.visualizer.options = app.config.visualizer_options;
         app.fonts.request(None);
+        app.load_presets();
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine
@@ -346,6 +358,7 @@ impl App {
             ..Metadata::default()
         };
         self.playlist.set_current(id);
+        self.apply_auto_preset();
         self.following = None;
         self.seeking = None;
         self.started = Instant::now();
@@ -574,7 +587,7 @@ impl App {
                 }
                 Choice::SaveHtml(path) => self.save_html(&path),
                 Choice::LoadPreset(path) => self.load_preset(&path),
-                Choice::SavePreset(path) => self.save_preset(&path),
+                Choice::SavePreset(path) => self.export_preset(&path),
                 Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
             };
         };
@@ -615,7 +628,7 @@ impl App {
         }
     }
 
-    // Skins and presets
+    // Skins
 
     fn set_skin(&mut self, skin: Skin) {
         if self.skin.playlist_font != skin.playlist_font {
@@ -646,29 +659,6 @@ impl App {
                 );
             }
         }
-    }
-
-    fn load_preset(&mut self, path: &Path) {
-        let presets = std::fs::read(path)
-            .ok()
-            .and_then(|b| equalizer::read_eqf(&b));
-        let Some(preset) = presets.and_then(|presets| presets.into_iter().next()) else {
-            self.show(self.i18n.text("display-cannot-read"));
-            return;
-        };
-        self.config.equalizer.preamp = preset.preamp;
-        self.config.equalizer.bands = preset.bands;
-        self.apply_sound();
-    }
-
-    fn save_preset(&mut self, path: &Path) {
-        let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        let bytes = equalizer::write_eqf(&equalizer::Preset {
-            name: name.into_owned(),
-            bands: self.config.equalizer.bands,
-            preamp: self.config.equalizer.preamp,
-        });
-        self.report(std::fs::write(path, bytes));
     }
 
     // Messages of the slides
@@ -710,13 +700,17 @@ impl App {
         let (band, gain) = if slider == 0 {
             (self.i18n.text("display-preamp"), equalizer.preamp)
         } else {
-            let band = match FREQUENCIES[slider - 1] {
+            let band = match equalizer.frequencies.hertz()[slider - 1] {
                 f if f >= 1000.0 => format!("{}KHz", f / 1000.0),
                 f => format!("{f}Hz"),
             };
             (band, equalizer.bands[slider - 1])
         };
-        let values = [("band", band.as_str()), ("gain", &format!("{gain:+.1}"))];
+        self.show_gains(&band, gain);
+    }
+
+    fn show_gains(&mut self, band: &str, gain: f32) {
+        let values = [("band", band), ("gain", &format!("{gain:+.1}"))];
         self.show(self.i18n.format("display-equalizer", &values));
     }
 

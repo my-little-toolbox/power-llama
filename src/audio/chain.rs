@@ -30,7 +30,8 @@ pub struct Shared {
     version: AtomicU32,
     /// Used before the files are joined: each one has its own gain.
     pub replay_gain: Arc<gain::Shared>,
-    ring: Vec<AtomicU32>,
+    /// The left and right channels.
+    ring: Vec<[AtomicU32; 2]>,
     written: AtomicUsize,
 }
 
@@ -41,7 +42,7 @@ impl Default for Shared {
             equalizer: Mutex::default(),
             version: AtomicU32::new(0),
             replay_gain: Arc::default(),
-            ring: (0..RING).map(|_| AtomicU32::new(0)).collect(),
+            ring: (0..RING).map(|_| Default::default()).collect(),
             written: AtomicUsize::new(0),
         }
     }
@@ -63,17 +64,20 @@ impl Shared {
         self.version.fetch_add(1, Relaxed);
     }
 
-    fn push(&self, sample: f32) {
+    fn push(&self, sides: [f32; 2]) {
         let i = self.written.fetch_add(1, Relaxed);
-        self.ring[i % RING].store(sample.to_bits(), Relaxed);
+        for (slot, sample) in self.ring[i % RING].iter().zip(sides) {
+            slot.store(sample.to_bits(), Relaxed);
+        }
     }
 
-    /// The last `samples.len()` samples, mixed to a single channel.
-    pub fn latest(&self, samples: &mut [f32]) {
+    /// The last `samples.len()` samples, left and right. All the channels are mixed in both, unless
+    /// there are two.
+    pub fn latest(&self, samples: &mut [[f32; 2]]) {
         let start = self.written.load(Relaxed).wrapping_sub(samples.len());
         for (i, sample) in samples.iter_mut().enumerate() {
             let i = start.wrapping_add(i) % RING;
-            *sample = f32::from_bits(self.ring[i].load(Relaxed));
+            *sample = std::array::from_fn(|side| f32::from_bits(self.ring[i][side].load(Relaxed)));
         }
     }
 }
@@ -87,6 +91,7 @@ pub struct Chain<S> {
     /// Of the current frame.
     channels: usize,
     channel: usize,
+    first: f32,
     sum: f32,
     /// Once above 0, the sound fades out in this time, then ends.
     stopping: Arc<AtomicU32>,
@@ -103,6 +108,7 @@ impl<S: Source> Chain<S> {
             configured: None,
             channels: 1,
             channel: 0,
+            first: 0.0,
             sum: 0.0,
             stopping: Arc::default(),
             fade: 1.0,
@@ -155,6 +161,9 @@ impl<S: Source> Iterator for Chain<S> {
             }
             _ => 0.0,
         };
+        if self.channel == 0 {
+            self.first = sample;
+        }
         self.sum += sample;
         // Beyond stereo, channels are only subject to the louder side.
         let gain = |i: usize| f32::from_bits(self.shared.gains[i].load(Relaxed));
@@ -167,7 +176,11 @@ impl<S: Source> Iterator for Chain<S> {
         if self.channel >= channels {
             // The next file may already play.
             if stopping != SHORT_FADE {
-                self.shared.push(self.sum / channels as f32 * fade);
+                let sides = match channels {
+                    2 => [self.first, sample],
+                    _ => [self.sum / channels as f32; 2],
+                };
+                self.shared.push(sides.map(|sample| sample * fade));
             }
             self.sum = 0.0;
             self.channel = 0;
@@ -257,8 +270,8 @@ mod tests {
         let shared = Arc::new(Shared::default());
         shared.set_volume(0.0, 0.0);
         play(&shared);
-        let mut latest = [0.0; 3];
+        let mut latest = [[0.0; 2]; 3];
         shared.latest(&mut latest);
-        assert_eq!(latest, [0.0, 0.375, 0.375]);
+        assert_eq!(latest, [[0.0, 0.0], [0.5, 0.25], [0.5, 0.25]]);
     }
 }

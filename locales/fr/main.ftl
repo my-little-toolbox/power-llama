@@ -34,7 +34,23 @@ menu-skins-folder = Ouvrir le dossier des thèmes
 menu-visualizer = Visualisation
 menu-visualizer-spectrum = Analyseur de spectre
 menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-meter = Vumètre
 menu-visualizer-off = Aucune
+menu-bars-normal = Barres : couleurs normales
+menu-bars-fire = Barres : feu
+menu-bars-line = Barres : une seule couleur
+menu-bars-thin = Barres fines
+menu-bars-peaks = Crêtes
+menu-bar-fall = Chute des barres
+menu-peak-fall = Chute des crêtes
+menu-fall-slowest = Très lente
+menu-fall-slow = Lente
+menu-fall-medium = Moyenne
+menu-fall-fast = Rapide
+menu-fall-fastest = Très rapide
+menu-wave-dots = Oscilloscope : points
+menu-wave-lines = Oscilloscope : lignes
+menu-wave-solid = Oscilloscope : plein
 menu-output = Sortie audio
 menu-output-system = Celle du système
 menu-crossfade = Fondu enchaîné
@@ -62,8 +78,14 @@ menu-about = À propos de Power Llama...
 menu-exit = Quitter
 
 # Equalizer presets
-menu-preset-load = Charger un préréglage...
-menu-preset-save = Enregistrer le préréglage...
+menu-presets = Mes préréglages...
+menu-preset-load = Charger depuis un fichier...
+menu-preset-save = Enregistrer dans un fichier...
+menu-preset-file = Enregistrer pour ce fichier
+menu-preset-file-remove = Oublier celui de ce fichier
+menu-preset-default = Enregistrer comme défaut
+menu-preset-default-remove = Oublier celui par défaut
+menu-iso = Fréquences ISO (31,5 Hz à 16 kHz)
 
 # Playlist
 menu-sort-title = Trier par titre
@@ -101,6 +123,7 @@ display-balance-right = Balance : { $percent } % à droite
 display-seek = Aller à : { $position }/{ $duration } ({ $percent } %)
 display-equalizer = EQ : { $band } { $gain } dB
 display-preamp = Préampli
+display-all-bands = Toutes les bandes
 display-skin = Thème : { $name }
 display-on = oui
 display-off = non
@@ -115,7 +138,16 @@ display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
 display-no-undo = Rien à annuler dans la liste
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
-display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
+display-auto = Préréglages automatiques : { $state }
+display-preset-saved-no-auto = Préréglage enregistré pour { $name } : activez AUTO pour l'utiliser
+display-preset-default = Préréglage par défaut enregistré : AUTO l'utilise pour les fichiers qui n'ont pas le leur
+display-preset-saved = Préréglage enregistré : { $name }
+display-presets-added = { $count ->
+    [0] Aucun nouveau préréglage dans ce fichier
+    [one] { $count } préréglage ajouté
+   *[other] { $count } préréglages ajoutés
+}
+display-cannot-read-presets = Vos préréglages sont illisibles : { $error }
 display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser
 
 # Skin browser
@@ -123,6 +155,15 @@ skins-title = Navigateur de thèmes
 skins-remove = Supprimer
 skins-remove-sure = Vraiment supprimer ?
 skins-random-on-play = Un thème au hasard pour chaque fichier lu
+
+# Presets of the equalizer
+presets-title = Mes préréglages
+presets-name = Nom :
+presets-save = Enregistrer
+presets-replace = Remplacer
+presets-load = Charger
+presets-remove = Supprimer
+presets-remove-sure = Vraiment supprimer ?
 
 # Jump to time
 jump-title = Aller à un temps
