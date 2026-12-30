@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-30
+
 - A splash screen for two seconds at startup, with the logo and the version.
 - Automatic updates happen on the splash screen, which shows their progress, then restarts Power Llama
   in its new version with the same files.
