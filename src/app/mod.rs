@@ -11,6 +11,7 @@ mod info;
 mod input;
 mod menu;
 mod pointer;
+mod presets;
 mod screens;
 mod search;
 mod shape;
@@ -26,7 +27,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::audio::equalizer::{self, FREQUENCIES};
+use crate::audio::equalizer::FREQUENCIES;
+use crate::audio::presets::Library;
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
@@ -106,6 +108,8 @@ struct App {
     /// Titles or durations were read. Saved once no more are.
     titles_changed: bool,
     folders: Folders,
+    /// Those of the user.
+    presets: Library,
     i18n: I18n,
     skin: Skin,
 
@@ -166,6 +170,7 @@ struct App {
     editor: Option<dialogs::Editor>,
     search: Option<search::Search>,
     browser: Option<browser::Browser>,
+    preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
     updater: Updater,
     seen_update: update::State,
@@ -189,6 +194,7 @@ impl App {
             changed: None,
             playlist_changed: false,
             titles_changed: false,
+            presets: Library::default(),
             folders,
             i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
@@ -230,6 +236,7 @@ impl App {
             editor: None,
             search: None,
             browser: None,
+            preset_window: None,
             dialogs: Dialogs::new(wake()),
             updater,
             seen_update: update::State::Idle,
@@ -237,6 +244,7 @@ impl App {
         };
         app.visualizer.mode = app.config.visualizer;
         app.fonts.request(None);
+        app.load_presets();
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine
@@ -574,7 +582,7 @@ impl App {
                 }
                 Choice::SaveHtml(path) => self.save_html(&path),
                 Choice::LoadPreset(path) => self.load_preset(&path),
-                Choice::SavePreset(path) => self.save_preset(&path),
+                Choice::SavePreset(path) => self.export_preset(&path),
                 Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
             };
         };
@@ -615,7 +623,7 @@ impl App {
         }
     }
 
-    // Skins and presets
+    // Skins
 
     fn set_skin(&mut self, skin: Skin) {
         if self.skin.playlist_font != skin.playlist_font {
@@ -646,29 +654,6 @@ impl App {
                 );
             }
         }
-    }
-
-    fn load_preset(&mut self, path: &Path) {
-        let presets = std::fs::read(path)
-            .ok()
-            .and_then(|b| equalizer::read_eqf(&b));
-        let Some(preset) = presets.and_then(|presets| presets.into_iter().next()) else {
-            self.show(self.i18n.text("display-cannot-read"));
-            return;
-        };
-        self.config.equalizer.preamp = preset.preamp;
-        self.config.equalizer.bands = preset.bands;
-        self.apply_sound();
-    }
-
-    fn save_preset(&mut self, path: &Path) {
-        let name = path.file_stem().unwrap_or_default().to_string_lossy();
-        let bytes = equalizer::write_eqf(&equalizer::Preset {
-            name: name.into_owned(),
-            bands: self.config.equalizer.bands,
-            preamp: self.config.equalizer.preamp,
-        });
-        self.report(std::fs::write(path, bytes));
     }
 
     // Messages of the slides

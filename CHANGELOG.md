@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Presets of the equalizer can be saved under a name. They are in the PRESETS menu, and `My presets...`
+  there saves, replaces, loads and removes them.
+- A preset file (`.eqf`) that has several presets, or a library (`.q1`), adds them all to this menu.
+- Flat presets from files are exactly flat.
+
 ## [0.5.0] - 2026-12-30
 
 - `J` finds a file of the playlist as you type: a few words, in any order, without accents. `Enter` plays

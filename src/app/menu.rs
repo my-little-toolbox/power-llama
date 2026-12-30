@@ -9,9 +9,9 @@ use super::App;
 use super::command::Command;
 use super::files::Request;
 use super::view::color;
-use crate::audio::equalizer::PRESETS;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
+use crate::audio::presets::{self, Preset};
 use crate::config::TitleScroll;
 use crate::i18n::languages;
 use crate::skin::GenericColors;
@@ -379,15 +379,20 @@ impl App {
                 items
             }
             Page::Presets => {
+                let gains = &config.equalizer;
+                let same = |p: &Preset| p.bands == gains.bands && p.preamp == gains.preamp;
+                let item = |p: Preset| Check(p.name.clone(), same(&p), Command::SetPreset(p));
                 let mut items = vec![
+                    Action(text("menu-presets"), Command::ShowPresets),
                     Action(text("menu-preset-load"), Command::Ask(Request::LoadPreset)),
                     Action(text("menu-preset-save"), Command::Ask(Request::SavePreset)),
                     Separator,
                 ];
-                items.extend(PRESETS.iter().enumerate().map(|(i, (name, bands))| {
-                    let chosen = config.equalizer.bands == *bands;
-                    Check((*name).to_owned(), chosen, Command::SetPreset(i))
-                }));
+                items.extend(self.presets.presets().iter().cloned().map(item));
+                if !self.presets.presets().is_empty() {
+                    items.push(Separator);
+                }
+                items.extend(presets::builtin().map(item));
                 return items;
             }
             Page::Remove => {
