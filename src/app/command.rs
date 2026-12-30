@@ -106,6 +106,8 @@ pub enum Command {
     SetLanguage(Option<&'static str>),
     OpenMenu(Page),
     ShowInfo,
+    /// Those of the window about a file.
+    SaveTags,
     /// Asks for a time in the current file.
     ShowJump,
     /// Finds a file of the playlist.
@@ -285,7 +287,8 @@ impl App {
                 self.i18n = I18n::new(code);
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
-            Command::ShowInfo => self.info = Some(Window::default()),
+            Command::ShowInfo => self.open_info(ctx),
+            Command::SaveTags => self.save_tags(ctx),
             Command::ShowJump => self.open_jump(),
             Command::ShowSearch => self.open_search(),
             Command::ShowAbout => self.about = Some(Window::default()),

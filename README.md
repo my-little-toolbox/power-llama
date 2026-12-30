@@ -75,7 +75,7 @@ cargo run --example export_skin -- my-skin
 | `Ctrl+Z`, `Ctrl+B` | start (undo in the playlist), end of the playlist | `Ctrl+V` | stop after the current track |
 | `Ctrl+J` | jump to a time (`1:30` or `90`) | `Alt+↑` `Alt+↓` | move the selected lines of the playlist |
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
-| `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | | |
+| `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 
 ## Development
 

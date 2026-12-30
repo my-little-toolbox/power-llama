@@ -156,6 +156,10 @@ info-file = File
 info-artist = Artist
 info-song = Title
 info-album = Album
+info-date = Date
+info-genre = Genre
+info-track = Track
+info-comment = Comment
 info-duration = Duration
 info-format = Format
 info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
@@ -166,6 +170,9 @@ info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
 info-samples = Samples
 info-instruments = Instruments
 info-none = No file
+info-edited = Not saved yet
+info-saving = Saving...
+info-not-valid = The date is like 1999 or 1999-12-31, and the track is a number
 
 # About and updates
 about-title = About Power Llama
