@@ -1,4 +1,5 @@
-//! The spectrum analyzer and the oscilloscope of the main window, and of the playlist.
+//! The spectrum analyzer and the oscilloscope of the main window, and of the playlist. The windowshade
+//! mode also has a VU meter.
 
 use std::fmt;
 use std::sync::Arc;
@@ -16,6 +17,8 @@ const BARS: usize = 19;
 const THIN_BARS: usize = 76;
 /// Of the full display, in lines.
 const LINES: f32 = 16.0;
+/// Range of the VU meter, in decibels.
+const METER: f32 = 40.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -23,6 +26,8 @@ pub enum Mode {
     #[default]
     Spectrum,
     Oscilloscope,
+    /// Only in the windowshade mode.
+    Meter,
     Off,
 }
 
@@ -30,8 +35,16 @@ impl Mode {
     pub fn next(self) -> Self {
         match self {
             Self::Spectrum => Self::Oscilloscope,
-            Self::Oscilloscope => Self::Off,
+            Self::Oscilloscope | Self::Meter => Self::Off,
             Self::Off => Self::Spectrum,
+        }
+    }
+
+    /// In the windowshade mode.
+    pub fn next_shade(self) -> Self {
+        match self {
+            Self::Oscilloscope => Self::Meter,
+            _ => self.next(),
         }
     }
 }
@@ -119,14 +132,35 @@ struct Bar {
     fall: f32,
 }
 
+impl Bar {
+    /// Goes up at once, and down at the speeds of the options.
+    fn follow(&mut self, height: f32, options: &Options, dt: f32) {
+        self.height = height.max(self.height - 45.0 * options.bar_fall.factor() * dt);
+        if self.height >= self.peak {
+            self.peak = self.height;
+            self.fall = 0.0;
+        } else {
+            self.fall += 28.0 * options.peak_fall.factor() * dt;
+            self.peak = (self.peak - self.fall * dt).max(self.height);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Visualizer {
     pub mode: Mode,
+    /// That of the windowshade mode.
+    pub shade_mode: Mode,
     pub options: Options,
     fft: Arc<dyn Fft<f32>>,
+    /// Of the left and right channels.
+    sides: Vec<[f32; 2]>,
+    /// Both of them, mixed.
     samples: Vec<f32>,
     /// `BARS` or `THIN_BARS`.
     bars: Vec<Bar>,
+    /// Levels of the left and right channels.
+    meters: [Bar; 2],
     active: bool,
 }
 
@@ -140,10 +174,13 @@ impl Default for Visualizer {
     fn default() -> Self {
         Self {
             mode: Mode::default(),
+            shade_mode: Mode::default(),
             options: Options::default(),
             fft: FftPlanner::new().plan_fft_forward(SIZE),
+            sides: vec![[0.0; 2]; SIZE],
             samples: vec![0.0; SIZE],
             bars: Vec::new(),
+            meters: Default::default(),
             active: false,
         }
     }
@@ -153,16 +190,36 @@ impl Visualizer {
     pub fn clear(&mut self) {
         self.samples.fill(0.0);
         self.bars.clear();
+        self.meters = Default::default();
         self.active = false;
     }
 
     /// Reads the samples being played, then moves the bars by `dt` seconds.
-    pub fn update(&mut self, read: impl FnOnce(&mut [f32]), rate: u32, dt: f32) {
+    pub fn update(&mut self, read: impl FnOnce(&mut [[f32; 2]]), rate: u32, dt: f32) {
         self.active = true;
-        read(&mut self.samples);
-        if self.mode != Mode::Spectrum {
-            return;
+        read(&mut self.sides);
+        for (sample, [left, right]) in self.samples.iter_mut().zip(&self.sides) {
+            *sample = (left + right) / 2.0;
         }
+        let dt = dt.clamp(0.0, 0.1);
+        self.update_meters(dt);
+        if self.mode == Mode::Spectrum || self.shade_mode == Mode::Spectrum {
+            self.update_bars(rate, dt);
+        }
+    }
+
+    fn update_meters(&mut self, dt: f32) {
+        for (side, meter) in self.meters.iter_mut().enumerate() {
+            let squares = self.sides.iter().map(|sides| sides[side] * sides[side]);
+            // 1 for a sine wave at full volume.
+            let level = (2.0 * squares.sum::<f32>() / SIZE as f32).sqrt();
+            let decibels = 20.0 * level.max(1e-6).log10();
+            let height = ((decibels + METER) / METER * LINES).clamp(0.0, LINES);
+            meter.follow(height, &self.options, dt);
+        }
+    }
+
+    fn update_bars(&mut self, rate: u32, dt: f32) {
         let window =
             |i: usize| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / (SIZE - 1) as f32).cos();
         let mut bins: Vec<Complex<f32>> = self
@@ -178,9 +235,6 @@ impl Visualizer {
         self.bars.resize(count, Bar::default());
         let edge = |bar: f32| 50.0 * (16000.0_f32 / 50.0).powf(bar / count as f32);
         let bin = |bar: f32| edge(bar) * SIZE as f32 / rate.max(1) as f32;
-        let dt = dt.clamp(0.0, 0.1);
-        let bar_fall = 45.0 * self.options.bar_fall.factor();
-        let peak_fall = 28.0 * self.options.peak_fall.factor();
         for (i, bar) in self.bars.iter_mut().enumerate() {
             let at = i as f32;
             let loudest = if self.options.thin && bin(at + 1.0) - bin(at) < 1.0 {
@@ -201,19 +255,20 @@ impl Visualizer {
             let decibels = 20.0 * level.max(1e-6).log10() + raised;
             let height = ((decibels + 54.0) / 50.0 * LINES).clamp(0.0, LINES);
 
-            bar.height = height.max(bar.height - bar_fall * dt);
-            if bar.height >= bar.peak {
-                bar.peak = bar.height;
-                bar.fall = 0.0;
-            } else {
-                bar.fall += peak_fall * dt;
-                bar.peak = (bar.peak - bar.fall * dt).max(bar.height);
-            }
+            bar.follow(height, &self.options, dt);
         }
     }
 
     pub fn draw(&self, canvas: &mut Canvas, skin: &Skin, place: Rect) {
-        if self.mode == Mode::Off {
+        self.draw_mode(canvas, skin, place, self.mode);
+    }
+
+    pub fn draw_shade(&self, canvas: &mut Canvas, skin: &Skin, place: Rect) {
+        self.draw_mode(canvas, skin, place, self.shade_mode);
+    }
+
+    fn draw_mode(&self, canvas: &mut Canvas, skin: &Skin, place: Rect, mode: Mode) {
+        if mode == Mode::Off {
             return;
         }
         let small = place.h < LINES as i32;
@@ -229,24 +284,43 @@ impl Visualizer {
         if !self.active {
             return;
         }
-        match self.mode {
+        match mode {
             Mode::Spectrum => self.draw_bars(canvas, skin, place, small),
+            Mode::Meter => self.draw_meters(canvas, skin, place),
             _ => self.draw_wave(canvas, skin, place),
+        }
+    }
+
+    /// The left channel above the right one, with a line between them.
+    fn draw_meters(&self, canvas: &mut Canvas, skin: &Skin, place: Rect) {
+        let height = (place.h - 1) / 2;
+        for (meter, y) in self
+            .meters
+            .iter()
+            .zip([place.y, place.y + place.h - height])
+        {
+            let length = (meter.height / LINES * place.w as f32).round() as i32;
+            for x in 0..length {
+                // Those of the bars, from the lowest line to the highest.
+                let color = skin.vis_colors[17 - (x * 16 / place.w) as usize];
+                canvas.fill(Rect::new(place.x + x, y, 1, height), color);
+            }
         }
     }
 
     fn draw_bars(&self, canvas: &mut Canvas, skin: &Skin, place: Rect, small: bool) {
         // 3 pixels and a space, half of it in the windowshade mode.
+        // Thin bars are joined by two there.
         // What was measured: while paused, the options may have changed since.
         let thin = self.bars.len() == THIN_BARS;
         let (step, width) = match (small, thin) {
-            (true, _) => (2, 1),
-            (false, true) => (1, 1),
+            (true, false) => (2, 1),
+            (_, true) => (1, 1),
             (false, false) => (4, 3),
         };
         let scale = place.h as f32 / LINES;
         // The playlist has no room for the last one.
-        let group = if small && thin { THIN_BARS / BARS } else { 1 };
+        let group = if small && thin { 2 } else { 1 };
         let bars = self.bars.chunks(group);
         for (i, bars) in bars.enumerate() {
             let x = i as i32 * step;
@@ -319,9 +393,9 @@ mod tests {
             options,
             ..Visualizer::default()
         };
-        let read = |samples: &mut [f32]| {
+        let read = |samples: &mut [[f32; 2]]| {
             for (i, sample) in samples.iter_mut().enumerate() {
-                *sample = (std::f32::consts::TAU * frequency * i as f32 / 44100.0).sin();
+                *sample = [(std::f32::consts::TAU * frequency * i as f32 / 44100.0).sin(); 2];
             }
         };
         visualizer.update(read, 44100, 0.03);
@@ -380,7 +454,7 @@ mod tests {
             for bar in &mut visualizer.bars {
                 (bar.height, bar.peak) = (LINES, LINES);
             }
-            for mode in [Mode::Spectrum, Mode::Oscilloscope] {
+            for mode in [Mode::Spectrum, Mode::Oscilloscope, Mode::Meter] {
                 visualizer.mode = mode;
                 for (w, h) in [(76, 16), (72, 16), (38, 5)] {
                     let place = Rect::new(3, 2, w, h);
@@ -401,12 +475,48 @@ mod tests {
             mode: Mode::Oscilloscope,
             ..Visualizer::default()
         };
-        visualizer.update(|samples| samples.fill(0.5), 44100, 0.03);
+        visualizer.update(|samples| samples.fill([0.5; 2]), 44100, 0.03);
         visualizer.mode = Mode::Spectrum;
         visualizer.options = thin();
         for place in [Rect::new(0, 0, 76, 16), Rect::new(0, 0, 38, 5)] {
             visualizer.draw(&mut Canvas::new(76, 16), &skin, place);
         }
+    }
+
+    #[test]
+    fn the_meter_has_a_line_for_each_side() {
+        let skin = Skin::builtin();
+        let mut visualizer = Visualizer {
+            shade_mode: Mode::Meter,
+            ..Visualizer::default()
+        };
+        // At -20 dB on the left: half of the range.
+        let level = 0.1 / 2_f32.sqrt();
+        visualizer.update(|samples| samples.fill([level, 0.0]), 44100, 0.03);
+        let (w, h) = (38, 5);
+        let mut canvas = Canvas::new(w, h);
+        visualizer.draw_shade(&mut canvas, &skin, Rect::new(0, 0, w, h));
+        let background = skin.vis_colors[0];
+        let lit = |y: i32| {
+            let line = &canvas.as_bytes()[(y * w * 4) as usize..][..(w * 4) as usize];
+            line.chunks(4).filter(|pixel| **pixel != background).count()
+        };
+        assert_eq!([0, 1, 2, 3, 4].map(lit), [19, 19, 0, 0, 0]);
+    }
+
+    #[test]
+    fn each_display_has_its_modes() {
+        let cycle = |next: fn(Mode) -> Mode| {
+            let mut mode = Mode::Spectrum;
+            let mut modes = vec![mode];
+            while next(mode) != Mode::Spectrum {
+                mode = next(mode);
+                modes.push(mode);
+            }
+            modes
+        };
+        assert!(!cycle(Mode::next).contains(&Mode::Meter));
+        assert_eq!(cycle(Mode::next_shade).len(), 4);
     }
 
     #[test]
@@ -472,7 +582,7 @@ mod tests {
             let mut visualizer = sine_with(options, 1000.0);
             let bar = highest(&visualizer);
             let frames = (0..2000).position(|_| {
-                visualizer.update(|samples| samples.fill(0.0), 44100, 0.03);
+                visualizer.update(|samples| samples.fill([0.0; 2]), 44100, 0.03);
                 visualizer.bars[bar].height == 0.0 && visualizer.bars[bar].peak == 0.0
             });
             frames.unwrap()

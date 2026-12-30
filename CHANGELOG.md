@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A click on the +12, 0 and -12 dB labels of the equalizer sets all the bands.
 - Options of the visualizer, with a right click on it: thin bars, fire and single color styles, peaks or
   not, speeds of the fall, and an oscilloscope made of dots, lines or solid.
+- The windowshade mode has its own choice of visualizer, with a VU meter for the left and right channels.
 
 ## [0.5.0] - 2026-12-30
 

@@ -71,6 +71,7 @@ pub enum Page {
     /// Speeds of the visualizer.
     BarFall,
     PeakFall,
+    ShadeVisualizer,
     Crossfade,
     ReplayGain,
     Bank,
@@ -288,8 +289,21 @@ impl App {
                     ]
                     .map(|(key, wave)| option(key, now.wave == wave, Options { wave, ..now })),
                 );
+                items.push(Separator);
+                items.push(Submenu(text("menu-shade"), Page::ShadeVisualizer));
                 items
             }
+            Page::ShadeVisualizer => [
+                ("menu-visualizer-spectrum", Mode::Spectrum),
+                ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
+                ("menu-visualizer-meter", Mode::Meter),
+                ("menu-visualizer-off", Mode::Off),
+            ]
+            .map(|(key, mode)| {
+                let chosen = config.shade_visualizer == mode;
+                Check(text(key), chosen, Command::SetShadeVisualizer(mode))
+            })
+            .into(),
             Page::BarFall | Page::PeakFall => {
                 let now = config.visualizer_options;
                 let keys = [
@@ -517,7 +531,7 @@ impl App {
             }
         };
         let parent = match menu.page {
-            Page::BarFall | Page::PeakFall => Page::Visualizer,
+            Page::BarFall | Page::PeakFall | Page::ShadeVisualizer => Page::Visualizer,
             _ => Page::Main,
         };
         items.insert(0, Back(text("menu-back"), parent));

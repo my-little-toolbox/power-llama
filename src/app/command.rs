@@ -51,6 +51,8 @@ pub enum Command {
     SetOutput(Option<Device>),
     ToggleTime,
     SetVisualizer(Mode),
+    /// In the windowshade mode.
+    SetShadeVisualizer(Mode),
     SetVisualizerOptions(visualizer::Options),
     SetTitleScroll(TitleScroll),
 
@@ -203,6 +205,10 @@ impl App {
             Command::SetVisualizer(mode) => {
                 self.config.visualizer = mode;
                 self.visualizer.mode = mode;
+            }
+            Command::SetShadeVisualizer(mode) => {
+                self.config.shade_visualizer = mode;
+                self.visualizer.shade_mode = mode;
             }
             Command::SetVisualizerOptions(options) => {
                 self.config.visualizer_options = options;

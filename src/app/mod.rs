@@ -245,6 +245,7 @@ impl App {
             config,
         };
         app.visualizer.mode = app.config.visualizer;
+        app.visualizer.shade_mode = app.config.shade_visualizer;
         app.visualizer.options = app.config.visualizer_options;
         app.fonts.request(None);
         app.load_presets();

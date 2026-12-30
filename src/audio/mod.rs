@@ -184,7 +184,7 @@ impl Engine {
         Duration::from_millis(self.position.load(Relaxed))
     }
 
-    pub fn latest_samples(&self, samples: &mut [f32]) {
+    pub fn latest_samples(&self, samples: &mut [[f32; 2]]) {
         self.shared.latest(samples);
     }
 
