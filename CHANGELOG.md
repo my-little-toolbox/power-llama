@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- A splash screen for two seconds at startup, with the logo and the version.
+- Automatic updates happen on the splash screen, which shows their progress, then restarts Power Llama
+  in its new version with the same files.
+- The picture of the splash screen in the window about Power Llama.
+- The title of the window is short and scrolls, for the taskbar. The menu chooses between no
+  scrolling (the whole title, as before), scrolling, and bouncing.
+
 ## [0.1.2] - 2026-12-30
 
 - Linux: the AppImage adds itself to the applications menu, with its icon, and to the programs that

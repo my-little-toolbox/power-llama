@@ -3,7 +3,7 @@
 use eframe::egui::{self, RichText, Vec2, ViewportBuilder, ViewportId};
 
 use super::command::Command;
-use super::{App, NAME};
+use super::{App, NAME, splash};
 use crate::render::duration_text;
 use crate::update::State;
 use crate::update::release::REPOSITORY;
@@ -34,12 +34,18 @@ impl App {
     }
 
     fn show_about(&mut self, ctx: &egui::Context) {
-        let builder = window(self.i18n.text("about-title"), Vec2::new(400.0, 230.0));
+        let builder = window(self.i18n.text("about-title"), Vec2::new(400.0, 420.0));
+        let picture = self
+            .about_picture
+            .get_or_insert_with(|| splash::load(ctx, "about", splash::ABOUT_PICTURE))
+            .id();
         let mut command = None;
         let id = ViewportId::from_hash_of("about");
         self.about = ctx.show_viewport_immediate(id, builder, |ui, _| {
             content(ui, |ui| {
                 ui.vertical_centered(|ui| {
+                    ui.image((picture, splash::ABOUT_SIZE));
+                    ui.add_space(8.0);
                     let version = env!("CARGO_PKG_VERSION");
                     ui.label(
                         RichText::new(format!("{NAME} {version}"))

@@ -8,6 +8,7 @@ use super::App;
 use super::command::Command;
 use super::files::Request;
 use crate::audio::equalizer::PRESETS;
+use crate::config::TitleScroll;
 use crate::i18n::languages;
 use crate::visualizer::Mode;
 
@@ -29,6 +30,7 @@ pub enum Page {
     Main,
     Skins,
     Visualizer,
+    TitleScroll,
     Language,
     Presets,
     Sort,
@@ -108,6 +110,7 @@ impl App {
                     Separator,
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
+                    Submenu(text("menu-title-scroll"), Page::TitleScroll),
                     Submenu(text("menu-language"), Page::Language),
                     Separator,
                     Check(
@@ -146,6 +149,16 @@ impl App {
             .map(|(key, mode)| {
                 let chosen = config.visualizer == mode;
                 Check(text(key), chosen, Command::SetVisualizer(mode))
+            })
+            .into(),
+            Page::TitleScroll => [
+                ("menu-title-scroll-off", TitleScroll::Off),
+                ("menu-title-scroll-loop", TitleScroll::Loop),
+                ("menu-title-scroll-bounce", TitleScroll::Bounce),
+            ]
+            .map(|(key, scroll)| {
+                let chosen = config.title_scroll == scroll;
+                Check(text(key), chosen, Command::SetTitleScroll(scroll))
             })
             .into(),
             Page::Language => {

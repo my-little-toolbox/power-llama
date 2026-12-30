@@ -24,6 +24,7 @@ pub struct Config {
     pub repeat: bool,
     pub time_remaining: bool,
     pub visualizer: Mode,
+    pub title_scroll: TitleScroll,
     pub double_size: bool,
     pub always_on_top: bool,
     /// Installs new versions without asking.
@@ -33,6 +34,17 @@ pub struct Config {
     pub playlist: Playlist,
     /// Last folder of the file dialogs.
     pub folder: Option<PathBuf>,
+}
+
+/// How a title too long for the taskbar moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TitleScroll {
+    Off,
+    #[default]
+    Loop,
+    /// To the end, then back.
+    Bounce,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,6 +79,7 @@ impl Default for Config {
             repeat: false,
             time_remaining: false,
             visualizer: Mode::default(),
+            title_scroll: TitleScroll::default(),
             double_size: false,
             always_on_top: false,
             auto_update: true,

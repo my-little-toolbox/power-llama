@@ -111,7 +111,15 @@ fn replace(_program: &Path, new: &Path) -> std::io::Result<()> {
     self_replace::self_replace(new)
 }
 
-pub fn restart(program: &Path) -> std::io::Result<()> {
+/// Tells the new program that it comes from an update.
+const RESTARTED: &str = "POWER_LLAMA_RESTARTED";
+
+pub fn just_restarted() -> bool {
+    std::env::var_os(RESTARTED).is_some()
+}
+
+/// Starts the new version, which opens `files`.
+pub fn restart(program: &Path, files: &[PathBuf]) -> std::io::Result<()> {
     // An AppImage stays mounted as long as a program holds a pipe inherited from it: the new one
     // must not keep the old one.
     let mut command = if cfg!(target_os = "linux") {
@@ -125,6 +133,7 @@ pub fn restart(program: &Path) -> std::io::Result<()> {
     } else {
         Command::new(program)
     };
+    command.args(files).env(RESTARTED, "1");
     command.spawn().map(drop)
 }
 

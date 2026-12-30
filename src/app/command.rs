@@ -8,6 +8,7 @@ use super::App;
 use super::files::Request;
 use super::menu::Page;
 use crate::audio::equalizer::PRESETS;
+use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
 use crate::render::main_window::Playback;
@@ -32,6 +33,7 @@ pub enum Command {
     ToggleRepeat,
     ToggleTime,
     SetVisualizer(Mode),
+    SetTitleScroll(TitleScroll),
 
     Ask(Request),
     AddUrl,
@@ -118,6 +120,7 @@ impl App {
                 self.config.visualizer = mode;
                 self.visualizer.mode = mode;
             }
+            Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 
             Command::Ask(request) => {
                 let folder = self.config.folder.as_deref();
@@ -195,7 +198,7 @@ impl App {
                 if let Some(program) = self.updater.program.clone() {
                     // Before the new one reads them.
                     self.save();
-                    match install::restart(&program) {
+                    match install::restart(&program, &[]) {
                         Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
                         Err(e) => self.report(Err(e)),
                     }

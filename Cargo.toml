@@ -12,7 +12,7 @@ default-run = "power-llama"
 directories = "6"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 fluent-bundle = "0.16"
-image = { version = "0.25.10", default-features = false, features = ["bmp", "png"] }
+image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 lofty = "0.26"
 pollster = "0.4"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland", "pollster"] }

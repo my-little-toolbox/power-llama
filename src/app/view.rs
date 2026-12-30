@@ -18,7 +18,7 @@ use crate::skin::canvas::{Canvas, Color, Rect as PixelRect};
 use crate::skin::text::CHAR_WIDTH;
 
 /// Between two moves of a title too long for the display.
-const TITLE_STEP: Duration = Duration::from_millis(220);
+pub(super) const TITLE_STEP: Duration = Duration::from_millis(220);
 /// Of the visualizer.
 const FRAME: Duration = Duration::from_millis(33);
 /// Height of the titles of the playlist, in pixels of the skin.
@@ -96,10 +96,11 @@ fn window_size(config: &Config) -> (i32, i32) {
     (width, panels.iter().map(|(_, rect)| rect.h).sum())
 }
 
-/// Before the density of the screen is known: corrected with the first picture.
-pub fn initial_size(config: &Config) -> Vec2 {
+/// Size of the window in points.
+pub fn size(ctx: &egui::Context, config: &Config) -> Vec2 {
     let (width, height) = window_size(config);
-    Vec2::new(width as f32, height as f32) * Scale::for_density(1.0, config.double_size).0
+    let scale = Scale::new(ctx, config.double_size);
+    scale.rect(PixelRect::new(0, 0, width, height)).size()
 }
 
 fn color(color: Color) -> Color32 {
@@ -158,7 +159,7 @@ impl App {
     }
 
     /// `1. Artist - Title (3:45)`
-    fn title(&self) -> String {
+    pub(super) fn title(&self) -> String {
         let Some(entry) = self.playlist.current() else {
             return format!("{NAME} {}", env!("CARGO_PKG_VERSION"));
         };
@@ -274,20 +275,10 @@ impl App {
         }
         self.scroll = self.scroll.min(self.scroll_max());
 
-        let (width, height) = window_size(&self.config);
-        let wanted = scale.rect(PixelRect::new(0, 0, width, height)).size();
+        let wanted = size(&ctx, &self.config);
         let current = ctx.content_rect().size();
         if (wanted - current).abs().max_elem() > 0.5 {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(wanted));
-        }
-
-        let window_title = match self.playlist.current() {
-            Some(_) if self.playback != Playback::Stopped => format!("{} - {NAME}", self.title()),
-            _ => NAME.to_owned(),
-        };
-        if self.window_title != window_title {
-            ctx.send_viewport_cmd(ViewportCommand::Title(window_title.clone()));
-            self.window_title = window_title;
         }
 
         let has_focus = ctx.input(|input| input.focused);

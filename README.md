@@ -29,8 +29,8 @@ Download the AppImage from the
 chmod +x power-llama-*.AppImage
 ```
 
-It updates itself: at each launch, it looks for a newer release, checks it (SHA-256), and replaces
-its own file. The new version is used from the next launch. The menu turns this off.
+It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
+replaces its own file, and restarts in the new version. The menu turns this off.
 
 **While this repository is private**, GitHub only answers with a token that can read it:
 

@@ -5,6 +5,8 @@ mod dialogs;
 mod files;
 mod input;
 mod menu;
+mod splash;
+mod title;
 mod view;
 
 use std::path::{Path, PathBuf};
@@ -31,13 +33,14 @@ use menu::Menu;
 const NAME: &str = "Power Llama";
 /// Also the name of the launcher, for the icon of the window.
 const APP_ID: &str = "power-llama";
+const ICON: &[u8] = include_bytes!("../../assets/power-llama.png");
 /// How long a message replaces the title.
 const MESSAGE: Duration = Duration::from_secs(4);
 
 pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     let folders = Folders::new();
     let config = Config::load(&folders.config_file());
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/power-llama.png"));
+    let icon = eframe::icon_data::from_png_bytes(ICON);
     let level = if config.always_on_top {
         egui::WindowLevel::AlwaysOnTop
     } else {
@@ -51,13 +54,14 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         .with_transparent(true)
         .with_resizable(false)
         .with_window_level(level)
-        .with_inner_size(view::initial_size(&config));
+        .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
         viewport,
+        centered: true,
         ..Default::default()
     };
     let create = move |context: &eframe::CreationContext<'_>| {
-        let app = App::new(&context.egui_ctx, folders, config, files);
+        let app = splash::Program::new(&context.egui_ctx, folders, config, files);
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     eframe::run_native(APP_ID, options, Box::new(create))
@@ -105,10 +109,11 @@ struct App {
     message: Option<(String, Instant)>,
     started: Instant,
     textures: view::Textures,
-    window_title: String,
+    window_title: title::WindowTitle,
 
     menu: Option<Menu>,
     about: bool,
+    about_picture: Option<egui::TextureHandle>,
     info: bool,
     dialogs: Dialogs,
     updater: Updater,
@@ -116,9 +121,13 @@ struct App {
 }
 
 impl App {
-    fn new(ctx: &egui::Context, folders: Folders, config: Config, files: Vec<PathBuf>) -> Self {
-        // Everything has the size decided by the skin.
-        ctx.options_mut(|options| options.zoom_with_keyboard = false);
+    fn new(
+        ctx: &egui::Context,
+        folders: Folders,
+        config: Config,
+        files: Vec<PathBuf>,
+        updater: Updater,
+    ) -> Self {
         let wake = || {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
@@ -146,12 +155,13 @@ impl App {
             message: None,
             started: Instant::now(),
             textures: view::Textures::default(),
-            window_title: NAME.to_owned(),
+            window_title: title::WindowTitle::new(),
             menu: None,
             about: false,
+            about_picture: None,
             info: false,
             dialogs: Dialogs::new(wake()),
-            updater: Updater::new(wake()),
+            updater,
             seen_update: update::State::Idle,
             config,
         };
@@ -185,9 +195,6 @@ impl App {
             app.playlist_changed = false;
         } else {
             app.open(&music);
-        }
-        if app.config.auto_update && app.updater.program.is_some() {
-            app.updater.check(true);
         }
         app
     }
@@ -512,14 +519,14 @@ impl App {
     }
 }
 
-impl eframe::App for App {
-    /// Also called while the window is minimized: the music goes on to the next file.
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+impl App {
+    fn logic(&mut self, ctx: &egui::Context) {
         self.poll();
+        self.update_window_title(ctx);
         self.save_later(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let scale = view::Scale::new(&ctx, self.config.double_size);
         self.handle_input(&ctx, scale);
@@ -527,14 +534,5 @@ impl eframe::App for App {
         self.paint(ui, scale);
         self.show_menu(&ctx);
         self.show_dialogs(&ctx);
-    }
-
-    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        // The parts that skins cut show what is behind.
-        [0.0; 4]
-    }
-
-    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.save();
     }
 }
