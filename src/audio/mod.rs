@@ -10,6 +10,7 @@ pub mod output;
 pub mod presets;
 mod queue;
 pub mod replay;
+pub mod stream;
 mod trim;
 
 use std::cell::Cell;
@@ -17,7 +18,7 @@ use std::fs::File;
 use std::io::{BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -30,10 +31,14 @@ use gain::{Gains, Levelled};
 use ogg::Ogg;
 use output::Output;
 use queue::{Following, Progress, Queue};
+use stream::{About, Cancel, Opened, Status, is_address};
 use trim::{Range, Trimmed};
 
 /// Time left in a file, before a crossfade, when the next one is opened.
 const AHEAD: Duration = Duration::from_secs(10);
+
+/// See `Engine::buffering`.
+const NOT_BUFFERING: u8 = u8::MAX;
 
 /// Extensions of the files that can be played, in lower case.
 pub const EXTENSIONS: [&str; 24] = [
@@ -50,6 +55,8 @@ pub fn is_audio(path: &Path) -> bool {
 enum Command {
     /// The first number is the session, the second one comes back in the events.
     Play(u64, u64, PathBuf),
+    /// The stream of this session, from its thread.
+    Opened(u64, Result<Opened, String>),
     /// What follows the current file.
     Follow(Option<Next>),
     Pause(bool),
@@ -73,6 +80,8 @@ pub struct Next {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
+    /// Comes before `Started`, for a stream.
+    Stream(u64, About),
     /// The file plays. Its duration, if the decoder knows it.
     Started(u64, Option<Duration>),
     /// The file given to `Engine::follow` plays now. The one before may still fade out.
@@ -88,6 +97,8 @@ pub struct Engine {
     shared: Arc<Shared>,
     /// Milliseconds.
     position: Arc<AtomicU64>,
+    /// In percent.
+    buffering: Arc<AtomicU8>,
     /// Changes with each `play` and `stop`: the events of the ones before are ignored.
     session: Cell<u64>,
     /// What plays, as far as the events tell.
@@ -102,9 +113,12 @@ impl Engine {
         let (sender, events) = channel();
         let shared = Arc::new(Shared::default());
         let position = Arc::new(AtomicU64::new(0));
+        let buffering = Arc::new(AtomicU8::new(NOT_BUFFERING));
         let mut worker = Worker {
             shared: shared.clone(),
             position: position.clone(),
+            buffering: buffering.clone(),
+            commands: commands.clone(),
             send: Box::new(move |event| {
                 if sender.send(event).is_ok() {
                     wake();
@@ -112,6 +126,7 @@ impl Engine {
             }),
             output: Output::default(),
             current: None,
+            opening: None,
         };
         let thread = std::thread::Builder::new()
             .name("audio".to_owned())
@@ -122,6 +137,7 @@ impl Engine {
             events,
             shared,
             position,
+            buffering,
             session: Cell::new(0),
             current: Cell::new(0),
             thread: Some(thread),
@@ -135,6 +151,8 @@ impl Engine {
 
     pub fn play(&self, id: u64, path: &Path) {
         self.position.store(0, Relaxed);
+        let buffering = if is_address(path) { 0 } else { NOT_BUFFERING };
+        self.buffering.store(buffering, Relaxed);
         self.session.set(self.session.get() + 1);
         self.current.set(id);
         self.send(Command::Play(self.session.get(), id, path.to_owned()));
@@ -184,6 +202,11 @@ impl Engine {
         Duration::from_millis(self.position.load(Relaxed))
     }
 
+    /// How much is ready, in percent, while a stream waits for the network.
+    pub fn buffering(&self) -> Option<u8> {
+        Some(self.buffering.load(Relaxed)).filter(|percent| *percent != NOT_BUFFERING)
+    }
+
     pub fn latest_samples(&self, samples: &mut [[f32; 2]]) {
         self.shared.latest(samples);
     }
@@ -212,10 +235,22 @@ impl Drop for Engine {
 struct Worker {
     shared: Arc<Shared>,
     position: Arc<AtomicU64>,
+    buffering: Arc<AtomicU8>,
+    /// For the threads of the streams.
+    commands: Sender<Command>,
     send: Box<dyn Fn((u64, Event)) + Send>,
     /// Opened with the first file. It must stay in this thread.
     output: Output,
     current: Option<Playing>,
+    opening: Option<Opening>,
+}
+
+/// A stream that connects.
+struct Opening {
+    session: u64,
+    id: u64,
+    paused: bool,
+    cancel: Cancel,
 }
 
 type Track = Trimmed<Box<dyn Source + Send>>;
@@ -238,6 +273,8 @@ struct Playing {
     /// See `Chain::stopping`.
     stopping: Arc<AtomicU32>,
     shared: Arc<Shared>,
+    /// Of a stream.
+    stream: Option<(Arc<Status>, Cancel)>,
 }
 
 impl Worker {
@@ -252,6 +289,11 @@ impl Worker {
             match received {
                 Ok(Command::Play(session, id, path)) => {
                     self.current = None;
+                    self.opening = None;
+                    if is_address(&path) {
+                        self.connect(session, id, &path);
+                        continue;
+                    }
                     let event = match self.play(session, id, &path) {
                         Ok(playing) => {
                             let duration = playing.duration;
@@ -262,12 +304,16 @@ impl Worker {
                     };
                     (self.send)((session, event));
                 }
+                Ok(Command::Opened(session, opened)) => self.opened(session, opened),
                 Ok(Command::Follow(next)) => {
                     if let Some(playing) = &mut self.current {
                         playing.follow(next);
                     }
                 }
                 Ok(Command::Pause(paused)) => {
+                    if let Some(opening) = &mut self.opening {
+                        opening.paused = paused;
+                    }
                     if let Some(Playing { player, .. }) = &self.current {
                         if paused {
                             player.pause();
@@ -278,6 +324,10 @@ impl Worker {
                 }
                 Ok(Command::Stop) => self.stop(),
                 Ok(Command::FadeOut) => {
+                    // Nothing is heard.
+                    if let Some(opening) = self.opening.take() {
+                        (self.send)((opening.session, Event::Finished(opening.id)));
+                    }
                     if let Some(playing) = &mut self.current {
                         playing.follow(None);
                         playing.stopping.store(LONG_FADE, Relaxed);
@@ -300,8 +350,52 @@ impl Worker {
         }
     }
 
+    /// `Command::Opened` comes once it is done.
+    fn connect(&mut self, session: u64, id: u64, address: &Path) {
+        let cancel = Cancel::default();
+        let commands = self.commands.clone();
+        let address = address.to_string_lossy().into_owned();
+        stream::open(address, &cancel, move |opened| {
+            let _ = commands.send(Command::Opened(session, opened));
+        });
+        self.opening = Some(Opening {
+            session,
+            id,
+            paused: false,
+            cancel,
+        });
+    }
+
+    fn opened(&mut self, session: u64, opened: Result<Opened, String>) {
+        // Something else may play since.
+        let Some(opening) = self.opening.take_if(|opening| opening.session == session) else {
+            return;
+        };
+        let id = opening.id;
+        let started = opened.and_then(|opened| {
+            let track = Trimmed::new(Box::new(opened.stream) as _, None);
+            let gains = self.shared.replay_gain.clone();
+            let track = Levelled::new(track, Gains::default(), gains);
+            let mut playing = self.start(session, id, track)?;
+            if opening.paused {
+                playing.player.pause();
+            }
+            playing.stream = Some((opened.status, opening.cancel));
+            Ok((playing, opened.about))
+        });
+        match started {
+            Ok((playing, about)) => {
+                self.current = Some(playing);
+                (self.send)((session, Event::Stream(id, about)));
+                (self.send)((session, Event::Started(id, None)));
+            }
+            Err(e) => (self.send)((session, Event::Failed(id, e))),
+        }
+    }
+
     /// The sound fades out by itself, whatever plays next.
     fn stop(&mut self) {
+        self.opening = None;
         if let Some(playing) = self.current.take()
             && !playing.player.is_paused()
         {
@@ -322,9 +416,19 @@ impl Worker {
             (self.send)((playing.session, event));
         }
         if playing.player.empty() {
-            let event = Event::Finished(playing.id);
+            let lost = playing.stream.as_ref().is_some_and(|(s, _)| s.is_lost());
+            let event = if lost {
+                Event::Failed(playing.id, stream::LOST.to_owned())
+            } else {
+                Event::Finished(playing.id)
+            };
             (self.send)((playing.session, event));
             self.current = None;
+        } else if let Some((status, _)) = &playing.stream {
+            // Without the time spent waiting.
+            self.position.store(status.position.load(Relaxed), Relaxed);
+            let buffering = status.buffering().unwrap_or(NOT_BUFFERING);
+            self.buffering.store(buffering, Relaxed);
         } else {
             let position = playing.progress.position.load(Relaxed);
             self.position.store(position, Relaxed);
@@ -333,7 +437,10 @@ impl Worker {
     }
 
     fn play(&mut self, session: u64, id: u64, path: &Path) -> Result<Playing, String> {
-        let track = open_levelled(path, &self.shared)?;
+        self.start(session, id, open_levelled(path, &self.shared)?)
+    }
+
+    fn start(&mut self, session: u64, id: u64, track: LevelledTrack) -> Result<Playing, String> {
         let duration = track.total_duration();
         let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
@@ -352,12 +459,16 @@ impl Worker {
             last: 0,
             stopping,
             shared: self.shared.clone(),
+            stream: None,
         })
     }
 }
 
 impl Playing {
     fn follow(&mut self, next: Option<Next>) {
+        // Its end is an event, which tells whether the network failed. And a stream takes time to
+        // connect: it does not follow a file, it plays once the file ended.
+        let next = next.filter(|next| self.stream.is_none() && !is_address(&next.path));
         // What was sent before must not play.
         if !self.sent.is_empty() {
             let _ = self.following.send(None);

@@ -85,8 +85,12 @@ impl App {
             let dt = ctx.input(|input| input.stable_dt);
             let rate = self.metadata.hertz.unwrap_or(44100);
             let engine = &self.engine;
-            self.visualizer
-                .update(|samples| engine.latest_samples(samples), rate, dt);
+            let read = |samples: &mut [[f32; 2]]| match engine.buffering() {
+                // Those of the sound before.
+                Some(_) => samples.fill([0.0; 2]),
+                None => engine.latest_samples(samples),
+            };
+            self.visualizer.update(read, rate, dt);
             ctx.request_repaint_after(FRAME);
         } else if self.playback == Playback::Paused {
             // The time blinks.
@@ -131,7 +135,15 @@ impl App {
         let duration = self
             .duration()
             .map(|seconds| format!(" ({})", duration_text(seconds)));
-        format!("{number}. {}{}", entry.title, duration.unwrap_or_default())
+        let title = format!("{number}. {}{}", entry.title, duration.unwrap_or_default());
+        let buffering = self.engine.buffering();
+        match buffering.filter(|_| self.playback != Playback::Stopped) {
+            Some(percent) => {
+                let values = [("percent", &*percent.to_string()), ("title", &title)];
+                self.i18n.format("display-buffering", &values)
+            }
+            None => title,
+        }
     }
 
     /// What the letter under the mouse does: before the click, and while the button is down.

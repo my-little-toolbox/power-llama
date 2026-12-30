@@ -4,6 +4,12 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Internet radios and files play from their address, `http` or `https`: MP3, AAC, and Ogg with Vorbis or
+  Opus. `Ctrl+L` asks for one to play, also in the menu, and ADD > URL, or `Ctrl+L` in the playlist, for
+  one to add. The command line and playlist files take them too.
+- The title tells how much is ready while the sound waits for the network. When the connection stops, it
+  comes back by itself: a radio goes on, and so does a file from where it was. One cannot seek in them.
+
 ## [0.6.0] - 2026-12-30
 
 - Presets of the equalizer can be saved under a name. They are in the PRESETS menu, and `My presets...`

@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::presets::{Library, Preset};
+use crate::audio::stream::{self, is_address};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
@@ -169,6 +170,7 @@ struct App {
     info: Option<info::Info>,
     jump: Option<dialogs::Jump>,
     editor: Option<dialogs::Editor>,
+    address: Option<dialogs::Address>,
     search: Option<search::Search>,
     browser: Option<browser::Browser>,
     preset_window: Option<presets::Presets>,
@@ -236,6 +238,7 @@ impl App {
             info: None,
             jump: None,
             editor: None,
+            address: None,
             search: None,
             browser: None,
             preset_window: None,
@@ -323,7 +326,9 @@ impl App {
         prepare: impl FnOnce(&mut Playlist),
         at: Option<usize>,
     ) -> usize {
-        let paths = paths.iter().filter(|path| path.exists());
+        let paths = paths
+            .iter()
+            .filter(|path| is_address(path) || path.exists());
         let count = self.playlist.edit(|list| {
             prepare(list);
             let end = list.entries().len();
@@ -352,7 +357,9 @@ impl App {
         let Some(entry) = self.playlist.entry(id) else {
             return;
         };
-        self.reader.request(id, &entry.path);
+        if !is_address(&entry.path) {
+            self.reader.request(id, &entry.path);
+        }
         self.metadata = Metadata {
             seconds: entry.seconds,
             ..Metadata::default()
@@ -469,9 +476,14 @@ impl App {
 
     /// Duration of the current file in seconds.
     fn duration(&self) -> Option<u64> {
+        // Nothing seeks in a stream.
+        let current = self.playlist.current()?;
+        if is_address(&current.path) {
+            return None;
+        }
         self.metadata
             .seconds
-            .or(self.playlist.current()?.seconds)
+            .or(current.seconds)
             .filter(|seconds| *seconds > 0)
     }
 
@@ -488,6 +500,11 @@ impl App {
         while let Some(event) = self.engine.next_event() {
             let current = self.playlist.current().map(|entry| entry.id);
             match event {
+                Event::Stream(id, about) if Some(id) == current => {
+                    self.metadata.kbps = about.kbps;
+                    self.metadata.hertz = Some(about.hertz);
+                    self.metadata.channels = Some(about.channels);
+                }
                 Event::Started(id, duration) if Some(id) == current => {
                     self.failures = 0;
                     if let Some(duration) = duration {
@@ -559,8 +576,10 @@ impl App {
 
     fn failed(&mut self, error: &str) {
         let no_bank = self.i18n.text("display-no-bank");
+        let lost = self.i18n.text("display-lost");
         let error = match error {
             midi::NO_BANK => &no_bank,
+            stream::LOST => &lost,
             _ => error,
         };
         let file = self.playlist.current().map(|entry| entry.title.clone());
