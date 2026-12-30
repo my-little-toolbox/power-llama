@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-30
+
 - Linux: the AppImage adds itself to the applications menu, with its icon, and to the programs that
   open audio files and playlists.
 
