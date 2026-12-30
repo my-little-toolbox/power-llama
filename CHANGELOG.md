@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-30
+
 - The menu no longer opens behind the player when another menu was already open.
 
 ## [0.7.0] - 2026-12-30
