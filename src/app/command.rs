@@ -19,7 +19,7 @@ use crate::render::main_window::Playback;
 use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
-use crate::visualizer::Mode;
+use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -51,6 +51,7 @@ pub enum Command {
     SetOutput(Option<Device>),
     ToggleTime,
     SetVisualizer(Mode),
+    SetVisualizerOptions(visualizer::Options),
     SetTitleScroll(TitleScroll),
 
     Ask(Request),
@@ -202,6 +203,10 @@ impl App {
             Command::SetVisualizer(mode) => {
                 self.config.visualizer = mode;
                 self.visualizer.mode = mode;
+            }
+            Command::SetVisualizerOptions(options) => {
+                self.config.visualizer_options = options;
+                self.visualizer.options = options;
             }
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 

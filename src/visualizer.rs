@@ -12,6 +12,8 @@ use crate::skin::canvas::{Canvas, Rect};
 
 const SIZE: usize = 1024;
 const BARS: usize = 19;
+/// One for each column.
+const THIN_BARS: usize = 76;
 /// Of the full display, in lines.
 const LINES: f32 = 16.0;
 
@@ -34,15 +36,97 @@ impl Mode {
     }
 }
 
+/// Colors of the bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Style {
+    /// Each line has its own.
+    #[default]
+    Normal,
+    /// They go down from the top of each bar.
+    Fire,
+    /// A bar has that of its top.
+    Line,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wave {
+    Dots,
+    #[default]
+    Lines,
+    /// Filled from the middle.
+    Solid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Speed {
+    Slowest,
+    Slow,
+    #[default]
+    Medium,
+    Fast,
+    Fastest,
+}
+
+impl Speed {
+    pub const ALL: [Self; 5] = [
+        Self::Slowest,
+        Self::Slow,
+        Self::Medium,
+        Self::Fast,
+        Self::Fastest,
+    ];
+
+    /// Times the usual one.
+    fn factor(self) -> f32 {
+        [0.25, 0.5, 1.0, 2.0, 4.0][self as usize]
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Options {
+    pub style: Style,
+    /// Bars of one pixel, without a space.
+    pub thin: bool,
+    pub peaks: bool,
+    pub bar_fall: Speed,
+    pub peak_fall: Speed,
+    pub wave: Wave,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            style: Style::default(),
+            thin: false,
+            peaks: true,
+            bar_fall: Speed::default(),
+            peak_fall: Speed::default(),
+            wave: Wave::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Bar {
+    /// In lines.
+    height: f32,
+    peak: f32,
+    /// Speed of the peak, in lines for each second.
+    fall: f32,
+}
+
 #[derive(Clone)]
 pub struct Visualizer {
     pub mode: Mode,
+    pub options: Options,
     fft: Arc<dyn Fft<f32>>,
     samples: Vec<f32>,
-    /// Heights in lines.
-    bars: [f32; BARS],
-    peaks: [f32; BARS],
-    fall: [f32; BARS],
+    /// `BARS` or `THIN_BARS`.
+    bars: Vec<Bar>,
     active: bool,
 }
 
@@ -56,11 +140,10 @@ impl Default for Visualizer {
     fn default() -> Self {
         Self {
             mode: Mode::default(),
+            options: Options::default(),
             fft: FftPlanner::new().plan_fft_forward(SIZE),
             samples: vec![0.0; SIZE],
-            bars: [0.0; BARS],
-            peaks: [0.0; BARS],
-            fall: [0.0; BARS],
+            bars: Vec::new(),
             active: false,
         }
     }
@@ -69,8 +152,7 @@ impl Default for Visualizer {
 impl Visualizer {
     pub fn clear(&mut self) {
         self.samples.fill(0.0);
-        self.bars = [0.0; BARS];
-        self.peaks = [0.0; BARS];
+        self.bars.clear();
         self.active = false;
     }
 
@@ -92,27 +174,40 @@ impl Visualizer {
         self.fft.process(&mut bins);
 
         // Bars at regular musical intervals.
-        let edge = |bar: usize| 50.0 * (16000.0_f32 / 50.0).powf(bar as f32 / BARS as f32);
-        let bin = |frequency: f32| frequency * SIZE as f32 / rate.max(1) as f32;
+        let count = if self.options.thin { THIN_BARS } else { BARS };
+        self.bars.resize(count, Bar::default());
+        let edge = |bar: f32| 50.0 * (16000.0_f32 / 50.0).powf(bar / count as f32);
+        let bin = |bar: f32| edge(bar) * SIZE as f32 / rate.max(1) as f32;
         let dt = dt.clamp(0.0, 0.1);
-        for bar in 0..BARS {
-            let first = (bin(edge(bar)) as usize).clamp(1, SIZE / 2 - 1);
-            let last = (bin(edge(bar + 1)) as usize).clamp(first + 1, SIZE / 2);
-            let loudest = bins[first..last]
-                .iter()
-                .fold(0.0_f32, |m, c| m.max(c.norm()));
+        let bar_fall = 45.0 * self.options.bar_fall.factor();
+        let peak_fall = 28.0 * self.options.peak_fall.factor();
+        for (i, bar) in self.bars.iter_mut().enumerate() {
+            let at = i as f32;
+            let loudest = if self.options.thin && bin(at + 1.0) - bin(at) < 1.0 {
+                // Several bars for a single measure: a slope rather than stairs.
+                let middle = bin(at + 0.5).clamp(1.0, (SIZE / 2 - 1) as f32);
+                let first = middle as usize;
+                let (from, to) = (bins[first].norm(), bins[first + 1].norm());
+                from + (to - from) * middle.fract()
+            } else {
+                let first = (bin(at) as usize).clamp(1, SIZE / 2 - 1);
+                let last = (bin(at + 1.0) as usize).clamp(first + 1, SIZE / 2);
+                let bins = bins[first..last].iter();
+                bins.fold(0.0_f32, |m, c| m.max(c.norm()))
+            };
             // 1 for a sine wave at full volume. Trebles are weaker in music: raise them.
             let level = loudest / (SIZE as f32 / 4.0);
-            let decibels = 20.0 * level.max(1e-6).log10() + bar as f32 * 0.9;
+            let raised = at / count as f32 * BARS as f32 * 0.9;
+            let decibels = 20.0 * level.max(1e-6).log10() + raised;
             let height = ((decibels + 54.0) / 50.0 * LINES).clamp(0.0, LINES);
 
-            self.bars[bar] = height.max(self.bars[bar] - 45.0 * dt);
-            if self.bars[bar] >= self.peaks[bar] {
-                self.peaks[bar] = self.bars[bar];
-                self.fall[bar] = 0.0;
+            bar.height = height.max(bar.height - bar_fall * dt);
+            if bar.height >= bar.peak {
+                bar.peak = bar.height;
+                bar.fall = 0.0;
             } else {
-                self.fall[bar] += 28.0 * dt;
-                self.peaks[bar] = (self.peaks[bar] - self.fall[bar] * dt).max(self.bars[bar]);
+                bar.fall += peak_fall * dt;
+                bar.peak = (bar.peak - bar.fall * dt).max(bar.height);
             }
         }
     }
@@ -142,22 +237,41 @@ impl Visualizer {
 
     fn draw_bars(&self, canvas: &mut Canvas, skin: &Skin, place: Rect, small: bool) {
         // 3 pixels and a space, half of it in the windowshade mode.
-        let (step, width) = if small { (2, 1) } else { (4, 3) };
+        // What was measured: while paused, the options may have changed since.
+        let thin = self.bars.len() == THIN_BARS;
+        let (step, width) = match (small, thin) {
+            (true, _) => (2, 1),
+            (false, true) => (1, 1),
+            (false, false) => (4, 3),
+        };
         let scale = place.h as f32 / LINES;
         // The playlist has no room for the last one.
-        let count = (BARS as i32).min((place.w + step - width) / step);
-        for bar in 0..count {
-            let x = place.x + bar * step;
-            let height = (self.bars[bar as usize] * scale).round() as i32;
-            for line in 0..height {
-                let y = place.h - 1 - line;
-                let color = (y as f32 / scale) as usize;
-                let pixel = Rect::new(x, place.y + y, width, 1);
+        let group = if small && thin { THIN_BARS / BARS } else { 1 };
+        let bars = self.bars.chunks(group);
+        for (i, bars) in bars.enumerate() {
+            let x = i as i32 * step;
+            if x + width > place.w {
+                break;
+            }
+            let highest = |value: fn(&Bar) -> f32| {
+                let highest = bars.iter().map(value).fold(0.0, f32::max);
+                (highest * scale).round() as i32
+            };
+            let height = highest(|bar| bar.height);
+            let top = place.h - height;
+            for y in top..place.h {
+                let line = match self.options.style {
+                    Style::Normal => y,
+                    Style::Fire => y - top,
+                    Style::Line => top,
+                };
+                let color = (line as f32 / scale) as usize;
+                let pixel = Rect::new(place.x + x, place.y + y, width, 1);
                 canvas.fill(pixel, skin.vis_colors[2 + color.min(15)]);
             }
-            let peak = (self.peaks[bar as usize] * scale).round() as i32;
-            if peak > 0 && !small {
-                let pixel = Rect::new(x, place.y + place.h - peak, width, 1);
+            let peak = highest(|bar| bar.peak);
+            if peak > 0 && !small && self.options.peaks {
+                let pixel = Rect::new(place.x + x, place.y + place.h - peak, width, 1);
                 canvas.fill(pixel, skin.vis_colors[23]);
             }
         }
@@ -171,16 +285,25 @@ impl Visualizer {
             let sample = wave[x as usize * wave.len() / place.w as usize];
             ((1.0 - sample.clamp(-1.0, 1.0)) * middle).round() as i32
         };
+        let color = |y: i32| {
+            let distance = ((y as f32 - middle).abs() / middle * 4.0) as usize;
+            skin.vis_colors[18 + distance.min(4)]
+        };
         let mut previous = line(0);
         for x in 0..place.w {
             let y = line(x);
-            for y in y.min(previous)..=y.max(previous) {
-                let distance = ((y as f32 - middle).abs() / middle * 4.0) as usize;
-                canvas.set(
-                    place.x + x,
-                    place.y + y,
-                    skin.vis_colors[18 + distance.min(4)],
-                );
+            let from = match self.options.wave {
+                Wave::Dots => y,
+                Wave::Lines => previous,
+                Wave::Solid => middle.round() as i32,
+            };
+            for line in y.min(from)..=y.max(from) {
+                let color = match self.options.wave {
+                    // As with the bars of the `Line` style.
+                    Wave::Solid => color(y),
+                    _ => color(line),
+                };
+                canvas.set(place.x + x, place.y + line, color);
             }
             previous = y;
         }
@@ -191,8 +314,11 @@ impl Visualizer {
 mod tests {
     use super::*;
 
-    fn sine(frequency: f32) -> Visualizer {
-        let mut visualizer = Visualizer::default();
+    fn sine_with(options: Options, frequency: f32) -> Visualizer {
+        let mut visualizer = Visualizer {
+            options,
+            ..Visualizer::default()
+        };
         let read = |samples: &mut [f32]| {
             for (i, sample) in samples.iter_mut().enumerate() {
                 *sample = (std::f32::consts::TAU * frequency * i as f32 / 44100.0).sin();
@@ -202,44 +328,157 @@ mod tests {
         visualizer
     }
 
+    fn sine(frequency: f32) -> Visualizer {
+        sine_with(Options::default(), frequency)
+    }
+
+    fn thin() -> Options {
+        Options {
+            thin: true,
+            ..Options::default()
+        }
+    }
+
     fn highest(visualizer: &Visualizer) -> usize {
         let bars = visualizer.bars.iter().enumerate();
-        bars.max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0
+        bars.max_by(|a, b| a.1.height.total_cmp(&b.1.height))
+            .unwrap()
+            .0
+    }
+
+    /// The colors of a column of the full display, from its top.
+    fn column(visualizer: &Visualizer, skin: &Skin, x: i32) -> Vec<crate::skin::canvas::Color> {
+        let mut canvas = Canvas::new(76, 16);
+        visualizer.draw(&mut canvas, skin, Rect::new(0, 0, 76, 16));
+        let at = |y: i32| ((y * canvas.width + x) * 4) as usize;
+        let bytes = canvas.as_bytes();
+        (0..16)
+            .map(|y| bytes[at(y)..at(y) + 4].try_into().unwrap())
+            .collect()
     }
 
     #[test]
     fn bars_follow_the_frequency() {
         assert!(highest(&sine(200.0)) < highest(&sine(2000.0)));
         assert!(highest(&sine(2000.0)) < highest(&sine(9000.0)));
+        for frequency in [200.0, 2000.0, 9000.0] {
+            let wide = highest(&sine(frequency)) * THIN_BARS / BARS;
+            let thin = highest(&sine_with(thin(), frequency));
+            assert!(thin.abs_diff(wide) <= 5, "{frequency} {thin} {wide}");
+        }
     }
 
     #[test]
     fn stays_in_its_place() {
-        let mut visualizer = sine(1000.0);
-        visualizer.bars = [LINES; BARS];
-        visualizer.peaks = visualizer.bars;
         let skin = Skin::builtin();
-        for mode in [Mode::Spectrum, Mode::Oscilloscope] {
-            visualizer.mode = mode;
-            for (w, h) in [(76, 16), (72, 16), (38, 5)] {
-                let place = Rect::new(3, 2, w, h);
-                let mut canvas = Canvas::new(100, 30);
-                visualizer.draw(&mut canvas, &skin, place);
-                let mut inside = Canvas::new(100, 30);
-                inside.blit(&canvas, place, place.x, place.y);
-                assert_eq!(canvas, inside, "{mode:?} {w} x {h}");
+        let waves = [Wave::Dots, Wave::Lines, Wave::Solid];
+        let options = [Options::default(), thin()]
+            .into_iter()
+            .flat_map(|options| waves.map(|wave| Options { wave, ..options }));
+        for options in options {
+            let mut visualizer = sine_with(options, 1000.0);
+            for bar in &mut visualizer.bars {
+                (bar.height, bar.peak) = (LINES, LINES);
+            }
+            for mode in [Mode::Spectrum, Mode::Oscilloscope] {
+                visualizer.mode = mode;
+                for (w, h) in [(76, 16), (72, 16), (38, 5)] {
+                    let place = Rect::new(3, 2, w, h);
+                    let mut canvas = Canvas::new(100, 30);
+                    visualizer.draw(&mut canvas, &skin, place);
+                    let mut inside = Canvas::new(100, 30);
+                    inside.blit(&canvas, place, place.x, place.y);
+                    assert_eq!(canvas, inside, "{mode:?} {w} x {h} {options:?}");
+                }
             }
         }
     }
 
     #[test]
-    fn bars_fall_after_the_sound() {
-        let mut visualizer = sine(1000.0);
-        let bar = highest(&visualizer);
-        for _ in 0..200 {
-            visualizer.update(|samples| samples.fill(0.0), 44100, 0.03);
+    fn options_change_while_nothing_is_measured() {
+        let skin = Skin::builtin();
+        let mut visualizer = Visualizer {
+            mode: Mode::Oscilloscope,
+            ..Visualizer::default()
+        };
+        visualizer.update(|samples| samples.fill(0.5), 44100, 0.03);
+        visualizer.mode = Mode::Spectrum;
+        visualizer.options = thin();
+        for place in [Rect::new(0, 0, 76, 16), Rect::new(0, 0, 38, 5)] {
+            visualizer.draw(&mut Canvas::new(76, 16), &skin, place);
         }
-        assert_eq!(visualizer.bars[bar], 0.0);
-        assert_eq!(visualizer.peaks[bar], 0.0);
+    }
+
+    #[test]
+    fn styles_choose_the_colors() {
+        let mut skin = Skin::builtin();
+        for (i, color) in skin.vis_colors.iter_mut().enumerate() {
+            *color = [i as u8, 0, 0, 255];
+        }
+        let shades = |style: Style, peaks: bool| {
+            let options = Options {
+                style,
+                peaks,
+                ..Options::default()
+            };
+            let mut visualizer = sine_with(options, 1000.0);
+            visualizer.bars[0] = Bar {
+                height: 3.0,
+                peak: 6.0,
+                fall: 0.0,
+            };
+            let column = column(&visualizer, &skin, 0);
+            [column[10], column[13], column[14], column[15]].map(|color| color[0])
+        };
+        assert_eq!(shades(Style::Normal, true), [23, 15, 16, 17]);
+        assert_eq!(shades(Style::Fire, true), [23, 2, 3, 4]);
+        assert_eq!(shades(Style::Line, false)[1..], [15, 15, 15]);
+        assert_ne!(shades(Style::Line, false)[0], 23);
+    }
+
+    #[test]
+    fn waves_are_dots_lines_or_solid() {
+        let skin = Skin::builtin();
+        let lit = |wave: Wave| {
+            let options = Options {
+                wave,
+                ..Options::default()
+            };
+            let mut visualizer = sine_with(options, 100.0);
+            visualizer.mode = Mode::Oscilloscope;
+            let mut silent = visualizer.clone();
+            silent.active = false;
+            let columns = (0..76).map(|x| {
+                let pair = column(&visualizer, &skin, x);
+                let empty = column(&silent, &skin, x);
+                pair.iter().zip(&empty).filter(|(a, b)| a != b).count()
+            });
+            columns.collect::<Vec<_>>()
+        };
+        assert!(lit(Wave::Dots).iter().all(|count| *count <= 1));
+        assert!(lit(Wave::Lines).iter().any(|count| *count > 1));
+        let total = |wave| lit(wave).iter().sum::<usize>();
+        assert!(total(Wave::Solid) > total(Wave::Lines));
+    }
+
+    #[test]
+    fn bars_fall_after_the_sound() {
+        let falls = |speed: Speed| {
+            let options = Options {
+                bar_fall: speed,
+                peak_fall: speed,
+                ..Options::default()
+            };
+            let mut visualizer = sine_with(options, 1000.0);
+            let bar = highest(&visualizer);
+            let frames = (0..2000).position(|_| {
+                visualizer.update(|samples| samples.fill(0.0), 44100, 0.03);
+                visualizer.bars[bar].height == 0.0 && visualizer.bars[bar].peak == 0.0
+            });
+            frames.unwrap()
+        };
+        let frames = Speed::ALL.map(falls);
+        assert!(frames.is_sorted_by(|a, b| a > b), "{frames:?}");
+        assert!(falls(Speed::Medium) < 200);
     }
 }
