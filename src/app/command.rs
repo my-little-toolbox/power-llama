@@ -58,6 +58,10 @@ pub enum Command {
     RemoveSelected,
     CropToSelected,
     RemoveMissing,
+    RemoveDuplicates,
+    /// Asks for the path of the selected entry.
+    EditEntry,
+    SetPath(u64, PathBuf),
     SelectAll,
     SelectNone,
     InvertSelection,
@@ -189,6 +193,14 @@ impl App {
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),
             Command::RemoveMissing => self.edit_playlist(|list| list.remove_missing()),
+            Command::RemoveDuplicates => self.edit_playlist(|list| list.remove_duplicates()),
+            Command::EditEntry => self.open_editor(),
+            Command::SetPath(id, path) => {
+                self.edit_playlist(|list| list.set_path(id, &path));
+                if let Some(entry) = self.playlist.entry(id) {
+                    self.reader.request(id, &entry.path);
+                }
+            }
             Command::SelectAll => self.playlist.select_all(),
             Command::SelectNone => self.playlist.select_none(),
             Command::InvertSelection => self.playlist.invert_selection(),
@@ -315,11 +327,10 @@ impl App {
     /// The current entry, or else the first selected one, or the first.
     fn play_current(&mut self) {
         let entries = self.playlist.entries();
-        let selected = || entries.iter().find(|e| self.playlist.is_selected(e.id));
         let entry = self
             .playlist
             .current()
-            .or_else(selected)
+            .or_else(|| self.playlist.selected())
             .or_else(|| entries.first());
         match entry.map(|entry| entry.id) {
             Some(id) => self.play(id),

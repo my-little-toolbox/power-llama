@@ -70,6 +70,9 @@ menu-sort-path = Sort by path and file name
 menu-reverse = Reverse the list
 menu-randomize = Randomize the list
 menu-undo = Undo the last change
+menu-remove-duplicates = Remove duplicates
+menu-remove-missing = Remove missing files
+menu-edit-entry = Edit entry...
 
 # File dialogs
 dialog-audio = Audio files and playlists
@@ -121,6 +124,11 @@ jump-title = Jump to time
 jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
+
+# Path of an entry of the playlist
+editor-title = Edit entry
+editor-path = Path of the file:
+editor-save = Save
 
 # File info
 info-title = File info

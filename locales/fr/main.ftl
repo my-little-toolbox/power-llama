@@ -70,6 +70,9 @@ menu-sort-path = Trier par chemin et nom de fichier
 menu-reverse = Inverser la liste
 menu-randomize = Mélanger la liste
 menu-undo = Annuler la dernière modification
+menu-remove-duplicates = Retirer les doublons
+menu-remove-missing = Retirer les fichiers introuvables
+menu-edit-entry = Modifier l'entrée...
 
 # File dialogs
 dialog-audio = Fichiers audio et listes de lecture
@@ -121,6 +124,11 @@ jump-title = Aller à un temps
 jump-time = Temps :
 jump-go = Aller
 jump-cancel = Annuler
+
+# Path of an entry of the playlist
+editor-title = Modifier l'entrée
+editor-path = Chemin du fichier :
+editor-save = Enregistrer
 
 # File info
 info-title = Informations sur le fichier
