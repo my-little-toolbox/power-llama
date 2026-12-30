@@ -211,6 +211,7 @@ impl App {
                     Command::ToggleStopAfter,
                 ),
                 Separator,
+                Action(text("menu-jump"), Command::ShowJump),
                 Action(text("menu-first"), Command::First),
                 Action(text("menu-last"), Command::Last),
             ],

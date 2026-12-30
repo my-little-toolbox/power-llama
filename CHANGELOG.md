@@ -19,6 +19,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   files or all albums, a preamp, and whether to prevent clipping. Off by default.
 - `Shift+V` fades out in 3 seconds, then stops. `Ctrl+V` stops after the current track. `Ctrl+Z` and
   `Ctrl+B` go to the start and the end of the playlist. All are also in the menu, under "Playback".
+- `Ctrl+J`, also in the menu, asks for a time in the current track, like `1:30` or `90`.
 - Messages longer than the place of the title stay until their end was shown.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 

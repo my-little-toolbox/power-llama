@@ -66,7 +66,7 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         .with_window_level(level)
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
-        // Ctrl+V is a shortcut here. See `input::CopyKeys` for Ctrl+C.
+        // Ctrl+V is a shortcut here. See `input::ClipboardKeys` for the others.
         clipboard_shortcuts: false,
         viewport,
         centered: true,
@@ -161,6 +161,7 @@ struct App {
     about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
     info: Option<window::Window>,
+    jump: Option<dialogs::Jump>,
     browser: Option<browser::Browser>,
     dialogs: Dialogs,
     updater: Updater,
@@ -220,6 +221,7 @@ impl App {
             about: None,
             about_picture: None,
             info: None,
+            jump: None,
             browser: None,
             dialogs: Dialogs::new(wake()),
             updater,
