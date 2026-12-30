@@ -16,6 +16,7 @@ fluent-bundle = "0.16"
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 lofty = "0.26"
+mpt = "0.2"
 opus-pure = "0.2"
 # Every version of a 0.0 may break: only changed by hand.
 oxideav-speex = "=0.0.14"
@@ -63,6 +64,8 @@ opt-level = 3
 [profile.dev.package.symphonia-codec-alac]
 opt-level = 3
 [profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.dev.package.mpt]
 opt-level = 3
 [profile.dev.package.opus-pure]
 opt-level = 3

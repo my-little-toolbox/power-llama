@@ -102,6 +102,8 @@ info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
     [2] stereo
    *[other] { $channels } channels
 }
+info-samples = Samples
+info-instruments = Instruments
 info-none = No file
 
 # About and updates
