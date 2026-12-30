@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-30
+
 - The menu opens in front of the player with "always on top" too (Linux, X11).
 
 ## [0.7.1] - 2026-12-30
