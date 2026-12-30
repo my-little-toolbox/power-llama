@@ -28,7 +28,13 @@ pub enum Command {
     PlayIndex(usize),
     Pause,
     Stop,
+    /// Fades out first.
+    FadeOut,
+    ToggleStopAfter,
     Next,
+    /// The start of the playlist.
+    First,
+    Last,
     /// In seconds.
     SeekBy(f32),
     ChangeVolume(f32),
@@ -118,6 +124,21 @@ impl App {
                 Playback::Stopped => {}
             },
             Command::Stop => self.stop(),
+            Command::FadeOut => self.fade_out(),
+            Command::ToggleStopAfter => {
+                self.stop_after ^= true;
+                self.show_state("display-stop-after", self.stop_after);
+            }
+            Command::First | Command::Last => {
+                let entries = self.playlist.entries();
+                let entry = match command {
+                    Command::First => entries.first(),
+                    _ => entries.last(),
+                };
+                if let Some(id) = entry.map(|entry| entry.id) {
+                    self.go_to(id);
+                }
+            }
             Command::SeekBy(seconds) => {
                 self.seek(self.engine.position().as_secs_f32() + seconds);
             }

@@ -71,7 +71,8 @@ cargo run --example export_skin -- my-skin
 | `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |
 | `Delete` | remove from the playlist | `Alt+W` | main window |
-| `Alt+S`, `Alt+F` | skin browser, menu | | |
+| `Alt+S`, `Alt+F` | skin browser, menu | `Shift+V` | fade out, then stop |
+| `Ctrl+Z`, `Ctrl+B` | start, end of the playlist | `Ctrl+V` | stop after the current track |
 
 ## Development
 

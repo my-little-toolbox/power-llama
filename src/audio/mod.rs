@@ -16,14 +16,14 @@ use std::fs::File;
 use std::io::{BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use rodio::{Decoder, Player, Source};
 
-use chain::{Chain, Shared};
+use chain::{Chain, LONG_FADE, SHORT_FADE, Shared};
 use equalizer::Settings;
 use gain::{Gains, Levelled};
 use ogg::Ogg;
@@ -53,6 +53,7 @@ enum Command {
     Follow(Option<Next>),
     Pause(bool),
     Stop,
+    FadeOut,
     /// In this file, if it still plays.
     Seek(u64, Duration),
     /// Identifier of the output. `None`: the default one.
@@ -152,6 +153,11 @@ impl Engine {
         self.send(Command::Stop);
     }
 
+    /// The current file ends once it faded out: its event comes then.
+    pub fn fade_out(&self) {
+        self.send(Command::FadeOut);
+    }
+
     pub fn seek(&self, position: Duration) {
         self.position.store(position.as_millis() as u64, Relaxed);
         self.send(Command::Seek(self.current.get(), position));
@@ -229,7 +235,7 @@ struct Playing {
     /// The last number used in `sent`.
     last: u64,
     /// See `Chain::stopping`.
-    stopping: Arc<AtomicBool>,
+    stopping: Arc<AtomicU32>,
     shared: Arc<Shared>,
 }
 
@@ -270,6 +276,12 @@ impl Worker {
                     }
                 }
                 Ok(Command::Stop) => self.stop(),
+                Ok(Command::FadeOut) => {
+                    if let Some(playing) = &mut self.current {
+                        playing.follow(None);
+                        playing.stopping.store(LONG_FADE, Relaxed);
+                    }
+                }
                 Ok(Command::Seek(id, position)) => {
                     self.watch();
                     if let Some(playing) = &self.current
@@ -292,7 +304,7 @@ impl Worker {
         if let Some(playing) = self.current.take()
             && !playing.player.is_paused()
         {
-            playing.stopping.store(true, Relaxed);
+            playing.stopping.store(SHORT_FADE, Relaxed);
             playing.player.detach();
         }
     }
