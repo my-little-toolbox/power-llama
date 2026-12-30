@@ -1,4 +1,4 @@
-//! The windows about the program, its updates, and the current file.
+//! The windows about the program and its updates, and those that ask for a text.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -278,66 +278,5 @@ impl App {
         } else if open && !cancel {
             self.editor = Some(editor);
         }
-    }
-
-    fn show_info(&mut self, ctx: &egui::Context) {
-        let Some(mut window) = self.info.take() else {
-            return;
-        };
-        let look = self.look(ctx);
-        let title = self.i18n.text("info-title");
-        let names = !self.metadata.samples.is_empty() || !self.metadata.instruments.is_empty();
-        let height = if names { 380.0 } else { 190.0 };
-        let frame = ("info", title.as_str(), Vec2::new(440.0, height));
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| match self
-            .playlist
-            .current()
-        {
-            None => _ = ui.label(self.i18n.text("info-none")),
-            Some(entry) => {
-                let metadata = &self.metadata;
-                let number = |n: Option<u32>| n.map_or("?".to_owned(), |n| n.to_string());
-                let format = [
-                    ("kbps", number(metadata.kbps)),
-                    ("hertz", number(metadata.hertz)),
-                    ("channels", number(metadata.channels.map(u32::from))),
-                ];
-                let format = format.each_ref().map(|(key, value)| (*key, value.as_str()));
-                let mut lines = vec![
-                    ("info-file", entry.path.display().to_string()),
-                    ("info-artist", metadata.artist.clone().unwrap_or_default()),
-                    ("info-song", metadata.title.clone().unwrap_or_default()),
-                    ("info-album", metadata.album.clone().unwrap_or_default()),
-                    (
-                        "info-duration",
-                        self.duration().map(duration_text).unwrap_or_default(),
-                    ),
-                    (
-                        "info-format",
-                        self.i18n.format("info-format-value", &format),
-                    ),
-                ];
-                for (key, names) in [
-                    ("info-samples", &metadata.samples),
-                    ("info-instruments", &metadata.instruments),
-                ] {
-                    if !names.is_empty() {
-                        lines.push((key, names.join("\n")));
-                    }
-                }
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    egui::Grid::new("info").num_columns(2).show(ui, |ui| {
-                        for (key, value) in lines {
-                            let key = RichText::new(self.i18n.text(key)).strong();
-                            let top = egui::Layout::top_down(egui::Align::Min);
-                            ui.with_layout(top, |ui| ui.add(egui::Label::new(key).extend()));
-                            ui.with_layout(top, |ui| ui.add(egui::Label::new(value).wrap()));
-                            ui.end_row();
-                        }
-                    });
-                });
-            }
-        });
-        self.info = open.then_some(window);
     }
 }

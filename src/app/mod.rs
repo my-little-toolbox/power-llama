@@ -7,6 +7,7 @@ mod dialogs;
 mod dock;
 mod files;
 mod fonts;
+mod info;
 mod input;
 mod menu;
 mod pointer;
@@ -160,7 +161,7 @@ struct App {
     controls: Option<egui::TextureHandle>,
     about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
-    info: Option<window::Window>,
+    info: Option<info::Info>,
     jump: Option<dialogs::Jump>,
     editor: Option<dialogs::Editor>,
     search: Option<search::Search>,

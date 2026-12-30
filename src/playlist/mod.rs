@@ -4,6 +4,7 @@ pub mod formats;
 pub mod html;
 pub mod metadata;
 pub mod search;
+pub mod tags;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -257,6 +258,14 @@ impl Playlist {
         let changed = before != (entry.title.clone(), entry.seconds);
         self.version += u64::from(changed);
         changed
+    }
+
+    /// The title of an entry is that of its file again, until its tags are read.
+    pub fn forget_title(&mut self, id: u64) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
+            entry.title = metadata::file_title(&entry.path);
+            self.version += 1;
+        }
     }
 
     /// Entries of which nothing is known. For the others, what the playlist file said is enough

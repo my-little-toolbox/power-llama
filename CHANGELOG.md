@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The MISC > OPTS menu sets the size of the font of the playlist, from 8 to 24.
 - A playlist at least 350 pixels wide shows a small visualizer while the main window is hidden or in
   windowshade mode. A click changes its mode, as in the main window.
+- The file info (`Alt+3`) changes the tags: artist, title, album, date, genre, track and comment, in all
+  formats but modules and MIDI. From the playlist, it is about the selected file.
 - MISC > OPTS saves the playlist as a web page, which opens in the browser.
 - Long playlists on a slow disk or a network: the titles of the lines on the screen are read first, and
   those that were read are kept at the next launch.
