@@ -8,6 +8,7 @@ use eframe::egui::{self, RichText, Vec2};
 use super::command::Command;
 use super::window::{self, Look};
 use super::{App, NAME, splash};
+use crate::audio::stream::is_address;
 use crate::render::main_window::Playback;
 use crate::render::{duration_text, read_duration};
 use crate::update::State;
@@ -30,6 +31,17 @@ pub struct Editor {
     /// What the text was: a path that is not Unicode stays as it is when nothing changes.
     before: String,
     ready: bool,
+}
+
+/// The window that asks for an address on the Internet.
+pub struct Address {
+    window: window::Window,
+    text: String,
+    ready: bool,
+    /// Replaces the playlist and plays, or else is added to it.
+    plays: bool,
+    /// The text is not an address.
+    wrong: bool,
 }
 
 /// Lets the fields of a window paste. See `input::ClipboardKeys`: eframe only pastes in the main
@@ -73,12 +85,26 @@ pub(super) fn only_field(ui: &mut egui::Ui, text: &mut String, width: f32, ready
     field.response.request_focus();
 }
 
+/// `https://` may be left out. `None` when it cannot be an address.
+fn read_address(text: &str) -> Option<PathBuf> {
+    let text = text.trim();
+    let text = if text.contains("://") {
+        text.to_owned()
+    } else {
+        format!("https://{text}")
+    };
+    let is_wrong = text.contains(|c: char| c.is_whitespace() || c.is_control());
+    let address = PathBuf::from(text);
+    (!is_wrong && is_address(&address)).then_some(address)
+}
+
 impl App {
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
         self.show_about(ctx);
         self.show_info(ctx);
         self.show_jump(ctx);
         self.show_editor(ctx);
+        self.show_address(ctx);
         self.show_search(ctx);
         self.show_browser(ctx);
         self.show_presets(ctx);
@@ -229,6 +255,65 @@ impl App {
         }
     }
 
+    pub(super) fn open_address(&mut self, plays: bool) {
+        self.address = Some(Address {
+            window: window::Window::default(),
+            text: "https://".to_owned(),
+            ready: false,
+            plays,
+            wrong: false,
+        });
+    }
+
+    fn show_address(&mut self, ctx: &egui::Context) {
+        let Some(mut address) = self.address.take() else {
+            return;
+        };
+        let look = self.look(ctx);
+        let (title, action) = if address.plays {
+            ("address-play-title", "address-play")
+        } else {
+            ("address-add-title", "address-add")
+        };
+        let title = self.i18n.text(title);
+        let frame = ("address", title.as_str(), Vec2::new(480.0, 100.0));
+        let (mut done, mut cancel) = (false, false);
+        let mut paste = Paste::new(ctx);
+        let Address {
+            window,
+            text,
+            ready,
+            wrong,
+            ..
+        } = &mut address;
+        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+            paste.give(ui);
+            done = ui.input(|input| input.key_pressed(egui::Key::Enter));
+            ui.label(self.i18n.text("address-text"));
+            only_field(ui, text, f32::INFINITY, ready);
+            ui.label(if *wrong {
+                self.i18n.text("address-wrong")
+            } else {
+                String::new()
+            });
+            ui.horizontal(|ui| {
+                done |= look.button(ui, &self.i18n.text(action));
+                cancel = look.button(ui, &self.i18n.text("jump-cancel"));
+            });
+        });
+        if done && let Some(path) = read_address(&address.text) {
+            if address.plays {
+                self.open(&[path]);
+            } else {
+                self.add(&[path]);
+            }
+        } else if open && !cancel {
+            // Until the text is right.
+            address.wrong = (address.wrong || done) && read_address(&address.text).is_none();
+            self.address = Some(address);
+        }
+    }
+
     /// For the first selected entry, or else the current one.
     pub(super) fn open_editor(&mut self) {
         let entry = self.playlist.selected().or(self.playlist.current());
@@ -278,6 +363,25 @@ impl App {
             }
         } else if open && !cancel {
             self.editor = Some(editor);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_addresses() {
+        let read = |text| read_address(text).map(|path| path.to_string_lossy().into_owned());
+        let some = |text: &str| Some(text.to_owned());
+        assert_eq!(read(" http://a:8000/b \n"), some("http://a:8000/b"));
+        assert_eq!(
+            read("radio.example/live"),
+            some("https://radio.example/live")
+        );
+        for wrong in ["", "https://", "mms://a/b", "two words"] {
+            assert_eq!(read(wrong), None, "{wrong}");
         }
     }
 }

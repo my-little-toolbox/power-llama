@@ -13,6 +13,7 @@ use lofty::probe::Probe;
 use lofty::tag::Accessor as _;
 
 use crate::audio::module::{self, About};
+use crate::audio::stream::{is_address, without_password};
 use crate::audio::{midi, replay};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -40,7 +41,11 @@ impl Metadata {
     }
 }
 
+/// The name of a file, or a whole address: its end alone, such as `stream.mp3`, says nothing.
 pub fn file_title(path: &Path) -> String {
+    if is_address(path) {
+        return without_password(&path.to_string_lossy());
+    }
     path.file_stem()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()

@@ -24,7 +24,8 @@ pub struct Pages<R> {
     source: BufReader<R>,
     /// Offset of the next page.
     position: u64,
-    length: u64,
+    /// `None`: it comes from the network, and only goes forward.
+    length: Option<u64>,
     serial: Option<u32>,
 }
 
@@ -35,9 +36,18 @@ impl<R: Read + Seek> Pages<R> {
         Some(Self {
             source: BufReader::new(source),
             position: 0,
-            length,
+            length: Some(length),
             serial: None,
         })
+    }
+
+    pub fn live(source: R) -> Self {
+        Self {
+            source: BufReader::new(source),
+            position: 0,
+            length: None,
+            serial: None,
+        }
     }
 
     pub fn position(&self) -> u64 {
@@ -46,7 +56,7 @@ impl<R: Read + Seek> Pages<R> {
 
     /// Of the file.
     pub fn length(&self) -> u64 {
-        self.length
+        self.length.unwrap_or(u64::MAX)
     }
 
     pub fn go_to(&mut self, position: u64) -> Option<()> {
@@ -62,7 +72,9 @@ impl<R: Read + Seek> Pages<R> {
             let start = self.position;
             let Some((serial, first, page)) = self.read() else {
                 // It only looked like a page, or it is damaged.
-                self.go_to(start + 1)?;
+                if self.length.is_some() {
+                    self.go_to(start + 1)?;
+                }
                 continue;
             };
             match self.serial {
@@ -89,7 +101,7 @@ impl<R: Read + Seek> Pages<R> {
 
     /// `None` when the file ends with another stream.
     pub fn last_granule(&mut self) -> Option<i64> {
-        self.go_to(self.length.saturating_sub(2 * LARGEST))?;
+        self.go_to(self.length().saturating_sub(2 * LARGEST))?;
         let mut last = None;
         while let Some((_, granule)) = self.next_timed() {
             last = Some(granule);
@@ -97,7 +109,7 @@ impl<R: Read + Seek> Pages<R> {
         last
     }
 
-    /// Goes to what looks like a page.
+    /// Goes to what looks like a page, just after `MAGIC`. `position` is before.
     fn find(&mut self) -> Option<()> {
         let mut matched = 0;
         let mut byte = [0];
@@ -110,7 +122,6 @@ impl<R: Read + Seek> Pages<R> {
                 usize::from(byte[0] == MAGIC[0])
             };
         }
-        self.source.seek_relative(-(MAGIC.len() as i64)).ok()?;
         self.position -= MAGIC.len() as u64;
         Some(())
     }
@@ -118,7 +129,8 @@ impl<R: Read + Seek> Pages<R> {
     /// The stream of the page, whether it is its first one, and the page.
     fn read(&mut self) -> Option<(u32, bool, Page)> {
         let mut header = [0; HEADER];
-        self.source.read_exact(&mut header).ok()?;
+        header[..MAGIC.len()].copy_from_slice(MAGIC);
+        self.source.read_exact(&mut header[MAGIC.len()..]).ok()?;
         let mut lengths = vec![0; header[26].into()];
         self.source.read_exact(&mut lengths).ok()?;
         let mut body = vec![0; lengths.iter().map(|&l| usize::from(l)).sum()];

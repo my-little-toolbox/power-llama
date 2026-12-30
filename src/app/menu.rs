@@ -146,6 +146,7 @@ impl App {
                 return vec![
                     Action(text("menu-open-files"), Command::Ask(Request::OpenFiles)),
                     Action(text("menu-open-folder"), Command::Ask(Request::OpenFolder)),
+                    Action(text("menu-open-address"), Command::OpenAddress),
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
                     Check(

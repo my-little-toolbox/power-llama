@@ -1,13 +1,15 @@
 // No console next to the window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-const HELP: &str = "\
-Usage: power-llama [FILE]...
+use power_llama::audio::stream::is_address;
 
-Plays audio files, folders and playlists (M3U, PLS), or loads a Winamp skin (.wsz).
+const HELP: &str = "\
+Usage: power-llama [FILE|ADDRESS]...
+
+Plays audio files, folders, playlists (M3U, PLS) and Internet addresses, or loads a Winamp skin (.wsz).
 
   -h, --help     Show this help
   -V, --version  Show the version";
@@ -28,6 +30,7 @@ fn main() -> ExitCode {
                 eprintln!("Unknown option: {option}\n\n{HELP}");
                 return ExitCode::FAILURE;
             }
+            _ if is_address(Path::new(&arg)) => files.push(PathBuf::from(arg)),
             // Absolute: the playlist outlives the current folder.
             _ => files.push(std::path::absolute(&arg).unwrap_or(PathBuf::from(arg))),
         }

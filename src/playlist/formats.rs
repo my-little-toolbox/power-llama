@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::Entry;
+use crate::audio::stream::is_address;
 
 pub fn is_playlist(path: &Path) -> bool {
     path.extension()
@@ -21,24 +22,27 @@ pub struct Item {
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<Item>> {
-    let text = decode(&fs::read(path)?);
+    let mut items = parse(&decode(&fs::read(path)?));
     let folder = path.parent().unwrap_or(Path::new(""));
-    let pls = text.trim_start().to_lowercase().starts_with("[playlist]");
-    let mut items = if pls {
-        read_pls(&text)
-    } else {
-        read_m3u(&text)
-    };
-    // Internet addresses cannot be played yet.
-    items.retain(|item| !item.path.to_string_lossy().contains("://"));
-    for item in &mut items {
+    // The other kinds of addresses cannot be played.
+    items.retain(|item| is_address(&item.path) || !item.path.to_string_lossy().contains("://"));
+    for item in items.iter_mut().filter(|item| !is_address(&item.path)) {
         item.path = resolve(folder, &item.path);
     }
     Ok(items)
 }
 
+/// The items as they are written: their paths may be relative.
+pub(crate) fn parse(text: &str) -> Vec<Item> {
+    if text.trim_start().to_lowercase().starts_with("[playlist]") {
+        read_pls(text)
+    } else {
+        read_m3u(text)
+    }
+}
+
 /// UTF-8, or else the Western encoding of the playlists of the time.
-fn decode(bytes: &[u8]) -> String {
+pub(crate) fn decode(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     match str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),
@@ -165,6 +169,33 @@ mod tests {
     fn reads_old_encodings() {
         assert_eq!(decode(b"\xe9t\xe9.mp3"), "été.mp3");
         assert_eq!(decode("\u{feff}été.mp3".as_bytes()), "été.mp3");
+    }
+
+    #[test]
+    fn keeps_addresses() {
+        let folder = std::env::temp_dir().join(format!("power-llama-net-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let mut list = super::super::Playlist::default();
+        assert_eq!(list.add(Path::new("https://radio.example/live.m3u")), 1);
+        for name in ["list.m3u8", "list.pls"] {
+            let path = folder.join(name);
+            write(&path, list.entries()).unwrap();
+            let read = read(&path).unwrap();
+            assert_eq!(read[0].path, Path::new("https://radio.example/live.m3u"));
+        }
+        let path = folder.join("other.m3u");
+        fs::write(
+            &path,
+            "mms://radio.example/\nhttp://radio.example/a\nb.mp3\n",
+        )
+        .unwrap();
+        let paths = read(&path).unwrap().into_iter().map(|item| item.path);
+        let expected = [
+            PathBuf::from("http://radio.example/a"),
+            folder.join("b.mp3"),
+        ];
+        assert_eq!(paths.collect::<Vec<_>>(), expected);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::presets::{Library, Preset};
+use crate::audio::stream::{self, is_address};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
@@ -78,6 +79,9 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     eframe::run_native(APP_ID, options, Box::new(create))
 }
 
+/// See `App::lists`.
+const MOST_LISTS: usize = 5;
+
 /// The three parts of the player, from top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Panel {
@@ -126,6 +130,8 @@ struct App {
     fading: bool,
     /// Files that failed in a row.
     failures: usize,
+    /// Playlists in a row that led to each other.
+    lists: usize,
     visualizer: Visualizer,
 
     /// Part that receives the keyboard.
@@ -169,6 +175,7 @@ struct App {
     info: Option<info::Info>,
     jump: Option<dialogs::Jump>,
     editor: Option<dialogs::Editor>,
+    address: Option<dialogs::Address>,
     search: Option<search::Search>,
     browser: Option<browser::Browser>,
     preset_window: Option<presets::Presets>,
@@ -208,6 +215,7 @@ impl App {
             stop_after: false,
             fading: false,
             failures: 0,
+            lists: 0,
             visualizer: Visualizer::default(),
             active: Panel::Main,
             pressed: None,
@@ -236,6 +244,7 @@ impl App {
             info: None,
             jump: None,
             editor: None,
+            address: None,
             search: None,
             browser: None,
             preset_window: None,
@@ -323,7 +332,9 @@ impl App {
         prepare: impl FnOnce(&mut Playlist),
         at: Option<usize>,
     ) -> usize {
-        let paths = paths.iter().filter(|path| path.exists());
+        let paths = paths
+            .iter()
+            .filter(|path| is_address(path) || path.exists());
         let count = self.playlist.edit(|list| {
             prepare(list);
             let end = list.entries().len();
@@ -352,7 +363,9 @@ impl App {
         let Some(entry) = self.playlist.entry(id) else {
             return;
         };
-        self.reader.request(id, &entry.path);
+        if !is_address(&entry.path) {
+            self.reader.request(id, &entry.path);
+        }
         self.metadata = Metadata {
             seconds: entry.seconds,
             ..Metadata::default()
@@ -410,6 +423,7 @@ impl App {
 
     fn stop(&mut self) {
         self.engine.stop();
+        self.playlist.set_playing(None);
         self.playback = Playback::Stopped;
         self.stop_after = false;
         self.fading = false;
@@ -469,9 +483,14 @@ impl App {
 
     /// Duration of the current file in seconds.
     fn duration(&self) -> Option<u64> {
+        // Nothing seeks in a stream.
+        let current = self.playlist.current()?;
+        if is_address(&current.path) {
+            return None;
+        }
         self.metadata
             .seconds
-            .or(self.playlist.current()?.seconds)
+            .or(current.seconds)
             .filter(|seconds| *seconds > 0)
     }
 
@@ -488,8 +507,23 @@ impl App {
         while let Some(event) = self.engine.next_event() {
             let current = self.playlist.current().map(|entry| entry.id);
             match event {
+                Event::Stream(id, about) if Some(id) == current => {
+                    self.metadata.kbps = about.kbps;
+                    self.metadata.hertz = Some(about.hertz);
+                    self.metadata.channels = Some(about.channels);
+                    if let Some(name) = about.name {
+                        self.titles_changed |= self.playlist.name_stream(id, &name);
+                    }
+                }
+                Event::Playlist(id, items) if Some(id) == current => self.expand(id, items),
+                Event::Title(id, title) if Some(id) == current => {
+                    self.playlist.set_playing(Some(title));
+                    // It moves from its start.
+                    self.started = Instant::now();
+                }
                 Event::Started(id, duration) if Some(id) == current => {
                     self.failures = 0;
+                    self.lists = 0;
                     if let Some(duration) = duration {
                         self.metadata.seconds = Some(duration.as_secs());
                     }
@@ -541,6 +575,25 @@ impl App {
         }
     }
 
+    /// Plays the playlist that the address of the current entry leads to, in its place.
+    fn expand(&mut self, id: u64, items: Vec<formats::Item>) {
+        self.lists += 1;
+        // They may lead to each other for ever.
+        if self.lists > MOST_LISTS {
+            self.lists = 0;
+            return self.failed(stream::EMPTY);
+        }
+        let paused = self.playback == Playback::Paused;
+        let first = self.playlist.edit(|list| list.replace(id, items));
+        self.playlist_changed = true;
+        if let Some(first) = first {
+            self.play(first);
+            if paused {
+                self.pause(true);
+            }
+        }
+    }
+
     /// The song that plays goes on with this sound bank.
     fn set_bank(&mut self, path: Option<PathBuf>) {
         midi::choose_bank(path.clone());
@@ -559,8 +612,14 @@ impl App {
 
     fn failed(&mut self, error: &str) {
         let no_bank = self.i18n.text("display-no-bank");
+        let lost = self.i18n.text("display-lost");
+        let empty = self.i18n.text("display-empty-list");
+        let hls = self.i18n.text("display-hls");
         let error = match error {
             midi::NO_BANK => &no_bank,
+            stream::LOST => &lost,
+            stream::EMPTY => &empty,
+            stream::HLS => &hls,
             _ => error,
         };
         let file = self.playlist.current().map(|entry| entry.title.clone());
