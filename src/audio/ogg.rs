@@ -42,6 +42,10 @@ pub struct Ogg<R> {
     from: i64,
 }
 
+fn no_sound() -> String {
+    "the file has no sound".to_owned()
+}
+
 impl<R: Read + Seek> Ogg<R> {
     /// `None` when it holds something else.
     pub fn open(source: R) -> Option<Result<Self, String>> {
@@ -50,10 +54,28 @@ impl<R: Read + Seek> Ogg<R> {
         let header = first.body.get(..first.lengths.first().copied()?.into())?;
         let codec = Codec::new(header)?;
         Some(codec.and_then(|codec| {
-            Self::with(pages, codec).ok_or_else(|| "the file has no sound".to_owned())
+            let mut ogg = Self::with(pages, codec).ok_or_else(no_sound)?;
+            ogg.end = ogg.pages.last_granule();
+            ogg.go_to_start().ok_or_else(no_sound)?;
+            Ok(ogg)
         }))
     }
 
+    /// Whether it is for this decoder, from its first packet.
+    pub fn knows(header: &[u8]) -> bool {
+        Codec::new(header).is_some()
+    }
+
+    /// A sound that comes from the network, and does not say when it ends.
+    pub fn live(source: R) -> Option<Result<Self, String>> {
+        let mut pages = Pages::live(source);
+        let first = pages.next()?;
+        let header = first.body.get(..first.lengths.first().copied()?.into())?;
+        let codec = Codec::new(header)?;
+        Some(codec.and_then(|codec| Self::with(pages, codec).ok_or_else(no_sound)))
+    }
+
+    /// Reads up to the first page with sound, which plays next.
     fn with(pages: Pages<R>, codec: Codec) -> Option<Self> {
         let mut ogg = Self {
             pages,
@@ -86,8 +108,7 @@ impl<R: Read + Seek> Ogg<R> {
         let length: i64 = ogg.packets.iter().map(|p| ogg.codec.duration(p)).sum();
         ogg.start = if last { 0 } else { granule - length };
         ogg.first = ogg.start.max(0) + ogg.codec.skipped();
-        ogg.end = ogg.pages.last_granule();
-        ogg.go_to_start()?;
+        ogg.time = ogg.start;
         ogg.from = ogg.first;
         Some(ogg)
     }

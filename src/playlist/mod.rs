@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::audio::is_audio;
+use crate::audio::stream::is_address;
 use metadata::Job;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,11 +23,22 @@ pub struct Entry {
     /// Once the file was read.
     pub album: Option<String>,
     pub seconds: Option<u64>,
-    /// Its file was read, since the program started.
+    /// Its file was read, since the program started. Always for an address, which has none.
     pub read: bool,
 }
 
 impl Entry {
+    fn new(id: u64, path: PathBuf) -> Self {
+        Self {
+            id,
+            title: metadata::file_title(&path),
+            album: None,
+            seconds: None,
+            read: is_address(&path),
+            path,
+        }
+    }
+
     /// To read its file.
     pub fn job(&self) -> Job {
         (self.id, self.path.clone())
@@ -56,6 +68,8 @@ pub struct Playlist {
     entries: Vec<Entry>,
     last_id: u64,
     current: Option<u64>,
+    /// What the current entry plays now, when it is a radio.
+    playing: Option<String>,
     selected: HashSet<u64>,
     /// Where a selection with Shift starts.
     anchor: Option<usize>,
@@ -132,6 +146,37 @@ impl Playlist {
             self.shuffled = std::mem::take(&mut self.shuffled_next);
         }
         self.current = Some(id);
+        self.set_playing(None);
+    }
+
+    /// `title`: of what the current entry plays, when it is a radio.
+    pub fn set_playing(&mut self, title: Option<String>) {
+        let title = title.filter(|title| !title.is_empty());
+        self.version += u64::from(self.playing != title);
+        self.playing = title;
+    }
+
+    /// The title of an entry, with that of what a radio plays: `Artist - Title (Radio)`.
+    pub fn title(&self, entry: &Entry) -> String {
+        let playing = self.playing.as_ref();
+        match playing.filter(|_| self.current == Some(entry.id)) {
+            // An address is too long to be with it.
+            Some(playing) if entry.title == metadata::file_title(&entry.path) => playing.clone(),
+            Some(playing) => format!("{playing} ({})", entry.title),
+            None => entry.title.clone(),
+        }
+    }
+
+    /// Gives its name to a radio, unless it already has one. Returns whether its line changes.
+    pub fn name_stream(&mut self, id: u64, name: &str) -> bool {
+        let entry = self.entries.iter_mut().find(|entry| entry.id == id);
+        let entry = entry.filter(|entry| entry.title == metadata::file_title(&entry.path));
+        let Some(entry) = entry else {
+            return false;
+        };
+        entry.title = name.to_owned();
+        self.version += 1;
+        true
     }
 
     /// Puts an entry just after the current one in the order of the shuffle: those that it jumps over
@@ -215,7 +260,9 @@ impl Playlist {
     /// number of new entries, which are the last ones.
     pub fn add(&mut self, path: &Path) -> usize {
         let before = self.entries.len();
-        if path.is_dir() {
+        if is_address(path) {
+            self.push(path.to_owned(), None, None);
+        } else if path.is_dir() {
             for file in files_in(path) {
                 self.push(file, None, None);
             }
@@ -233,14 +280,38 @@ impl Playlist {
 
     fn push(&mut self, path: PathBuf, title: Option<String>, seconds: Option<u64>) {
         self.last_id += 1;
+        let entry = Entry::new(self.last_id, path);
         self.entries.push(Entry {
-            id: self.last_id,
-            title: title.unwrap_or_else(|| metadata::file_title(&path)),
-            path,
-            album: None,
+            title: title.unwrap_or_else(|| entry.title.clone()),
             seconds,
-            read: false,
+            ..entry
         });
+    }
+
+    /// Puts the content of a playlist in the place of the entry that led to it. Returns its first entry.
+    pub fn replace(&mut self, id: u64, items: Vec<formats::Item>) -> Option<u64> {
+        let index = self.index(id)?;
+        let count = items.len();
+        let first = self.last_id + 1;
+        for item in items {
+            self.push(item.path, item.title, item.seconds);
+        }
+        let old = self.entries.remove(index);
+        // The name that the user knows.
+        if count == 1
+            && old.title != metadata::file_title(&old.path)
+            && let Some(new) = self.entries.last_mut()
+        {
+            new.title.clone_from(&old.title);
+        }
+        self.entries[index..].rotate_right(count);
+        self.selected.remove(&id);
+        self.queue.retain(|queued| *queued != id);
+        self.changed.push(old);
+        self.anchor = None;
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        (count > 0).then_some(first)
     }
 
     /// What a file says. Returns whether its line changes.
@@ -307,7 +378,7 @@ impl Playlist {
     }
 
     pub fn remove_missing(&mut self) {
-        self.retain(|entry, _| entry.path.exists());
+        self.retain(|entry, _| is_address(&entry.path) || entry.path.exists());
     }
 
     /// Keeps a single entry for each file: the current one, or else the first.
@@ -326,24 +397,22 @@ impl Playlist {
         self.retain(|entry, _| !twice.contains(&entry.id));
     }
 
-    /// Gives another file to an entry. A relative path starts from the folder of the old one.
+    /// Gives another file, or an address, to an entry. A relative path starts from the folder of the
+    /// old one.
     pub fn set_path(&mut self, id: u64, path: &Path) {
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
             return;
         };
         let folder = entry.path.parent().unwrap_or(Path::new(""));
-        let path = folder.join(path);
+        let path = if is_address(path) || is_address(&entry.path) {
+            path.to_owned()
+        } else {
+            folder.join(path)
+        };
         if path == entry.path {
             return;
         }
-        let new = Entry {
-            id,
-            title: metadata::file_title(&path),
-            path,
-            album: None,
-            seconds: None,
-            read: false,
-        };
+        let new = Entry::new(id, path);
         self.changed.push(std::mem::replace(entry, new));
     }
 
@@ -577,6 +646,56 @@ mod tests {
             list.add(Path::new(&format!("{i}.mp3")));
         }
         list
+    }
+
+    #[test]
+    fn replaces_an_entry_with_a_list() {
+        let mut list = Playlist::default();
+        for path in ["http://a/1", "http://a/list.pls", "http://a/2"] {
+            list.add(Path::new(path));
+        }
+        list.forget_changes();
+        let item = |path: &str| formats::Item {
+            path: path.into(),
+            title: None,
+            seconds: None,
+        };
+        let paths = |list: &Playlist| -> Vec<String> {
+            let entries = list.entries().iter();
+            entries.map(|e| e.path.display().to_string()).collect()
+        };
+        let id = list.entries()[1].id;
+        let items = vec![item("http://b/1"), item("http://b/2")];
+        let first = list.edit(|list| list.replace(id, items));
+        assert_eq!(first, Some(list.entries()[1].id));
+        let expected = ["http://a/1", "http://b/1", "http://b/2", "http://a/2"];
+        assert_eq!(paths(&list), expected);
+        list.undo();
+        assert_eq!(
+            paths(&list),
+            ["http://a/1", "http://a/list.pls", "http://a/2"]
+        );
+        // A single one keeps the name of the list.
+        list.name_stream(id, "Radio");
+        list.edit(|list| list.replace(id, vec![item("http://b/1")]));
+        assert_eq!(list.entries()[1].title, "Radio");
+    }
+
+    #[test]
+    fn shows_what_radios_play() {
+        let mut list = Playlist::default();
+        list.add(Path::new("http://a/b"));
+        let id = list.entries()[0].id;
+        list.set_current(id);
+        let title = |list: &Playlist| list.title(&list.entries()[0]);
+        list.set_playing(Some("Song".to_owned()));
+        assert_eq!(title(&list), "Song");
+        assert!(list.name_stream(id, "Radio"));
+        assert!(!list.name_stream(id, "Other"));
+        assert_eq!(title(&list), "Song (Radio)");
+        assert_eq!(list.entries()[0].title, "Radio");
+        list.set_playing(Some(String::new()));
+        assert_eq!(title(&list), "Radio");
     }
 
     #[test]

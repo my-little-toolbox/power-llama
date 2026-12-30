@@ -4,6 +4,7 @@ language-name = Français
 menu-back = Retour
 menu-open-files = Lire des fichiers...
 menu-open-folder = Lire un dossier...
+menu-open-address = Lire une adresse...
 menu-file-info = Informations sur le fichier...
 menu-main-window = Fenêtre principale
 menu-equalizer = Égaliseur
@@ -137,7 +138,10 @@ display-cannot-save = Enregistrement impossible : { $error }
 display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
 display-no-undo = Rien à annuler dans la liste
-display-no-stream = Les adresses Internet ne sont pas encore prises en charge
+display-lost = la connexion est perdue
+display-empty-list = la liste n'a pas d'adresse
+display-hls = les radios en HLS ne sont pas prises en charge
+display-buffering = [Tampon : { $percent } %] { $title }
 display-auto = Préréglages automatiques : { $state }
 display-preset-saved-no-auto = Préréglage enregistré pour { $name } : activez AUTO pour l'utiliser
 display-preset-default = Préréglage par défaut enregistré : AUTO l'utilise pour les fichiers qui n'ont pas le leur
@@ -184,6 +188,13 @@ search-found = { $count ->
 editor-title = Modifier l'entrée
 editor-path = Chemin du fichier :
 editor-save = Enregistrer
+
+address-play-title = Lire une adresse
+address-add-title = Ajouter une adresse
+address-text = Adresse d'une radio ou d'un fichier :
+address-wrong = Ce n'est pas une adresse http ou https.
+address-play = Lire
+address-add = Ajouter
 
 # The playlist as a web page
 html-summary = { $count ->

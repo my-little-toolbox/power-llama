@@ -252,7 +252,7 @@ impl App {
             return;
         };
         let command = match (menu, item) {
-            (0, 0) => Command::AddUrl,
+            (0, 0) => Command::AddAddress,
             (0, 1) => Command::Ask(Request::AddFolder),
             (0, _) => Command::Ask(Request::AddFiles),
             (1, 0) => Command::OpenMenu(Page::Remove),
@@ -504,6 +504,8 @@ impl App {
                 Key::A => Command::ToggleOnTop,
                 Key::E if self.active == Panel::Playlist => Command::EditEntry,
                 Key::I if self.active == Panel::Playlist => Command::InvertSelection,
+                Key::L if self.active == Panel::Playlist => Command::AddAddress,
+                Key::L => Command::OpenAddress,
                 Key::N if self.active == Panel::Playlist => Command::ClearPlaylist,
                 Key::O if self.active == Panel::Playlist => Command::Ask(Request::LoadPlaylist),
                 Key::S if self.active == Panel::Playlist => Command::Ask(Request::SavePlaylist),

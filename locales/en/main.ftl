@@ -4,6 +4,7 @@ language-name = English
 menu-back = Back
 menu-open-files = Play files...
 menu-open-folder = Play folder...
+menu-open-address = Play address...
 menu-file-info = File info...
 menu-main-window = Main window
 menu-equalizer = Equalizer
@@ -137,7 +138,10 @@ display-cannot-save = Cannot save: { $error }
 display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
 display-no-undo = Nothing to undo in the playlist
-display-no-stream = Internet addresses are not supported yet
+display-lost = the connection was lost
+display-empty-list = the playlist has no address
+display-hls = radios in HLS are not supported
+display-buffering = [Buffering: { $percent }%] { $title }
 display-auto = Automatic presets: { $state }
 display-preset-saved-no-auto = Preset saved for { $name }: turn AUTO on to use it
 display-preset-default = Default preset saved: AUTO uses it for files without their own
@@ -184,6 +188,13 @@ search-found = { $count ->
 editor-title = Edit entry
 editor-path = Path of the file:
 editor-save = Save
+
+address-play-title = Play address
+address-add-title = Add address
+address-text = Address of a radio or of a file:
+address-wrong = This is not an http or https address.
+address-play = Play
+address-add = Add
 
 # The playlist as a web page
 html-summary = { $count ->

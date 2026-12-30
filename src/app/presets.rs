@@ -10,6 +10,8 @@ use super::command::Command;
 use super::dialogs::{Paste, only_field};
 use super::window::{self, Window};
 use crate::audio::presets::{self, Library, Preset};
+use crate::audio::stream::is_address;
+use crate::playlist::metadata;
 
 const SIZE: Vec2 = Vec2::new(320.0, 260.0);
 
@@ -72,9 +74,13 @@ impl App {
         }
     }
 
-    /// Name of the current file.
+    /// Name of the current file, or a whole address: many radios have the same end.
     pub(super) fn current_file(&self) -> Option<String> {
-        let name = self.playlist.current()?.path.file_name()?;
+        let path = &self.playlist.current()?.path;
+        if is_address(path) {
+            return Some(metadata::file_title(path));
+        }
+        let name = path.file_name()?;
         Some(name.to_string_lossy().into_owned())
     }
 
