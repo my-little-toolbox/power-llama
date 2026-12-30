@@ -128,10 +128,20 @@ impl App {
         format!("{number}. {}{}", entry.title, duration.unwrap_or_default())
     }
 
-    /// What the letter under the mouse does, while the button is down.
-    fn letter_message(&self) -> Option<String> {
+    /// What the letter under the mouse does: before the click, and while the button is down.
+    fn letter_message(&self, under: Option<(Panel, i32, i32)>) -> Option<String> {
+        let (Panel::Main, x, y) = under? else {
+            return None;
+        };
+        // Something else keeps the mouse, such as a slide.
+        if self
+            .pressed
+            .is_some_and(|(_, pressed)| !pressed.is_letter())
+        {
+            return None;
+        }
         let config = &self.config;
-        let key = match self.pressed_in(Panel::Main)? {
+        let key = match self.widget(Panel::Main, x, y) {
             Widget::ClutterO => "display-letter-options",
             Widget::ClutterA if config.always_on_top => "display-letter-not-on-top",
             Widget::ClutterA => "display-letter-on-top",
@@ -144,13 +154,14 @@ impl App {
         Some(self.i18n.text(key))
     }
 
-    fn main_view(&self, focused: bool) -> MainView {
+    /// `under`: what the mouse is on.
+    fn main_view(&self, focused: bool, under: Option<(Panel, i32, i32)>) -> MainView {
         let playing = self.playback != Playback::Stopped;
         let position = || {
             let duration = self.duration()? as f32;
             Some((self.engine.position().as_secs_f32() / duration).min(1.0))
         };
-        let letter = self.letter_message();
+        let letter = self.letter_message(under);
         let message = self.message.as_ref().map(|(text, _)| text.clone());
         let scrolled = self.started.elapsed().as_millis() / TITLE_STEP.as_millis();
         let blink =
@@ -263,9 +274,11 @@ impl App {
         for (panel, place) in surface.panels.iter().copied() {
             let focused = has_focus && self.active == panel;
             let canvas = match panel {
-                Panel::Main => {
-                    main_window::draw(&self.skin, &self.main_view(focused), &self.visualizer)
-                }
+                Panel::Main => main_window::draw(
+                    &self.skin,
+                    &self.main_view(focused, pointer.and_then(|pos| surface.locate(pos))),
+                    &self.visualizer,
+                ),
                 Panel::Equalizer => equalizer::draw(&self.skin, &self.equalizer_view(focused)),
                 Panel::Playlist => {
                     let pointer = pointer.map(|pos| {
