@@ -1,4 +1,4 @@
-//! The 10-band equalizer: its settings, its filters, and the .eqf files.
+//! The 10-band equalizer: its settings and its filters.
 
 use std::f32::consts::PI;
 
@@ -90,105 +90,6 @@ impl Equalizer {
     }
 }
 
-/// Presets, by their usual names.
-pub const PRESETS: [(&str, [f32; BANDS]); 16] = [
-    ("Flat", [0.0; BANDS]),
-    (
-        "Classical",
-        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -4.8, -4.8, -4.8, -6.0],
-    ),
-    ("Club", [0.0, 0.0, 2.4, 3.6, 3.6, 3.6, 2.4, 0.0, 0.0, 0.0]),
-    (
-        "Dance",
-        [6.0, 4.2, 1.2, 0.0, 0.0, -3.6, -4.8, -4.8, 0.0, 0.0],
-    ),
-    (
-        "Full Bass",
-        [6.0, 6.0, 6.0, 3.6, 1.2, -2.4, -4.8, -6.0, -6.6, -6.6],
-    ),
-    (
-        "Full Bass & Treble",
-        [4.2, 3.6, 0.0, -4.2, -3.0, 1.2, 5.4, 6.6, 7.2, 7.2],
-    ),
-    (
-        "Full Treble",
-        [-6.0, -6.0, -6.0, -2.4, 1.8, 6.6, 9.6, 9.6, 9.6, 10.2],
-    ),
-    (
-        "Headphones",
-        [3.0, 6.6, 3.0, -2.4, -1.2, 1.2, 3.0, 5.4, 7.2, 8.4],
-    ),
-    (
-        "Large Hall",
-        [6.0, 6.0, 3.6, 3.6, 0.0, -3.0, -3.0, -3.0, 0.0, 0.0],
-    ),
-    ("Live", [-3.0, 0.0, 2.4, 3.0, 3.6, 3.6, 2.4, 1.8, 1.8, 1.2]),
-    ("Party", [4.2, 4.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.2, 4.2]),
-    (
-        "Pop",
-        [-1.2, 3.0, 4.2, 4.8, 3.0, 0.0, -1.2, -1.2, -1.2, -1.2],
-    ),
-    (
-        "Reggae",
-        [0.0, 0.0, 0.0, -3.6, 0.0, 4.2, 4.2, 0.0, 0.0, 0.0],
-    ),
-    (
-        "Rock",
-        [4.8, 3.0, -3.6, -4.8, -2.4, 2.4, 5.4, 6.6, 6.6, 6.6],
-    ),
-    ("Soft", [3.0, 1.2, 0.0, -1.2, 0.0, 2.4, 4.8, 5.4, 6.0, 6.6]),
-    (
-        "Techno",
-        [4.8, 3.6, 0.0, -3.6, -3.0, 0.0, 4.8, 6.0, 6.0, 5.4],
-    ),
-];
-
-/// The format demands these exact bytes.
-const EQF_HEADER: &[u8] = b"Winamp EQ library file v1.1\x1a!--";
-const EQF_NAME: usize = 257;
-const EQF_ENTRY: usize = EQF_NAME + BANDS + 1;
-
-/// A preset of an .eqf file: name, bands and preamp.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Preset {
-    pub name: String,
-    pub bands: [f32; BANDS],
-    pub preamp: f32,
-}
-
-/// Reads an .eqf file. The gains go from 0 (+12 dB) to 63 (-12 dB).
-pub fn read_eqf(bytes: &[u8]) -> Option<Vec<Preset>> {
-    let entries = bytes.strip_prefix(EQF_HEADER)?;
-    let gain = |byte: u8| MAX_GAIN - f32::from(byte.min(63)) / 63.0 * 2.0 * MAX_GAIN;
-    let presets = entries.as_chunks::<EQF_ENTRY>().0.iter().map(|entry| {
-        let (name, values) = entry.split_at(EQF_NAME);
-        let end = name.iter().position(|&b| b == 0).unwrap_or(EQF_NAME);
-        Preset {
-            name: String::from_utf8_lossy(&name[..end]).into_owned(),
-            bands: std::array::from_fn(|i| gain(values[i])),
-            preamp: gain(values[BANDS]),
-        }
-    });
-    Some(presets.collect())
-}
-
-pub fn write_eqf(preset: &Preset) -> Vec<u8> {
-    let mut bytes = EQF_HEADER.to_vec();
-    let mut name = preset.name.as_bytes().to_vec();
-    name.resize(EQF_NAME, 0);
-    name[EQF_NAME - 1] = 0;
-    bytes.extend(name);
-    let byte = |gain: f32| ((MAX_GAIN - gain) / (2.0 * MAX_GAIN) * 63.0).round() as u8;
-    bytes.extend(
-        preset
-            .bands
-            .iter()
-            .chain([&preset.preamp])
-            .map(|&g| byte(g)),
-    );
-    bytes
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,22 +130,5 @@ mod tests {
             ..Settings::default()
         };
         assert!((measure(&settings, 440.0) + 6.0).abs() < 0.1);
-    }
-
-    #[test]
-    fn eqf_files() {
-        let preset = Preset {
-            name: "Mine".to_owned(),
-            bands: [12.0, -12.0, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-            preamp: 3.0,
-        };
-        let bytes = write_eqf(&preset);
-        assert_eq!(bytes.len(), EQF_HEADER.len() + EQF_ENTRY);
-        let read = read_eqf(&bytes).unwrap().remove(0);
-        assert_eq!(read.name, "Mine");
-        for (a, b) in read.bands.iter().zip(preset.bands) {
-            assert!((a - b).abs() < 0.3, "{a} {b}");
-        }
-        assert_eq!(read_eqf(b"something else"), None);
     }
 }

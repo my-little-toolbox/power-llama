@@ -62,8 +62,9 @@ menu-about = À propos de Power Llama...
 menu-exit = Quitter
 
 # Equalizer presets
-menu-preset-load = Charger un préréglage...
-menu-preset-save = Enregistrer le préréglage...
+menu-presets = Mes préréglages...
+menu-preset-load = Charger depuis un fichier...
+menu-preset-save = Enregistrer dans un fichier...
 
 # Playlist
 menu-sort-title = Trier par titre
@@ -116,6 +117,13 @@ display-cannot-read = Fichier illisible
 display-no-undo = Rien à annuler dans la liste
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
 display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
+display-preset-saved = Préréglage enregistré : { $name }
+display-presets-added = { $count ->
+    [0] Aucun nouveau préréglage dans ce fichier
+    [one] { $count } préréglage ajouté
+   *[other] { $count } préréglages ajoutés
+}
+display-cannot-read-presets = Vos préréglages sont illisibles : { $error }
 display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser
 
 # Skin browser
@@ -123,6 +131,15 @@ skins-title = Navigateur de thèmes
 skins-remove = Supprimer
 skins-remove-sure = Vraiment supprimer ?
 skins-random-on-play = Un thème au hasard pour chaque fichier lu
+
+# Presets of the equalizer
+presets-title = Mes préréglages
+presets-name = Nom :
+presets-save = Enregistrer
+presets-replace = Remplacer
+presets-load = Charger
+presets-remove = Supprimer
+presets-remove-sure = Vraiment supprimer ?
 
 # Jump to time
 jump-title = Aller à un temps

@@ -8,9 +8,9 @@ use super::App;
 use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
-use crate::audio::equalizer::PRESETS;
 use crate::audio::gain;
 use crate::audio::output::Device;
+use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
@@ -80,8 +80,11 @@ pub enum Command {
 
     ToggleEqualizerOn,
     ToggleEqualizerAuto,
-    /// Number of the preset in `PRESETS`.
-    SetPreset(usize),
+    SetPreset(Preset),
+    /// Keeps the gains under a name.
+    SavePreset(String),
+    RemovePreset(String),
+    ShowPresets,
 
     ToggleEqualizer,
     TogglePlaylist,
@@ -231,11 +234,10 @@ impl App {
                 self.apply_sound();
             }
             Command::ToggleEqualizerAuto => self.show(self.i18n.text("display-no-auto")),
-            Command::SetPreset(index) => {
-                self.config.equalizer.bands = PRESETS[index].1;
-                self.config.equalizer.preamp = 0.0;
-                self.apply_sound();
-            }
+            Command::SetPreset(preset) => self.set_preset(&preset),
+            Command::SavePreset(name) => self.save_preset(name),
+            Command::RemovePreset(name) => self.remove_preset(&name),
+            Command::ShowPresets => self.open_presets(),
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,

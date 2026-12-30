@@ -62,8 +62,9 @@ menu-about = About Power Llama...
 menu-exit = Exit
 
 # Equalizer presets
-menu-preset-load = Load preset...
-menu-preset-save = Save preset...
+menu-presets = My presets...
+menu-preset-load = Load from a file...
+menu-preset-save = Save to a file...
 
 # Playlist
 menu-sort-title = Sort by title
@@ -116,6 +117,13 @@ display-cannot-read = Cannot read the file
 display-no-undo = Nothing to undo in the playlist
 display-no-stream = Internet addresses are not supported yet
 display-no-auto = Automatic presets are not supported yet
+display-preset-saved = Preset saved: { $name }
+display-presets-added = { $count ->
+    [0] No new preset in this file
+    [one] { $count } preset added
+   *[other] { $count } presets added
+}
+display-cannot-read-presets = Cannot read your presets: { $error }
 display-updated = Power Llama { $version } is installed: restart to use it
 
 # Skin browser
@@ -123,6 +131,15 @@ skins-title = Skin browser
 skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
+
+# Presets of the equalizer
+presets-title = My presets
+presets-name = Name:
+presets-save = Save
+presets-replace = Replace
+presets-load = Load
+presets-remove = Remove
+presets-remove-sure = Really remove?
 
 # Jump to time
 jump-title = Jump to time

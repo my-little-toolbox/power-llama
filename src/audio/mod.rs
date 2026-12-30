@@ -7,6 +7,7 @@ pub mod midi;
 pub mod module;
 mod ogg;
 pub mod output;
+pub mod presets;
 mod queue;
 pub mod replay;
 mod trim;
