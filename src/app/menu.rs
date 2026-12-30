@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Vec2};
 
@@ -98,6 +99,9 @@ fn end_of(name: &str) -> String {
 
 pub struct Menu {
     page: Page,
+    /// Names its window. A menu that replaces another needs a new one: the click that opens it raises
+    /// the player, and the window of the other would stay below, without the keyboard.
+    opened: Instant,
     /// On the screen. `None`: the system decides (Wayland).
     position: Option<Pos2>,
     /// It closes when it loses the focus, which it does not have at first.
@@ -130,6 +134,7 @@ impl App {
         });
         self.menu = Some(Menu {
             page,
+            opened: Instant::now(),
             position,
             had_focus: false,
             skins: self.folders.installed_skins(),
@@ -565,7 +570,7 @@ impl App {
         }
 
         let mut clicked = None;
-        let id = egui::ViewportId::from_hash_of("menu");
+        let id = egui::ViewportId::from_hash_of(("menu", menu.opened));
         let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
             ui.painter()

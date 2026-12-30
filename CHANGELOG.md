@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The menu no longer opens behind the player when another menu was already open.
+
 ## [0.6.0] - 2026-12-30
 
 - Presets of the equalizer can be saved under a name. They are in the PRESETS menu, and `My presets...`
