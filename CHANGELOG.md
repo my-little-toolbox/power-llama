@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
 - The equalizer and the playlist have their own windows, which stay where they are put, also at the
   next launch. The taskbar only has the main one. The menu attaches the three in a single window, as
   before. This is the default on Wayland, where a program cannot place its windows.
