@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Vec2};
 
@@ -18,6 +18,10 @@ use crate::config::TitleScroll;
 use crate::i18n::languages;
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
+
+/// How long the system may take to place the window, and how often it is asked.
+const SETTLING: Duration = Duration::from_secs(2);
+const RETRY: Duration = Duration::from_millis(10);
 
 /// Durations to choose from, in seconds.
 const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
@@ -99,9 +103,12 @@ fn end_of(name: &str) -> String {
 
 pub struct Menu {
     page: Page,
-    /// Names its window. A menu that replaces another needs a new one: the click that opens it raises
-    /// the player, and the window of the other would stay below, without the keyboard.
+    /// Names its window, for the system too. A menu that replaces another needs a new one: the click
+    /// that opens it raises the player, and the window of the other would stay below, without the
+    /// keyboard.
+    title: String,
     opened: Instant,
+    in_front: bool,
     /// On the screen. `None`: the system decides (Wayland).
     position: Option<Pos2>,
     /// It closes when it loses the focus, which it does not have at first.
@@ -132,9 +139,12 @@ impl App {
             let _ = found.set(output::devices());
             ctx.request_repaint();
         });
+        self.menus_opened += 1;
         self.menu = Some(Menu {
             page,
+            title: format!("Menu {} - Power Llama", self.menus_opened),
             opened: Instant::now(),
+            in_front: false,
             position,
             had_focus: false,
             skins: self.folders.installed_skins(),
@@ -559,7 +569,7 @@ impl App {
         let size = Vec2::new(WIDTH, (content + 2.0 * BORDER).min(MAX_HEIGHT));
 
         let mut builder = egui::ViewportBuilder::default()
-            .with_title("Power Llama")
+            .with_title(&menu.title)
             .with_decorations(false)
             .with_resizable(false)
             .with_taskbar(false)
@@ -571,7 +581,7 @@ impl App {
         }
 
         let mut clicked = None;
-        let id = egui::ViewportId::from_hash_of(("menu", menu.opened));
+        let id = egui::ViewportId::from_hash_of(&menu.title);
         let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
             ui.painter()
@@ -598,6 +608,14 @@ impl App {
             menu.had_focus |= focused;
             !(close || lost)
         });
+        if !menu.in_front && menu.opened.elapsed() < SETTLING {
+            menu.in_front = self
+                .handles
+                .is_none_or(|main| main.bring_to_front(&menu.title));
+            if !menu.in_front {
+                ctx.request_repaint_after(RETRY);
+            }
+        }
 
         match clicked {
             Some(Item::Action(_, command) | Item::Check(_, _, command)) => {
