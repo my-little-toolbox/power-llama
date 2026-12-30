@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
 - Gapless playback: the next file is opened before the end of the current one, and the silence that
   encoders add is removed (MP3, AAC in MP4 files, Ogg Vorbis).
 - Crossfade between files, from 2 to 12 seconds, chosen in the menu. The files of an album still follow
