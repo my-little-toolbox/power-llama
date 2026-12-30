@@ -38,6 +38,8 @@ pub struct Config {
     pub output: Option<Device>,
     pub time_remaining: bool,
     pub visualizer: Mode,
+    /// In the windowshade mode.
+    pub shade_visualizer: Mode,
     pub title_scroll: TitleScroll,
     pub double_size: bool,
     pub always_on_top: bool,
@@ -118,6 +120,7 @@ impl Default for Config {
             output: None,
             time_remaining: false,
             visualizer: Mode::default(),
+            shade_visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
             double_size: false,
             always_on_top: false,
@@ -195,6 +198,9 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        if self.visualizer == Mode::Meter {
+            self.visualizer = Mode::default();
+        }
         self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);

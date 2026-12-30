@@ -34,6 +34,7 @@ menu-skins-folder = Ouvrir le dossier des thèmes
 menu-visualizer = Visualisation
 menu-visualizer-spectrum = Analyseur de spectre
 menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-meter = Vumètre
 menu-visualizer-off = Aucune
 menu-bars-normal = Barres : couleurs normales
 menu-bars-fire = Barres : feu

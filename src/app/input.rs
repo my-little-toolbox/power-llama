@@ -122,6 +122,11 @@ impl App {
         }
     }
 
+    /// It has its own mode. The other one may be in the playlist.
+    fn is_shade_visualizer(&self, panel: Panel) -> bool {
+        panel == Panel::Main && self.config.main_shade
+    }
+
     fn handle_pointer(&mut self, ctx: &egui::Context, surface: &Surface, pos: Pos2) {
         let under = surface.locate(pos);
         let (pressed, released, double, secondary, moved, wheel, modifiers) = ctx.input(|input| {
@@ -144,6 +149,7 @@ impl App {
             self.pressed = None;
             self.held = None;
             let page = match self.widget(panel, x, y) {
+                Widget::Visualizer if self.is_shade_visualizer(panel) => Page::ShadeVisualizer,
                 Widget::Visualizer => Page::Visualizer,
                 Widget::EqPresets => Page::Presets,
                 _ => Page::Main,
@@ -429,6 +435,9 @@ impl App {
             Widget::ClutterD => Command::ToggleDoubleSize,
             Widget::ClutterV => Command::OpenMenu(Page::Visualizer),
             Widget::Time => Command::ToggleTime,
+            Widget::Visualizer if self.is_shade_visualizer(panel) => {
+                Command::SetShadeVisualizer(self.config.shade_visualizer.next_shade())
+            }
             Widget::Visualizer => Command::SetVisualizer(self.config.visualizer.next()),
             Widget::EqualizerButton => Command::ToggleEqualizer,
             Widget::PlaylistButton => Command::TogglePlaylist,

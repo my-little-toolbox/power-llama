@@ -34,6 +34,7 @@ menu-skins-folder = Open the skins folder
 menu-visualizer = Visualization
 menu-visualizer-spectrum = Spectrum analyzer
 menu-visualizer-oscilloscope = Oscilloscope
+menu-visualizer-meter = VU meter
 menu-visualizer-off = Off
 menu-bars-normal = Bars: normal colors
 menu-bars-fire = Bars: fire
