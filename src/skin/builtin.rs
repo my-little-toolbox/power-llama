@@ -1,7 +1,7 @@
 //! The skin of Power Llama, drawn by this file in the format of Winamp skins.
 //!
-//! The one of Winamp belongs to its owners: it is not included, nor imitated. Only the places of
-//! the elements are the same, as the format demands.
+//! It is an original work: no other skin is included, nor imitated. Only the places of the elements
+//! are the same, as the format demands.
 
 use std::collections::{HashMap, HashSet};
 

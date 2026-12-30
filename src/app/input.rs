@@ -320,7 +320,7 @@ impl App {
         self.execute(ctx, command);
     }
 
-    /// The keys of Winamp.
+    /// The keyboard shortcuts.
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let keys: Vec<(Key, Modifiers)> = ctx.input(|input| {
             let events = input.events.iter();

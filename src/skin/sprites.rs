@@ -55,7 +55,7 @@ impl Sheet {
             Sheet::PlayPaus => &["playpaus"],
             Sheet::PosBar => &["posbar"],
             Sheet::Volume => &["volume"],
-            // Like Winamp: older skins only have volume.bmp.
+            // Older skins only have volume.bmp.
             Sheet::Balance => &["balance", "volume"],
             Sheet::Text => &["text"],
             Sheet::EqMain => &["eqmain"],

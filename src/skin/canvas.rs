@@ -1,4 +1,4 @@
-//! A small software picture: skins are drawn pixel by pixel, exactly as Winamp does.
+//! A small software picture: skins are drawn pixel by pixel.
 
 pub type Color = [u8; 4];
 
@@ -85,7 +85,7 @@ impl Canvas {
     }
 
     /// Copies `from` (a part of `source`) to `x`, `y`. What lies outside of either picture is
-    /// skipped: many skins have bitmaps smaller than those of Winamp.
+    /// skipped: many skins have bitmaps smaller than the format plans.
     pub fn blit(&mut self, source: &Canvas, from: Rect, x: i32, y: i32) {
         for dy in 0..from.h {
             for dx in 0..from.w {

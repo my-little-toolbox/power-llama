@@ -2,18 +2,19 @@
 
 # Power Llama
 
-An audio player that works like Winamp and loads its classic skins (`.wsz`). Written in Rust with
+An audio player that loads classic Winamp skins (`.wsz`). Written in Rust with
 [egui](https://github.com/emilk/egui) for Linux, Windows and macOS.
 
-Not affiliated with Winamp or its owners. No file of Winamp is included: the default skin was drawn
-for this program.
+Power Llama is an independent project, not affiliated with Winamp or its owners, nor endorsed by them.
+It names Winamp only to say which skins it can load. It contains none of its code or files: the
+default skin was drawn for this program.
 
 <p align="center"><img src="docs/screenshot.png" alt="The main window, the equalizer and the playlist" width="275"></p>
 
 ## Status
 
-The main window, the equalizer and the playlist work. What is left to be like Winamp is in the
-[milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main differences:
+The main window, the equalizer and the playlist work. What is left to do is in the
+[milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main limits:
 
 - the three windows are attached, one under the other: they cannot be moved apart yet;
 - modern skins (`.wal`) are not supported;
