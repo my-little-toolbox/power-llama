@@ -24,6 +24,10 @@ pub struct Config {
     pub balance: f32,
     pub shuffle: bool,
     pub repeat: bool,
+    /// Of a file into the next one, in seconds. 0: they follow without a gap.
+    pub crossfade: u32,
+    /// Also between two files of the same album.
+    pub crossfade_albums: bool,
     pub time_remaining: bool,
     pub visualizer: Mode,
     pub title_scroll: TitleScroll,
@@ -93,6 +97,8 @@ impl Default for Config {
             balance: 0.0,
             shuffle: false,
             repeat: false,
+            crossfade: 0,
+            crossfade_albums: false,
             time_remaining: false,
             visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
@@ -165,6 +171,7 @@ impl Config {
         };
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
+        self.crossfade = self.crossfade.min(12);
         let equalizer = &mut self.equalizer;
         equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
         for band in &mut equalizer.bands {

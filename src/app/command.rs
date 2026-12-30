@@ -32,6 +32,9 @@ pub enum Command {
     ChangeVolume(f32),
     ToggleShuffle,
     ToggleRepeat,
+    /// In seconds.
+    SetCrossfade(u32),
+    ToggleCrossfadeAlbums,
     ToggleTime,
     SetVisualizer(Mode),
     SetTitleScroll(TitleScroll),
@@ -124,6 +127,8 @@ impl App {
                 self.config.repeat ^= true;
                 self.show_state("display-repeat", self.config.repeat);
             }
+            Command::SetCrossfade(seconds) => self.config.crossfade = seconds,
+            Command::ToggleCrossfadeAlbums => self.config.crossfade_albums ^= true,
             Command::ToggleTime => self.config.time_remaining ^= true,
             Command::SetVisualizer(mode) => {
                 self.config.visualizer = mode;

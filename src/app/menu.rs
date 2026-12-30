@@ -14,6 +14,9 @@ use crate::i18n::languages;
 use crate::skin::GenericColors;
 use crate::visualizer::Mode;
 
+/// Durations to choose from, in seconds.
+const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
+
 const WIDTH: f32 = 250.0;
 const ITEM: f32 = 22.0;
 const SEPARATOR: f32 = 7.0;
@@ -54,6 +57,7 @@ pub enum Page {
     Main,
     Skins,
     Visualizer,
+    Crossfade,
     TitleScroll,
     Language,
     Presets,
@@ -144,6 +148,7 @@ impl App {
                     Separator,
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
+                    Submenu(text("menu-crossfade"), Page::Crossfade),
                     Submenu(text("menu-title-scroll"), Page::TitleScroll),
                     Submenu(text("menu-language"), Page::Language),
                     Separator,
@@ -187,6 +192,30 @@ impl App {
                 Check(text(key), chosen, Command::SetVisualizer(mode))
             })
             .into(),
+            Page::Crossfade => {
+                let mut items: Vec<_> = CROSSFADES
+                    .iter()
+                    .map(|&seconds| {
+                        let name = match seconds {
+                            0 => text("menu-crossfade-off"),
+                            _ => {
+                                let seconds = seconds.to_string();
+                                self.i18n
+                                    .format("menu-crossfade-seconds", &[("seconds", &seconds)])
+                            }
+                        };
+                        let chosen = config.crossfade == seconds;
+                        Check(name, chosen, Command::SetCrossfade(seconds))
+                    })
+                    .collect();
+                items.push(Separator);
+                items.push(Check(
+                    text("menu-crossfade-albums"),
+                    !config.crossfade_albums,
+                    Command::ToggleCrossfadeAlbums,
+                ));
+                items
+            }
             Page::TitleScroll => [
                 ("menu-title-scroll-off", TitleScroll::Off),
                 ("menu-title-scroll-loop", TitleScroll::Loop),

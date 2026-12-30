@@ -15,7 +15,18 @@ pub struct Entry {
     pub id: u64,
     pub path: PathBuf,
     pub title: String,
+    /// Once the file was read.
+    pub album: Option<String>,
     pub seconds: Option<u64>,
+}
+
+impl Entry {
+    /// Many albums have the same name: those of a same one are in the same folder.
+    pub fn same_album(&self, other: &Self) -> bool {
+        self.album.is_some()
+            && self.album == other.album
+            && self.path.parent() == other.path.parent()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -94,6 +105,7 @@ impl Playlist {
             id: self.last_id,
             title: title.unwrap_or_else(|| metadata::file_title(&path)),
             path,
+            album: None,
             seconds,
         });
     }
@@ -101,6 +113,7 @@ impl Playlist {
     pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.seconds = metadata.seconds.or(entry.seconds);
+            entry.album.clone_from(&metadata.album);
             if metadata.title.is_some() {
                 entry.title = metadata.display_title(&entry.path);
             }
@@ -348,6 +361,28 @@ mod tests {
         for round in played.chunks(20) {
             assert_eq!(round.iter().collect::<HashSet<_>>().len(), 20);
         }
+    }
+
+    #[test]
+    fn knows_the_files_of_an_album() {
+        let mut list = Playlist::default();
+        for path in ["a/1.mp3", "a/2.mp3", "b/1.mp3"] {
+            list.add(Path::new(path));
+        }
+        let same = |list: &Playlist, i: usize| list.entries[0].same_album(&list.entries[i]);
+        assert!(!same(&list, 1));
+        for id in 1..=3 {
+            let album = Some("Greatest Hits".to_owned());
+            list.set_metadata(
+                id,
+                &metadata::Metadata {
+                    album,
+                    ..Default::default()
+                },
+            );
+        }
+        assert!(same(&list, 1));
+        assert!(!same(&list, 2));
     }
 
     #[test]
