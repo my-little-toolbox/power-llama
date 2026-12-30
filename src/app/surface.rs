@@ -203,6 +203,15 @@ pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]
     config.position.map(Pos2::from)
 }
 
+/// Of all the windows.
+pub fn level(config: &Config) -> Level {
+    if config.always_on_top {
+        Level::AlwaysOnTop
+    } else {
+        Level::Normal
+    }
+}
+
 impl App {
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -238,11 +247,6 @@ impl App {
             let at = self.opening_position(ctx, panel);
             self.windows[panel as usize] = Some(State::new(at));
         }
-        let level = if self.config.always_on_top {
-            Level::AlwaysOnTop
-        } else {
-            Level::Normal
-        };
         let mut builder = ViewportBuilder::default()
             .with_title(self.window_name(panel))
             .with_app_id(APP_ID)
@@ -251,7 +255,7 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false)
-            .with_window_level(level)
+            .with_window_level(level(&self.config))
             .with_inner_size(Surface::new(ctx, &self.config, panel).size());
         if let Some(at) = self.windows[panel as usize].as_ref().and_then(|w| w.at) {
             builder = builder.with_position(at);
