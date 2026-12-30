@@ -7,8 +7,8 @@ use eframe::egui::{
 };
 
 use super::pointer;
+use super::screens;
 use super::shape::{self, Handles};
-use super::snap;
 use super::view::Scale;
 use super::{APP_ID, App, NAME, Panel};
 use crate::config::Config;
@@ -177,26 +177,37 @@ impl Surface {
 }
 
 /// Where the main window goes when the player takes the place of the splash screen. `None`: the
-/// system decides.
-pub fn first_position(ctx: &egui::Context, config: &Config) -> Option<Pos2> {
+/// system decides. The saved places come back on the screens.
+pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]) -> Option<Pos2> {
     // Without it, the system does not let programs know where they are, nor choose.
     let splash = ctx.input(|input| input.viewport().outer_rect)?;
-    if let Some(saved) = config.position {
-        return Some(saved.into());
+    if config.position.is_none() {
+        let size = Surface::stacked(ctx, config).size();
+        config.position = Some((splash.center() - size / 2.0).max(Pos2::ZERO).into());
     }
-    let size = Surface::stacked(ctx, config).size();
-    Some((splash.center() - size / 2.0).max(Pos2::ZERO))
+    let unit = pointer::unit(ctx);
+    let places = Panel::ALL.map(|panel| {
+        let has_window = panel == Panel::Main || !config.is_attached();
+        let at = position(config, panel).filter(|_| has_window)?;
+        let shown = panel == Panel::Main || is_visible(config, panel);
+        let size = Surface::new(ctx, config, panel).size();
+        shown.then(|| Rect::from_min_size(Pos2::from(at) * unit, size * unit))
+    });
+    let pixel = Scale::new(ctx, config.double_size).points() * unit;
+    let found = screens::rescue(&places, screens, pixel);
+    for panel in Panel::ALL {
+        if let Some(place) = found[panel as usize].filter(|_| found != places) {
+            *position(config, panel) = Some((place.min / unit).into());
+        }
+    }
+    config.position.map(Pos2::from)
 }
 
 impl App {
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handles = Handles::of(frame);
-        if let Some(drag) = &mut self.drag
-            && drag.screens.is_empty()
-        {
-            drag.screens = snap::screens(frame);
-        }
+        self.watch_screens(&ctx, frame);
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));
         self.show_surface(ui, Panel::Main);
@@ -270,13 +281,16 @@ impl App {
 
     /// The saved position, or else the place under the other parts.
     fn opening_position(&mut self, ctx: &egui::Context, panel: Panel) -> Option<Pos2> {
-        if let Some(saved) = *position(&mut self.config, panel) {
-            return Some(saved.into());
-        }
-        let main = Pos2::from(self.config.position?);
-        let surface = Surface::stacked(ctx, &self.config);
-        let place = surface.scale.rect(surface.place(panel)?);
-        Some(main + place.min.to_vec2())
+        let at = if let Some(saved) = *position(&mut self.config, panel) {
+            saved.into()
+        } else {
+            let main = Pos2::from(self.config.position?);
+            let surface = Surface::stacked(ctx, &self.config);
+            let place = surface.scale.rect(surface.place(panel)?);
+            main + place.min.to_vec2()
+        };
+        let size = Surface::new(ctx, &self.config, panel).size();
+        Some(self.within_reach(ctx, at, size))
     }
 
     /// Attached windows separate where they are.

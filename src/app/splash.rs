@@ -9,7 +9,7 @@ use eframe::egui::{
 };
 
 use super::surface::{self, Surface};
-use super::{App, ICON, NAME, Panel};
+use super::{App, ICON, NAME, Panel, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::update::{State, Updater, install};
@@ -173,7 +173,7 @@ impl Program {
     }
 
     /// Follows the update, until the player starts or the new version replaces this one.
-    fn advance(&mut self, ctx: &egui::Context) {
+    fn advance(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let (Some(splash), Some((.., files, updater))) = (&mut self.splash, &self.start) else {
             return;
         };
@@ -187,7 +187,7 @@ impl Program {
         }
         match next(&splash.state, shown.elapsed()) {
             Next::Wait(_) => {}
-            Next::Play => self.play(ctx),
+            Next::Play => self.play(ctx, frame),
             Next::Restart => {
                 let program = updater.program.as_deref();
                 if program.is_some_and(|program| install::restart(program, files).is_ok()) {
@@ -195,18 +195,18 @@ impl Program {
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 } else {
                     // The player tells that the new version waits for a restart.
-                    self.play(ctx);
+                    self.play(ctx, frame);
                 }
             }
         }
     }
 
-    fn play(&mut self, ctx: &egui::Context) {
+    fn play(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let Some((folders, mut config, files, updater)) = self.start.take() else {
             return;
         };
-        if let Some(at) = surface::first_position(ctx, &config) {
-            config.position = Some(at.into());
+        let screens = screens::screens(frame);
+        if let Some(at) = surface::first_position(ctx, &mut config, &screens) {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at));
         }
         let size = Surface::new(ctx, &config, Panel::Main).size();
@@ -218,8 +218,8 @@ impl Program {
 
 impl eframe::App for Program {
     /// Also called while the window is minimized: the music goes on to the next file.
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.advance(ctx);
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.advance(ctx, frame);
         if let Some(app) = &mut self.app {
             app.logic(ctx);
         }

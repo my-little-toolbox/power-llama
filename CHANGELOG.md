@@ -16,6 +16,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   of the playlist no longer changes its size.
 - The title tells what the letter under the mouse does, on the left of the main window. With the button
   down, the mouse slides from one to another. They act when it is released, also the one of the menu.
+- A window whose title bar is out of the screens comes back, at launch and when a screen goes or
+  changes, with those docked to it (not on Wayland).
 - Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
   project.
 

@@ -23,7 +23,7 @@ GitHub milestones what is left to do.
 | `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
 | `src/audio/` | a thread that plays (`mod.rs`); equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata |
-| `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
+| `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/desktop.rs` | adds the AppImage to the applications menu, with its icon and file types (Linux) |
 | `src/update/` | looks for a release, checks it and installs it |
 

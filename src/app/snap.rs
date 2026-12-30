@@ -18,8 +18,6 @@ pub struct Drag {
     held: Vec2,
     /// The windows it takes along, and where they are from it.
     docked: Vec<(Panel, Vec2)>,
-    /// Filled once it has begun.
-    pub screens: Vec<Rect>,
 }
 
 impl App {
@@ -47,7 +45,6 @@ impl App {
                     pointer,
                     held: held.to_vec2() * pointer::unit(ctx),
                     docked,
-                    screens: Vec::new(),
                 });
                 ctx.request_repaint();
             }
@@ -89,7 +86,7 @@ impl App {
             } else {
                 DISTANCE * ctx.pixels_per_point().round().max(1.0)
             };
-            let by = snap(&moving, &others, &drag.screens, distance);
+            let by = snap(&moving, &others, &self.screens, distance);
             let at = (wanted.min + by).round();
             let docked = drag.docked.clone();
             self.move_window(ctx, window, at);
@@ -104,24 +101,6 @@ impl App {
             self.drag = None;
         }
     }
-}
-
-/// In units of the desktop.
-pub fn screens(frame: &eframe::Frame) -> Vec<Rect> {
-    let Some(window) = frame.winit_window() else {
-        return Vec::new();
-    };
-    let screens = window.available_monitors().map(|monitor| {
-        let (at, size) = (monitor.position(), monitor.size());
-        let unit = if cfg!(target_os = "macos") {
-            monitor.scale_factor() as f32
-        } else {
-            1.0
-        };
-        let at = Pos2::new(at.x as f32, at.y as f32);
-        Rect::from_min_size(at, Vec2::new(size.width as f32, size.height as f32)) / unit
-    });
-    screens.collect()
 }
 
 /// How far to move windows that would be at `moving`, together.
