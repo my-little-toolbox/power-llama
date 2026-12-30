@@ -4,12 +4,22 @@ description: Builds the AppImage in target/package
 runs:
   using: composite
   steps:
-    # The dependencies, compiled in the container.
-    - uses: actions/cache@v6
+    # The dependencies, compiled in the container. When Cargo.lock changed, the latest cache still has
+    # most of them. Only develop saves, for the pull requests (see ci.yml).
+    - uses: actions/cache/restore@v6
+      id: cache
       with:
         path: |
           target/appimage/cargo
           target/appimage/target
-        key: appimage-${{ hashFiles('Cargo.lock', 'packaging/linux/appimage/Dockerfile') }}
+        key: appimage-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: appimage-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-
     - run: ./packaging/linux/appimage/package.sh
       shell: bash
+    - uses: actions/cache/save@v6
+      if: github.ref == 'refs/heads/develop' && steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          target/appimage/cargo
+          target/appimage/target
+        key: ${{ steps.cache.outputs.cache-primary-key }}
