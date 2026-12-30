@@ -38,6 +38,14 @@ its own file. The new version is used from the next launch. The menu turns this 
 POWER_LLAMA_GITHUB_TOKEN=$(gh auth token) ./power-llama-*.AppImage
 ```
 
+At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
+programs that open audio files and playlists: it opens those for which no other program was chosen.
+The menu follows it when it is moved, once it is started from its new place. It writes two files in
+`~/.local/share`, to delete with it:
+
+- `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
+- `icons/hicolor/scalable/apps/power-llama.svg`
+
 ## Skins
 
 Load one from the menu (button at the top left, or right click), drop it on the window, or give it

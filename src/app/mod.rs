@@ -157,6 +157,17 @@ impl App {
         };
         app.visualizer.mode = app.config.visualizer;
         app.apply_sound();
+        // The other systems have no AppImage: there, an installer does this.
+        #[cfg(target_os = "linux")]
+        if let Some(appimage) = &app.updater.program
+            && let Err(e) = crate::desktop::register(appimage)
+        {
+            let error = e.to_string();
+            app.show(
+                app.i18n
+                    .format("display-cannot-register", &[("error", &error)]),
+            );
+        }
         if let Some(path) = app.config.skin.clone()
             && let Err(e) = Skin::load(&path).map(|skin| app.skin = skin)
         {

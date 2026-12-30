@@ -58,6 +58,7 @@ display-repeat = Repeat: { $state }
 display-cannot-play = Cannot play { $file }: { $error }
 display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
+display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
 display-no-stream = Internet addresses are not supported yet
 display-no-auto = Automatic presets are not supported yet

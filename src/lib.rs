@@ -3,6 +3,8 @@
 pub mod app;
 pub mod audio;
 pub mod config;
+#[cfg(target_os = "linux")]
+pub mod desktop;
 pub mod i18n;
 pub mod playlist;
 pub mod render;

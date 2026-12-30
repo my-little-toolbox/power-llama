@@ -21,6 +21,7 @@ keys, same skins. `README.md` describes the features, GitHub milestones what is 
 | `src/audio/` | a thread that plays (`mod.rs`); equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui |
+| `src/desktop.rs` | adds the AppImage to the applications menu, with its icon and file types (Linux) |
 | `src/update/` | looks for a release, checks it and installs it |
 
 - `skin/` and `render/` do not depend on egui: they are tested without a screen.

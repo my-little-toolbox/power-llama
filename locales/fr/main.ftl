@@ -58,6 +58,7 @@ display-repeat = Répétition : { $state }
 display-cannot-play = Lecture impossible de { $file } : { $error }
 display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
+display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
 display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge

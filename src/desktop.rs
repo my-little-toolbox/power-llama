@@ -1,0 +1,181 @@
+//! Registers the AppImage in the desktop when it starts: launcher of the applications menu, icon,
+//! and audio files that it opens (freedesktop.org). From XFCE Plus!.
+//!
+//! The launcher remembers the AppImage and the version that wrote it. It is only written again
+//! when one of them changes, so that changes made by the user are kept. A launcher without this
+//! mark is not ours, and is never replaced.
+
+use std::fs::{self, File};
+use std::io;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::SystemTime;
+
+use crate::config::write_atomically;
+
+const LAUNCHER: &str = "applications/power-llama.desktop";
+const ICON: &str = "icons/hicolor/scalable/apps/power-llama.svg";
+/// Key of the launcher: the AppImage that wrote it.
+const MARK: &str = "X-PowerLlama-AppImage";
+const VERSION_MARK: &str = "X-AppImage-Version";
+
+const TEMPLATE: &str = include_str!("../packaging/linux/power-llama.desktop");
+const ICON_TEXT: &str = include_str!("../assets/power-llama.svg");
+
+/// Registers this AppImage, if not already done.
+pub fn register(appimage: &Path) -> io::Result<()> {
+    let Some(dirs) = directories::BaseDirs::new() else {
+        return Ok(());
+    };
+    let data = dirs.data_dir();
+    if install(appimage, data)? {
+        // The desktop finds which files a launcher opens in a cache.
+        let applications = data.join("applications");
+        std::thread::spawn(move || {
+            // Without this tool, the desktop does without the cache, or updates it itself.
+            let _ = Command::new("update-desktop-database")
+                .arg("-q")
+                .arg(applications)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        });
+    }
+    Ok(())
+}
+
+/// Returns whether the launcher was written.
+fn install(appimage: &Path, data: &Path) -> io::Result<bool> {
+    let launcher = data.join(LAUNCHER);
+    let current = match fs::read(&launcher) {
+        Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(describe(&launcher, e)),
+    };
+    let path = launchable(appimage)?;
+    let mut up_to_date = false;
+    if let Some(current) = &current {
+        let Some(owner) = value(current, MARK) else {
+            return Ok(false);
+        };
+        up_to_date =
+            owner == path && value(current, VERSION_MARK) == Some(env!("CARGO_PKG_VERSION"));
+    }
+    // The icon first: the launcher never shows without it.
+    let icon = data.join(ICON);
+    if !up_to_date || !icon.exists() {
+        write_atomically(&icon, ICON_TEXT).map_err(|e| describe(&icon, e))?;
+        // GTK ignores an icon cache older than its folder.
+        let _ = File::open(data.join("icons/hicolor"))
+            .and_then(|folder| folder.set_modified(SystemTime::now()));
+    }
+    if !up_to_date {
+        write_atomically(&launcher, &entry(path)).map_err(|e| describe(&launcher, e))?;
+    }
+    Ok(!up_to_date)
+}
+
+/// Path of the AppImage, unless `Exec` would need to escape it.
+fn launchable(appimage: &Path) -> io::Result<&str> {
+    appimage
+        .to_str()
+        .filter(|path| !path.contains(['"', '`', '$', '\\', '%']))
+        .filter(|path| !path.contains(char::is_control))
+        .ok_or_else(|| {
+            let message = format!("unsupported character in {}", appimage.display());
+            io::Error::new(io::ErrorKind::InvalidInput, message)
+        })
+}
+
+fn value<'a>(launcher: &'a str, key: &str) -> Option<&'a str> {
+    launcher
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+}
+
+fn entry(appimage: &str) -> String {
+    let mut text = String::new();
+    for line in TEMPLATE.lines().filter(|line| !line.starts_with('#')) {
+        if line.starts_with("Exec=") {
+            // The desktop hides the launcher once the AppImage is deleted.
+            // XFCE always hides it if this path contains a space.
+            if !appimage.contains(char::is_whitespace) {
+                text += &format!("TryExec={appimage}\n");
+            }
+            text += &format!("Exec=\"{appimage}\" %F\n");
+        } else {
+            text += &format!("{line}\n");
+        }
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    text + &format!("{VERSION_MARK}={version}\n{MARK}={appimage}\n")
+}
+
+fn describe(path: &Path, error: io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs a test in its own data folder.
+    fn with_data(name: &str, test: impl FnOnce(&Path)) {
+        let id = std::process::id();
+        let data = std::env::temp_dir().join(format!("power-llama-desktop-{name}-{id}"));
+        let _ = fs::remove_dir_all(&data);
+        test(&data);
+        let _ = fs::remove_dir_all(&data);
+    }
+
+    fn launcher(data: &Path) -> String {
+        fs::read_to_string(data.join(LAUNCHER)).unwrap()
+    }
+
+    #[test]
+    fn registers_with_its_icon_and_audio_files() {
+        with_data("new", |data| {
+            assert!(install(Path::new("/My Apps/llama.AppImage"), data).unwrap());
+            let text = launcher(data);
+            assert_eq!(value(&text, "Exec"), Some("\"/My Apps/llama.AppImage\" %F"));
+            assert_eq!(value(&text, "TryExec"), None);
+            assert!(value(&text, "MimeType").unwrap().contains("audio/mpeg;"));
+            assert!(data.join(ICON).is_file());
+        });
+    }
+
+    #[test]
+    fn follows_the_appimage_but_keeps_user_changes() {
+        with_data("again", |data| {
+            install(Path::new("/one"), data).unwrap();
+            let edited = launcher(data) + "NoDisplay=true\n";
+            fs::write(data.join(LAUNCHER), &edited).unwrap();
+            fs::remove_file(data.join(ICON)).unwrap();
+            assert!(!install(Path::new("/one"), data).unwrap());
+            assert_eq!(launcher(data), edited);
+            assert!(data.join(ICON).is_file());
+            assert!(install(Path::new("/two"), data).unwrap());
+            assert_eq!(value(&launcher(data), "Exec"), Some("\"/two\" %F"));
+            assert_eq!(value(&launcher(data), "TryExec"), Some("/two"));
+        });
+    }
+
+    #[test]
+    fn keeps_foreign_launchers() {
+        with_data("foreign", |data| {
+            let mine = "[Desktop Entry]\nExec=mine\n";
+            write_atomically(&data.join(LAUNCHER), mine).unwrap();
+            assert!(!install(Path::new("/one"), data).unwrap());
+            assert_eq!(launcher(data), mine);
+        });
+    }
+
+    #[test]
+    fn refuses_paths_that_need_escaping() {
+        with_data("escape", |data| {
+            assert!(install(Path::new("/a$b"), data).is_err());
+            assert!(!data.join(LAUNCHER).exists());
+        });
+    }
+}

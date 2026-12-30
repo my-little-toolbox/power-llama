@@ -12,6 +12,8 @@ Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=music;mp3;winamp;skin;playlist;
 Keywords[fr]=musique;mp3;winamp;thème;liste de lecture;
-MimeType=audio/mpeg;audio/flac;audio/ogg;audio/x-wav;audio/mp4;audio/aac;audio/x-aiff;audio/x-mpegurl;audio/x-scpls;inode/directory;
+# Only what it plays (EXTENSIONS, src/audio/mod.rs). No folders: it would open them instead of the
+# file manager on desktops without a chosen one.
+MimeType=audio/mpeg;audio/mp2;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;audio/vnd.wave;audio/wav;audio/x-wav;audio/mp4;audio/x-m4a;audio/x-m4b;audio/aac;audio/x-aiff;audio/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;
 # Same name as the app_id of the window (src/app/mod.rs).
 StartupWMClass=power-llama

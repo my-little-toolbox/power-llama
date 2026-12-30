@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Linux: the AppImage adds itself to the applications menu, with its icon, and to the programs that
+  open audio files and playlists.
+
 Compared with 22 classic skins:
 
 - The time of the playlist and of the windowshade mode no longer hides the colon of the skin.
