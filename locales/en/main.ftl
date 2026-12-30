@@ -73,6 +73,7 @@ menu-undo = Undo the last change
 menu-remove-duplicates = Remove duplicates
 menu-remove-missing = Remove missing files
 menu-edit-entry = Edit entry...
+menu-font-size = Font size { $size }
 
 # File dialogs
 dialog-audio = Audio files and playlists

@@ -174,9 +174,13 @@ pub struct PlaylistSize {
     pub width: i32,
     pub height: i32,
     pub shade: bool,
+    /// Height of a line.
+    pub row: i32,
 }
 
-pub const ROW_HEIGHT: i32 = 13;
+/// Around the text of a line of the playlist, whose usual size is 10.
+const ROW_SPACE: i32 = 3;
+pub const PLAYLIST_FONT: u32 = 10;
 const LIST_TOP: i32 = 20;
 const BOTTOM: i32 = 38;
 const STEP_X: i32 = 25;
@@ -193,6 +197,15 @@ impl PlaylistSize {
                 HEIGHT + steps_y.clamp(0, 60) * STEP_Y
             },
             shade,
+            row: PLAYLIST_FONT as i32 + ROW_SPACE,
+        }
+    }
+
+    /// With the lines of a size of font.
+    pub fn with_font(self, size: u32) -> Self {
+        Self {
+            row: size as i32 + ROW_SPACE,
+            ..self
         }
     }
 
@@ -213,17 +226,17 @@ impl PlaylistSize {
 
     /// Number of whole lines.
     pub fn rows(&self) -> usize {
-        ((self.list().h - 3) / ROW_HEIGHT).max(0) as usize
+        ((self.list().h - 3) / self.row).max(0) as usize
     }
 
     pub fn row(&self, row: i32) -> Rect {
         let list = self.list();
-        Rect::new(list.x, list.y + 2 + row * ROW_HEIGHT, list.w, ROW_HEIGHT)
+        Rect::new(list.x, list.y + 2 + row * self.row, list.w, self.row)
     }
 
     /// Line at a height of the window. Negative above the list.
     pub fn row_at(&self, y: i32) -> i32 {
-        (y - self.row(0).y).div_euclid(ROW_HEIGHT)
+        (y - self.row(0).y).div_euclid(self.row)
     }
 
     pub fn scroll_travel(&self) -> i32 {
@@ -317,6 +330,12 @@ mod tests {
         assert_eq!([21, 22, 34, 35].map(|y| size.row_at(y)), [-1, 0, 0, 1]);
         assert_eq!(size.widget(299, 231), Widget::Resize);
         assert_eq!(size.widget(20, 210), Widget::Menu(0));
+        let large = size.with_font(20);
+        assert_eq!(large.rows(), 7);
+        assert_eq!(
+            [44, 45].map(|y| large.widget(50, y)),
+            [0, 1].map(Widget::Row)
+        );
         let shade = PlaylistSize::new(1, 4, true);
         assert_eq!(shade.widget(270, 7), Widget::Title);
         assert_eq!(shade.widget(271, 7), Widget::Resize);

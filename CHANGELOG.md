@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - `Ctrl+E` changes the path of an entry of the playlist. It is also in the MISC > OPTS menu, which now has
   the options of the playlist and leads to the main menu.
 - REM > MISC opens a menu, which removes duplicates or missing files.
+- The MISC > OPTS menu sets the size of the font of the playlist, from 8 to 24.
 - Files dropped on the playlist go where the pointer is, and no longer to the end (not on Wayland).
 
 ## [0.4.1] - 2026-12-30
