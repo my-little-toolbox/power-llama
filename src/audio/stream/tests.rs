@@ -44,7 +44,24 @@ fn open(address: &str, cancel: &Cancel) -> Result<Opened, String> {
     super::open(address.to_owned(), cancel, move |result| {
         let _ = sender.send(result);
     });
-    opened.recv_timeout(Duration::from_secs(20)).unwrap()
+    let found = opened.recv_timeout(Duration::from_secs(20)).unwrap();
+    found.map(|found| match found {
+        Found::Sound(opened) => opened,
+        Found::Playlist(items) => panic!("a playlist: {items:?}"),
+    })
+}
+
+fn open_list(address: &str) -> Result<Vec<Item>, String> {
+    let (sender, opened) = channel();
+    let cancel = Cancel::default();
+    super::open(address.to_owned(), &cancel, move |result| {
+        let _ = sender.send(result);
+    });
+    let found = opened.recv_timeout(Duration::from_secs(20)).unwrap();
+    found.map(|found| match found {
+        Found::Sound(_) => panic!("a sound"),
+        Found::Playlist(items) => items,
+    })
 }
 
 /// Seconds of sound, once the silences are removed, and whether the stream was lost.
@@ -224,6 +241,30 @@ fn tells_titles_when_they_are_heard() {
     assert!((3.8..4.2).contains(&seconds), "{seconds} s");
     drop(opened.stream);
     assert_eq!(opened.titles.iter().collect::<Vec<_>>(), ["A - B", "C"]);
+}
+
+#[test]
+fn opens_playlists() {
+    let list = |body: &str| {
+        let length = format!("Content-Length: {}", body.len());
+        let headers = [&length, "Content-Type: audio/x-mpegurl"];
+        let (address, _) = serve(vec![answer("HTTP/1.1 200 OK", &headers, body.as_bytes())]);
+        (open_list(&address), address)
+    };
+    let (items, _) =
+        list("[playlist]\nFile1=http://a/b\nTitle1=A\nLength1=-1\nFile2=/etc/passwd\n");
+    let items = items.unwrap();
+    assert_eq!(items[0].path, Path::new("http://a/b"));
+    assert_eq!(items[0].title.as_deref(), Some("A"));
+    assert!(is_address(&items[1].path));
+    let (items, address) = list("#EXTM3U\nlive.mp3\nfile:///a.mp3\n");
+    let items = items.unwrap();
+    assert_eq!(items.len(), 1);
+    let expected = address.replace("/sound", "/live.mp3");
+    assert_eq!(items[0].path, Path::new(&expected));
+    assert_eq!(list("#EXTM3U\n").0.unwrap_err(), EMPTY);
+    let hls = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n1.ts\n";
+    assert_eq!(list(hls).0.unwrap_err(), HLS);
 }
 
 #[test]

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 
+use ureq::ResponseExt as _;
 use ureq::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 
 use super::Shared;
@@ -28,6 +29,8 @@ const DELAYS: [u64; 7] = if cfg!(test) {
 const LARGEST_ANSWER: u64 = 64 << 10;
 
 struct Answer {
+    /// Where it comes from: servers may lead elsewhere.
+    address: String,
     headers: HeaderMap,
     /// The server only sends what was asked for, and not the whole.
     partial: bool,
@@ -56,8 +59,10 @@ pub struct Connection {
     ended: bool,
     lost: bool,
     pub kbps: Option<u32>,
-    /// As the server says.
-    pub is_aac: bool,
+    /// `Answer::address` of the first one.
+    pub place: String,
+    /// As the server says, in lower case.
+    pub kind: String,
     /// Name of the radio.
     pub name: Option<String>,
     /// What plays from here on, once it was read. Empty when the radio does not know anymore.
@@ -96,17 +101,16 @@ impl Connection {
             let number = text.split(',').next()?.trim();
             number.parse().ok().filter(|kbps| *kbps > 0)
         });
-        let is_aac = answer.header("content-type").is_some_and(|kind| {
-            let kind = kind.to_lowercase();
-            kind.starts_with("audio/aac") || kind.starts_with("audio/x-aac")
-        });
+        let kind = answer.header("content-type").unwrap_or_default();
+        let kind = kind.to_lowercase();
         let name = answer.headers.get("icy-name");
         let name = name.map(|name| text(name.as_bytes()));
         Ok(Self {
             name: name.filter(|name| !name.is_empty()),
             title: None,
             titles: Titles::new(&answer),
-            is_aac,
+            place: answer.address.clone(),
+            kind,
             address,
             cancelled,
             body: answer.body,
@@ -118,6 +122,13 @@ impl Connection {
             lost: false,
             kbps,
         })
+    }
+
+    /// As the server says.
+    pub fn is_aac(&self) -> bool {
+        ["audio/aac", "audio/x-aac"]
+            .iter()
+            .any(|kind| self.kind.starts_with(kind))
     }
 
     pub fn is_live(&self) -> bool {
@@ -239,8 +250,10 @@ fn ask(address: &str, from: u64) -> Result<Answer, String> {
     match request.call() {
         Ok(response) => {
             let partial = response.status().as_u16() == 206;
+            let address = response.get_uri().to_string();
             let (parts, body) = response.into_parts();
             Ok(Answer {
+                address,
                 headers: parts.headers,
                 partial,
                 body: Box::new(body.into_reader()),
@@ -253,8 +266,8 @@ fn ask(address: &str, from: u64) -> Result<Answer, String> {
 }
 
 /// An answer that starts with `ICY 200 OK`.
-fn ask_old(address: &str) -> Option<Answer> {
-    let address: Uri = address.parse().ok()?;
+fn ask_old(text: &str) -> Option<Answer> {
+    let address: Uri = text.parse().ok()?;
     if address.scheme_str() != Some("http") {
         return None;
     }
@@ -302,6 +315,7 @@ fn ask_old(address: &str) -> Option<Answer> {
         }
     }
     Some(Answer {
+        address: text.to_owned(),
         headers,
         partial: false,
         body: Box::new(body),

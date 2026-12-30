@@ -25,13 +25,14 @@ use std::time::Duration;
 
 use rodio::{Decoder, Player, Source};
 
+use crate::playlist::formats::Item;
 use chain::{Chain, LONG_FADE, SHORT_FADE, Shared};
 use equalizer::Settings;
 use gain::{Gains, Levelled};
 use ogg::Ogg;
 use output::Output;
 use queue::{Following, Progress, Queue};
-use stream::{About, Cancel, Opened, Status, is_address};
+use stream::{About, Cancel, Found, Status, is_address};
 use trim::{Range, Trimmed};
 
 /// Time left in a file, before a crossfade, when the next one is opened.
@@ -56,7 +57,7 @@ enum Command {
     /// The first number is the session, the second one comes back in the events.
     Play(u64, u64, PathBuf),
     /// The stream of this session, from its thread.
-    Opened(u64, Result<Opened, String>),
+    Opened(u64, Result<Found, String>),
     /// What follows the current file.
     Follow(Option<Next>),
     Pause(bool),
@@ -82,6 +83,8 @@ pub struct Next {
 pub enum Event {
     /// Comes before `Started`, for a stream.
     Stream(u64, About),
+    /// The address leads to a playlist: nothing plays.
+    Playlist(u64, Vec<Item>),
     /// What a stream plays now. Empty: unknown.
     Title(u64, String),
     /// The file plays. Its duration, if the decoder knows it.
@@ -376,12 +379,20 @@ impl Worker {
         });
     }
 
-    fn opened(&mut self, session: u64, opened: Result<Opened, String>) {
+    fn opened(&mut self, session: u64, found: Result<Found, String>) {
         // Something else may play since.
         let Some(opening) = self.opening.take_if(|opening| opening.session == session) else {
             return;
         };
         let id = opening.id;
+        let opened = match found {
+            Ok(Found::Playlist(items)) => {
+                (self.send)((session, Event::Playlist(id, items)));
+                return;
+            }
+            Ok(Found::Sound(opened)) => Ok(opened),
+            Err(e) => Err(e),
+        };
         let started = opened.and_then(|opened| {
             let track = Trimmed::new(Box::new(opened.stream) as _, None);
             let gains = self.shared.replay_gain.clone();

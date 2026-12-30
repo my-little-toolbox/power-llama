@@ -22,20 +22,23 @@ pub struct Item {
 }
 
 pub fn read(path: &Path) -> io::Result<Vec<Item>> {
-    let text = decode(&fs::read(path)?);
+    let mut items = parse(&decode(&fs::read(path)?));
     let folder = path.parent().unwrap_or(Path::new(""));
-    let pls = text.trim_start().to_lowercase().starts_with("[playlist]");
-    let mut items = if pls {
-        read_pls(&text)
-    } else {
-        read_m3u(&text)
-    };
     // The other kinds of addresses cannot be played.
     items.retain(|item| is_address(&item.path) || !item.path.to_string_lossy().contains("://"));
     for item in items.iter_mut().filter(|item| !is_address(&item.path)) {
         item.path = resolve(folder, &item.path);
     }
     Ok(items)
+}
+
+/// The items as they are written: their paths may be relative.
+pub(crate) fn parse(text: &str) -> Vec<Item> {
+    if text.trim_start().to_lowercase().starts_with("[playlist]") {
+        read_pls(text)
+    } else {
+        read_m3u(text)
+    }
 }
 
 /// UTF-8, or else the Western encoding of the playlists of the time.
