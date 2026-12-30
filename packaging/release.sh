@@ -1,7 +1,9 @@
 #!/bin/sh
-# Prepares a version, or gives its notes.
+# Prepares a version, tags it, or gives its notes. It never pushes. `master` and `develop` only
+# change through pull requests.
 #
-#   packaging/release.sh X.Y.Z          changes the version, commits and tags it (without pushing)
+#   packaging/release.sh X.Y.Z          on develop: commits the version on a branch release-X.Y.Z
+#   packaging/release.sh --tag X.Y.Z    tags origin/master, once that branch is merged there
 #   packaging/release.sh --notes X.Y.Z  prints what CHANGELOG.md says about it
 set -eu
 cd "$(dirname -- "$0")/.."
@@ -18,11 +20,26 @@ if [ "${1-}" = --notes ]; then
     exit
 fi
 
+action=prepare
+if [ "${1-}" = --tag ]; then action=tag; shift; fi
 version=${1-}
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--notes] X.Y.Z"
-[ -z "$(git status --porcelain)" ] || fail "Commit your changes first."
-[ "$(git branch --show-current)" = master ] || fail "Versions are made on master."
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--tag | --notes] X.Y.Z"
+git fetch --quiet --tags origin
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then fail "v$version exists."; fi
+
+if [ "$action" = tag ]; then
+    merged=$(git show origin/master:Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)
+    [ "$merged" = "$version" ] || fail "origin/master is still at $merged: merge release-$version first."
+    git tag -a "v$version" -m "Power Llama v$version" origin/master
+    echo "v$version is ready: git push origin v$version"
+    exit
+fi
+
+[ -z "$(git status --porcelain)" ] || fail "Commit your changes first."
+[ "$(git branch --show-current)" = develop ] || fail "Versions are prepared on develop."
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/develop)" ] || fail "develop is not the one of origin."
+branch=release-$version
+if git rev-parse -q --verify "refs/heads/$branch" >/dev/null; then fail "The branch $branch exists."; fi
 
 if ! grep -qF "## [$version]" CHANGELOG.md; then
     grep -q '^## \[Unreleased\]' CHANGELOG.md || fail "No [Unreleased] section in CHANGELOG.md."
@@ -34,6 +51,6 @@ rm Cargo.toml.bak
 cargo update --quiet --offline --package power-llama
 "$0" --notes "$version" >/dev/null || { git checkout -q CHANGELOG.md Cargo.toml Cargo.lock; exit 1; }
 
+git switch --quiet --create "$branch"
 git diff --quiet || git commit -qam "Power Llama, version $version"
-git tag -a "v$version" -m "Power Llama v$version"
-echo "Version $version is ready: git push --follow-tags"
+echo "Version $version is ready: git push -u origin $branch, then a pull request to master"

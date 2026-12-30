@@ -46,11 +46,15 @@ To see the interface without disturbing the desktop, run it in `Xvfb` with a win
 ## Versions
 
 `X.Y.Z` (Semantic Versioning), in `Cargo.toml`. Changes are written in the `[Unreleased]` section
-of `CHANGELOG.md`. Then, on `master`:
+of `CHANGELOG.md`.
 
-```bash
-packaging/release.sh X.Y.Z && git push --follow-tags
-```
+`master` holds the published versions and `develop` the next one. Both only change through pull
+requests; work goes to `develop`. To publish, on an up-to-date `develop`:
+
+1. `packaging/release.sh X.Y.Z` commits the version on a branch `release-X.Y.Z`. Push it.
+2. Open a pull request from this branch to `master`, and merge it with a merge commit (no squash).
+3. `packaging/release.sh --tag X.Y.Z && git push origin vX.Y.Z`
+4. Merge the same branch into `develop` too, with a second pull request.
 
 The tag starts `release.yml`, which publishes the AppImage. The running programs look for
 `power-llama-X.Y.Z-linux-<arch>.AppImage` in the latest release: never rename the packages without
