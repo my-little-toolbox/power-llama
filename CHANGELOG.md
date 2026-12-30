@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 - Internet radios and files play from their address, `http` or `https`: MP3, AAC, and Ogg with Vorbis or
   Opus. `Ctrl+L` asks for one to play, also in the menu, and ADD > URL, or `Ctrl+L` in the playlist, for
   one to add. The command line and playlist files take them too.
