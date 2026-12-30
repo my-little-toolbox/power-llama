@@ -168,6 +168,7 @@ struct App {
     window_title: title::WindowTitle,
 
     menu: Option<Menu>,
+    menus_opened: u32,
     /// Pictures of the controls of the skin.
     controls: Option<egui::TextureHandle>,
     about: Option<window::Window>,
@@ -238,6 +239,7 @@ impl App {
             handles: None,
             window_title: title::WindowTitle::new(),
             menu: None,
+            menus_opened: 0,
             controls: None,
             about: None,
             about_picture: None,
