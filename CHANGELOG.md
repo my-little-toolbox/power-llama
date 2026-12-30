@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
 - Presets of the equalizer can be saved under a name. They are in the PRESETS menu, and `My presets...`
   there saves, replaces, loads and removes them.
 - A preset file (`.eqf`) that has several presets, or a library (`.q1`), adds them all to this menu.
