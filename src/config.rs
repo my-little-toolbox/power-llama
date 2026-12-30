@@ -8,7 +8,7 @@ use std::time::Duration;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
-use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
@@ -80,6 +80,7 @@ pub struct Equalizer {
     pub shade: bool,
     pub on: bool,
     pub auto: bool,
+    pub frequencies: Frequencies,
     pub preamp: f32,
     pub bands: [f32; BANDS],
     /// The gains to go back to after a file that has its own.
@@ -141,6 +142,7 @@ impl Default for Equalizer {
             shade: false,
             on: true,
             auto: false,
+            frequencies: Frequencies::default(),
             preamp: 0.0,
             bands: [0.0; BANDS],
             before_auto: None,
@@ -152,6 +154,7 @@ impl Equalizer {
     pub fn settings(&self) -> equalizer::Settings {
         equalizer::Settings {
             on: self.on,
+            frequencies: self.frequencies,
             preamp: self.preamp,
             bands: self.bands,
         }
