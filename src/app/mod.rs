@@ -66,6 +66,8 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         .with_window_level(level)
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
+        // Ctrl+V is a shortcut here. See `input::CopyKeys` for Ctrl+C.
+        clipboard_shortcuts: false,
         viewport,
         centered: true,
         ..Default::default()
@@ -114,6 +116,10 @@ struct App {
     playback: Playback,
     /// About the current entry.
     metadata: Metadata,
+    /// Nothing plays after the current file.
+    stop_after: bool,
+    /// The current file fades out, before it stops.
+    fading: bool,
     /// Files that failed in a row.
     failures: usize,
     visualizer: Visualizer,
@@ -186,6 +192,8 @@ impl App {
             playlist: Playlist::default(),
             playback: Playback::Stopped,
             metadata: Metadata::default(),
+            stop_after: false,
+            fading: false,
             failures: 0,
             visualizer: Visualizer::default(),
             active: Panel::Main,
@@ -300,6 +308,7 @@ impl App {
         };
         self.engine.play(id, &entry.path);
         self.playback = Playback::Playing;
+        self.fading = false;
         self.plays(id);
     }
 
@@ -329,7 +338,11 @@ impl App {
             return;
         }
         let (random, repeat) = (self.config.shuffle, self.config.repeat);
-        let next = self.playlist.neighbor(Step::Next, random, repeat);
+        let next = if self.stop_after || self.fading {
+            None
+        } else {
+            self.playlist.neighbor(Step::Next, random, repeat)
+        };
         let entry = next.and_then(|id| self.playlist.entry(id));
         let next = entry.map(|entry| (entry.id, self.crossfade(entry)));
         if self.following != Some(next) {
@@ -358,8 +371,31 @@ impl App {
     fn stop(&mut self) {
         self.engine.stop();
         self.playback = Playback::Stopped;
+        self.stop_after = false;
+        self.fading = false;
         self.seeking = None;
         self.visualizer.clear();
+    }
+
+    fn fade_out(&mut self) {
+        match self.playback {
+            Playback::Playing => {
+                self.fading = true;
+                self.engine.fade_out();
+            }
+            // Nothing is heard.
+            Playback::Paused => self.stop(),
+            Playback::Stopped => {}
+        }
+    }
+
+    /// The current file does not play anymore.
+    fn ended(&mut self) {
+        if self.stop_after || self.fading {
+            self.stop();
+        } else {
+            self.go(Step::Next);
+        }
     }
 
     fn pause(&mut self, paused: bool) {
@@ -374,15 +410,20 @@ impl App {
     fn go(&mut self, step: Step) {
         let (random, repeat) = (self.config.shuffle, self.config.repeat);
         if let Some(id) = self.playlist.neighbor(step, random, repeat) {
-            if self.playback == Playback::Stopped {
-                self.playlist.set_current(id);
-                self.metadata = Metadata::default();
-                self.reveal_current();
-            } else {
-                self.play(id);
-            }
+            self.go_to(id);
         } else if step == Step::Next && self.playback != Playback::Stopped {
             self.stop();
+        }
+    }
+
+    /// Plays an entry, or only chooses it when nothing plays.
+    fn go_to(&mut self, id: u64) {
+        if self.playback == Playback::Stopped {
+            self.playlist.set_current(id);
+            self.metadata = Metadata::default();
+            self.reveal_current();
+        } else {
+            self.play(id);
         }
     }
 
@@ -421,12 +462,10 @@ impl App {
                     }
                 }
                 // Removed from the list just before it played.
-                Event::Followed(..) => self.go(Step::Next),
-                Event::Finished(id) if Some(id) == current => {
-                    self.go(Step::Next);
-                }
+                Event::Followed(..) => self.ended(),
+                Event::Finished(id) if Some(id) == current => self.ended(),
                 // The current entry was removed from the list while it played.
-                Event::Finished(_) if current.is_none() => self.go(Step::Next),
+                Event::Finished(_) if current.is_none() => self.ended(),
                 Event::Failed(id, error) if Some(id) == current => self.failed(&error),
                 _ => {}
             }
@@ -459,6 +498,7 @@ impl App {
         midi::choose_bank(path.clone());
         self.config.sound_bank = path;
         if self.playback == Playback::Playing
+            && !self.fading
             && let Some(entry) = self.playlist.current()
             && midi::is_midi(&entry.path)
         {
@@ -481,7 +521,7 @@ impl App {
         self.failures += 1;
         // Goes on with the next file, unless none of them plays.
         if self.failures < self.playlist.entries().len() {
-            self.go(Step::Next);
+            self.ended();
         } else {
             self.failures = 0;
             self.stop();

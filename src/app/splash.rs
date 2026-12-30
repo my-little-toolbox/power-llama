@@ -153,6 +153,7 @@ impl Program {
     pub fn new(ctx: &egui::Context, folders: Folders, config: Config, files: Vec<PathBuf>) -> Self {
         // Everything has the size decided by the skin.
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
+        ctx.add_plugin(super::input::CopyKeys);
         let wake = ctx.clone();
         let updater = Updater::new(move || wake.request_repaint());
         // Not again after an update: a faulty release would restart for ever.

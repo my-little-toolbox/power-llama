@@ -27,7 +27,7 @@ const WIDTH: f32 = 250.0;
 const ITEM: f32 = 22.0;
 const SEPARATOR: f32 = 7.0;
 const BORDER: f32 = 3.0;
-const MAX_HEIGHT: f32 = 540.0;
+const MAX_HEIGHT: f32 = 562.0;
 /// The pointer must not be on an item when the menu opens on its other side.
 const GAP: f32 = 4.0;
 
@@ -61,6 +61,7 @@ impl Colors {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
     Main,
+    Playback,
     Skins,
     Visualizer,
     Crossfade,
@@ -175,6 +176,7 @@ impl App {
                         Command::ToggleTime,
                     ),
                     Separator,
+                    Submenu(text("menu-playback"), Page::Playback),
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
                     Submenu(text("menu-output"), Page::Output),
@@ -195,6 +197,23 @@ impl App {
                     Action(text("menu-exit"), Command::Exit),
                 ];
             }
+            Page::Playback => vec![
+                Action(text("menu-previous"), Command::Previous),
+                Action(text("menu-play"), Command::Play),
+                Action(text("menu-pause"), Command::Pause),
+                Action(text("menu-stop"), Command::Stop),
+                Action(text("menu-next"), Command::Next),
+                Separator,
+                Action(text("menu-fade-out"), Command::FadeOut),
+                Check(
+                    text("menu-stop-after"),
+                    self.stop_after,
+                    Command::ToggleStopAfter,
+                ),
+                Separator,
+                Action(text("menu-first"), Command::First),
+                Action(text("menu-last"), Command::Last),
+            ],
             Page::Skins => {
                 let mut items = vec![
                     Action(text("menu-skin-load"), Command::Ask(Request::LoadSkin)),
