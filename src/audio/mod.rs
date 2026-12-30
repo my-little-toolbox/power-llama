@@ -2,10 +2,12 @@
 
 mod chain;
 pub mod equalizer;
+pub mod midi;
 pub mod module;
 mod ogg;
 mod output;
 mod queue;
+pub mod replay;
 mod trim;
 
 use std::cell::Cell;
@@ -22,7 +24,6 @@ use rodio::{Decoder, MixerDeviceSink, Player, Source};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
-use module::Tune;
 use ogg::Ogg;
 use queue::{Following, Progress, Queue};
 use trim::{Range, Trimmed};
@@ -31,9 +32,9 @@ use trim::{Range, Trimmed};
 const AHEAD: Duration = Duration::from_secs(10);
 
 /// Extensions of the files that can be played, in lower case.
-pub const EXTENSIONS: [&str; 20] = [
+pub const EXTENSIONS: [&str; 24] = [
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "m4b", "mp4", "aac", "aif", "aiff", "mp2",
-    "mp1", "opus", "spx", "mod", "s3m", "xm", "it",
+    "mp1", "opus", "spx", "mod", "s3m", "xm", "it", "mid", "midi", "kar", "rmi",
 ];
 
 pub fn is_audio(path: &Path) -> bool {
@@ -384,8 +385,13 @@ impl Playing {
 fn open(path: &Path) -> Result<Track, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     if let Some(module) = module::load(path, &mut file) {
-        let tune = module.and_then(Tune::new)?;
+        let tune = module.and_then(module::tune)?;
         return Ok(Trimmed::new(Box::new(tune), None));
+    }
+    file.rewind().map_err(|e| e.to_string())?;
+    if let Some(midi) = midi::load(&mut file) {
+        let song = midi::song(midi?, &midi::bank()?)?;
+        return Ok(Trimmed::new(Box::new(song), None));
     }
     file.rewind().map_err(|e| e.to_string())?;
     let range = trim::mp4_range(&mut file);

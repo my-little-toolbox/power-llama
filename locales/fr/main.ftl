@@ -27,6 +27,9 @@ menu-crossfade = Fondu enchaîné
 menu-crossfade-off = Désactivé
 menu-crossfade-seconds = { $seconds } secondes
 menu-crossfade-albums = Pas au sein d'un album
+menu-bank = Banque de sons MIDI
+menu-bank-system = Celle du système
+menu-bank-load = Choisir un fichier...
 menu-title-scroll = Titre dans la barre des tâches
 menu-title-scroll-off = Pas de défilement
 menu-title-scroll-loop = Défilement
@@ -52,6 +55,7 @@ menu-randomize = Mélanger la liste
 dialog-audio = Fichiers audio et listes de lecture
 dialog-playlists = Listes de lecture
 dialog-skins = Thèmes Winamp
+dialog-banks = Banques de sons
 dialog-presets = Préréglages de l'égaliseur
 
 # Display of the main window
@@ -75,6 +79,7 @@ display-off = non
 display-shuffle = Lecture aléatoire : { $state }
 display-repeat = Répétition : { $state }
 display-cannot-play = Lecture impossible de { $file } : { $error }
+display-no-bank = le MIDI a besoin d'une banque de sons : choisissez un fichier .sf2 dans le menu
 display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
 display-cannot-register = Ajout au menu des applications impossible : { $error }

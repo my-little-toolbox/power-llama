@@ -27,6 +27,9 @@ menu-crossfade = Crossfade
 menu-crossfade-off = Off
 menu-crossfade-seconds = { $seconds } seconds
 menu-crossfade-albums = Not within an album
+menu-bank = MIDI sound bank
+menu-bank-system = That of the system
+menu-bank-load = Choose a file...
 menu-title-scroll = Title in the taskbar
 menu-title-scroll-off = No scrolling
 menu-title-scroll-loop = Scrolling
@@ -52,6 +55,7 @@ menu-randomize = Randomize the list
 dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
 dialog-skins = Winamp skins
+dialog-banks = Sound banks
 dialog-presets = Equalizer presets
 
 # Display of the main window
@@ -75,6 +79,7 @@ display-off = off
 display-shuffle = Shuffle: { $state }
 display-repeat = Repeat: { $state }
 display-cannot-play = Cannot play { $file }: { $error }
+display-no-bank = MIDI needs a sound bank: choose a .sf2 file in the menu
 display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
 display-cannot-register = Cannot add to the applications menu: { $error }

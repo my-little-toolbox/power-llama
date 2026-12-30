@@ -21,7 +21,7 @@ const WIDTH: f32 = 250.0;
 const ITEM: f32 = 22.0;
 const SEPARATOR: f32 = 7.0;
 const BORDER: f32 = 3.0;
-const MAX_HEIGHT: f32 = 480.0;
+const MAX_HEIGHT: f32 = 520.0;
 /// The pointer must not be on an item when the menu opens on its other side.
 const GAP: f32 = 4.0;
 
@@ -58,6 +58,7 @@ pub enum Page {
     Skins,
     Visualizer,
     Crossfade,
+    Bank,
     TitleScroll,
     Language,
     Presets,
@@ -149,6 +150,7 @@ impl App {
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
                     Submenu(text("menu-crossfade"), Page::Crossfade),
+                    Submenu(text("menu-bank"), Page::Bank),
                     Submenu(text("menu-title-scroll"), Page::TitleScroll),
                     Submenu(text("menu-language"), Page::Language),
                     Separator,
@@ -213,6 +215,25 @@ impl App {
                     text("menu-crossfade-albums"),
                     !config.crossfade_albums,
                     Command::ToggleCrossfadeAlbums,
+                ));
+                items
+            }
+            Page::Bank => {
+                let system = config.sound_bank.is_none();
+                let mut items = vec![Check(
+                    text("menu-bank-system"),
+                    system,
+                    Command::SetBank(None),
+                )];
+                if let Some(path) = &config.sound_bank {
+                    let name = path.file_stem().unwrap_or(path.as_os_str());
+                    let name = name.to_string_lossy().into_owned();
+                    items.push(Check(name, true, Command::SetBank(Some(path.clone()))));
+                }
+                items.push(Separator);
+                items.push(Action(
+                    text("menu-bank-load"),
+                    Command::Ask(Request::LoadBank),
                 ));
                 items
             }

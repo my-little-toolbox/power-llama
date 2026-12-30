@@ -250,14 +250,14 @@ impl App {
     pub(super) fn paint(&mut self, ui: &mut egui::Ui, surface: &Surface) {
         let ctx = ui.ctx().clone();
         let scale = surface.scale;
-        if self
-            .message
-            .as_ref()
-            .is_some_and(|(_, since)| since.elapsed() > MESSAGE)
-        {
+        let room = (layout::TITLE_TEXT.w / CHAR_WIDTH) as usize;
+        if self.message.as_ref().is_some_and(|(text, since)| {
+            // Long enough to read the end, which scrolls.
+            let hidden = text.chars().count().saturating_sub(room) as u32;
+            since.elapsed() > MESSAGE + TITLE_STEP * hidden
+        }) {
             self.message = None;
         }
-        let room = (layout::TITLE_TEXT.w / CHAR_WIDTH) as usize;
         if self.message.is_some() || self.title().chars().count() > room {
             ctx.request_repaint_after(TITLE_STEP);
         }

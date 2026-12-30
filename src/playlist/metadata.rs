@@ -1,6 +1,7 @@
 //! Titles, durations and formats of files.
 
 use std::fs::File;
+use std::io::Seek as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -9,7 +10,8 @@ use lofty::file::{AudioFile as _, TaggedFileExt as _};
 use lofty::probe::Probe;
 use lofty::tag::Accessor as _;
 
-use crate::audio::module;
+use crate::audio::module::{self, About};
+use crate::audio::{midi, replay};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
@@ -45,7 +47,7 @@ pub fn file_title(path: &Path) -> String {
 
 /// Reads what the file says. Empty when it cannot be read: the player will tell why.
 pub fn read(path: &Path) -> Metadata {
-    if let Some(metadata) = read_module(path) {
+    if let Some(metadata) = read_notes(path) {
         return metadata;
     }
     let options = ParseOptions::new().read_cover_art(false);
@@ -74,13 +76,21 @@ pub fn read(path: &Path) -> Metadata {
     }
 }
 
-/// `None` when it is something else.
-fn read_module(path: &Path) -> Option<Metadata> {
+/// A module or a MIDI file. `None` when it is something else.
+fn read_notes(path: &Path) -> Option<Metadata> {
     let mut file = File::open(path).ok()?;
-    let Ok(module) = module::load(path, &mut file)? else {
+    let about = if let Some(module) = module::load(path, &mut file) {
+        module.map(|module| module::about(&module))
+    } else {
+        file.rewind().ok()?;
+        midi::load(&mut file)?.map(|midi| About {
+            duration: Some(midi::total_duration(&midi)),
+            ..About::default()
+        })
+    };
+    let Ok(about) = about else {
         return Some(Metadata::default());
     };
-    let about = module::about(&module);
     let seconds = about.duration.map(|duration| duration.as_secs());
     let seconds = seconds.filter(|seconds| *seconds > 0);
     let bits = file.metadata().map_or(0, |file| file.len() * 8);
@@ -88,8 +98,8 @@ fn read_module(path: &Path) -> Option<Metadata> {
         title: Some(about.title).filter(|title| !title.is_empty()),
         seconds,
         kbps: seconds.map(|seconds| bits.div_ceil(1000 * seconds) as u32),
-        hertz: Some(module::RATE.get()),
-        channels: Some(module::CHANNELS.get() as u8),
+        hertz: Some(replay::RATE.get()),
+        channels: Some(replay::CHANNELS.get() as u8),
         samples: about.samples,
         instruments: about.instruments,
         ..Metadata::default()
