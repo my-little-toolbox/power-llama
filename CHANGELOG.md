@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Gapless playback: the next file is opened before the end of the current one, and the silence that
+  encoders add is removed (MP3, AAC in MP4 files, Ogg Vorbis).
+- With shuffle and repeat, the last file of a round is no longer the first one of the next.
+
 ## [0.3.0] - 2026-12-30
 
 - The equalizer and the playlist have their own windows, which stay where they are put, also at the

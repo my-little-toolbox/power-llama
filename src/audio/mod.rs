@@ -3,9 +3,12 @@
 mod chain;
 pub mod equalizer;
 mod output;
+mod queue;
+mod trim;
 
+use std::cell::Cell;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -17,6 +20,11 @@ use rodio::{Decoder, MixerDeviceSink, Player, Source as _};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
+use queue::{Progress, Queue};
+use trim::{Range, Trimmed};
+
+/// Time left in a file when the next one is opened.
+const AHEAD: Duration = Duration::from_secs(10);
 
 /// Extensions of the files that can be played, in lower case.
 pub const EXTENSIONS: [&str; 14] = [
@@ -31,11 +39,14 @@ pub fn is_audio(path: &Path) -> bool {
 }
 
 enum Command {
-    /// The number comes back in the events.
-    Play(u64, PathBuf),
+    /// The first number is the session, the second one comes back in the events.
+    Play(u64, u64, PathBuf),
+    /// What follows the current file.
+    Follow(Option<(u64, PathBuf)>),
     Pause(bool),
     Stop,
-    Seek(Duration),
+    /// In this file, if it still plays.
+    Seek(u64, Duration),
     Quit,
 }
 
@@ -43,6 +54,8 @@ enum Command {
 pub enum Event {
     /// The file plays. Its duration, if the decoder knows it.
     Started(u64, Option<Duration>),
+    /// The file given to `Engine::follow` plays now, right after the one before.
+    Followed(u64, Option<Duration>),
     /// The file was played to its end.
     Finished(u64),
     Failed(u64, String),
@@ -50,10 +63,14 @@ pub enum Event {
 
 pub struct Engine {
     commands: Sender<Command>,
-    events: Receiver<Event>,
+    events: Receiver<(u64, Event)>,
     shared: Arc<Shared>,
     /// Milliseconds.
     position: Arc<AtomicU64>,
+    /// Changes with each `play` and `stop`: the events of the ones before are ignored.
+    session: Cell<u64>,
+    /// What plays, as far as the events tell.
+    current: Cell<u64>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -84,6 +101,8 @@ impl Engine {
             events,
             shared,
             position,
+            session: Cell::new(0),
+            current: Cell::new(0),
             thread: Some(thread),
         }
     }
@@ -95,7 +114,16 @@ impl Engine {
 
     pub fn play(&self, id: u64, path: &Path) {
         self.position.store(0, Relaxed);
-        self.send(Command::Play(id, path.to_owned()));
+        self.session.set(self.session.get() + 1);
+        self.current.set(id);
+        self.send(Command::Play(self.session.get(), id, path.to_owned()));
+    }
+
+    /// Tells what plays after the current file, without a gap. It is opened shortly before.
+    pub fn follow(&self, next: Option<(u64, &Path)>) {
+        self.send(Command::Follow(
+            next.map(|(id, path)| (id, path.to_owned())),
+        ));
     }
 
     pub fn pause(&self, paused: bool) {
@@ -103,12 +131,13 @@ impl Engine {
     }
 
     pub fn stop(&self) {
+        self.session.set(self.session.get() + 1);
         self.send(Command::Stop);
     }
 
     pub fn seek(&self, position: Duration) {
         self.position.store(position.as_millis() as u64, Relaxed);
-        self.send(Command::Seek(position));
+        self.send(Command::Seek(self.current.get(), position));
     }
 
     pub fn set_volume(&self, volume: f32, balance: f32) {
@@ -128,7 +157,14 @@ impl Engine {
     }
 
     pub fn next_event(&self) -> Option<Event> {
-        self.events.try_recv().ok()
+        let (_, event) = self
+            .events
+            .try_iter()
+            .find(|(session, _)| *session == self.session.get())?;
+        if let Event::Followed(id, _) = event {
+            self.current.set(id);
+        }
+        Some(event)
     }
 }
 
@@ -144,15 +180,28 @@ impl Drop for Engine {
 struct Worker {
     shared: Arc<Shared>,
     position: Arc<AtomicU64>,
-    send: Box<dyn Fn(Event) + Send>,
+    send: Box<dyn Fn((u64, Event)) + Send>,
     /// Opened with the first file. It must stay in this thread.
     output: Option<MixerDeviceSink>,
     current: Option<Playing>,
 }
 
+type Track = Trimmed<Decoder<BufReader<File>>>;
+
 struct Playing {
+    session: u64,
     id: u64,
+    duration: Option<Duration>,
     player: Player,
+    progress: Arc<Progress>,
+    /// To `Queue`.
+    following: Sender<Option<(u64, Track)>>,
+    /// What to open before the end.
+    next: Option<(u64, PathBuf)>,
+    /// Sent to `Queue`: the numbers there, the ids and the durations.
+    sent: Vec<(u64, u64, Option<Duration>)>,
+    /// The last number used in `sent`.
+    last: u64,
     /// See `Chain::stopping`.
     stopping: Arc<AtomicBool>,
 }
@@ -167,14 +216,21 @@ impl Worker {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match received {
-                Ok(Command::Play(id, path)) => {
+                Ok(Command::Play(session, id, path)) => {
                     self.current = None;
-                    match self.play(id, &path) {
-                        Ok((playing, duration)) => {
+                    let event = match self.play(session, id, &path) {
+                        Ok(playing) => {
+                            let duration = playing.duration;
                             self.current = Some(playing);
-                            (self.send)(Event::Started(id, duration));
+                            Event::Started(id, duration)
                         }
-                        Err(e) => (self.send)(Event::Failed(id, e)),
+                        Err(e) => Event::Failed(id, e),
+                    };
+                    (self.send)((session, event));
+                }
+                Ok(Command::Follow(next)) => {
+                    if let Some(playing) = &mut self.current {
+                        playing.follow(next);
                     }
                 }
                 Ok(Command::Pause(paused)) => {
@@ -187,10 +243,13 @@ impl Worker {
                     }
                 }
                 Ok(Command::Stop) => self.stop(),
-                Ok(Command::Seek(position)) => {
-                    if let Some(Playing { player, .. }) = &self.current {
+                Ok(Command::Seek(id, position)) => {
+                    self.watch();
+                    if let Some(playing) = &self.current
+                        && playing.id == id
+                    {
                         // Some files cannot seek: they go on from where they are.
-                        let _ = player.try_seek(position);
+                        let _ = playing.player.try_seek(position);
                     }
                 }
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return,
@@ -211,21 +270,29 @@ impl Worker {
     }
 
     fn watch(&mut self) {
-        if let Some(Playing { id, player, .. }) = &self.current {
-            if player.empty() {
-                let id = *id;
-                self.current = None;
-                (self.send)(Event::Finished(id));
-            } else {
-                let position = player.get_pos().as_millis() as u64;
-                self.position.store(position, Relaxed);
-            }
+        let Some(playing) = &mut self.current else {
+            return;
+        };
+        if playing.advance() {
+            // Before the event: it is read with it.
+            self.position.store(0, Relaxed);
+            let event = Event::Followed(playing.id, playing.duration);
+            (self.send)((playing.session, event));
+        }
+        if playing.player.empty() {
+            let event = Event::Finished(playing.id);
+            (self.send)((playing.session, event));
+            self.current = None;
+        } else {
+            let position = playing.progress.position.load(Relaxed);
+            self.position.store(position, Relaxed);
+            playing.prepare(Duration::from_millis(position));
         }
     }
 
-    fn play(&mut self, id: u64, path: &Path) -> Result<(Playing, Option<Duration>), String> {
-        let decoder = decode(path)?;
-        let duration = decoder.total_duration();
+    fn play(&mut self, session: u64, id: u64, path: &Path) -> Result<Playing, String> {
+        let track = open(path)?;
+        let duration = track.total_duration();
         let output = match &mut self.output {
             Some(output) => output,
             none => {
@@ -235,20 +302,86 @@ impl Worker {
             }
         };
         let player = Player::connect_new(output.mixer());
-        let chain = Chain::new(decoder, self.shared.clone());
+        let (queue, following, progress) = Queue::new(track);
+        let chain = Chain::new(queue, self.shared.clone());
         let stopping = chain.stopping();
         player.append(chain);
-        let playing = Playing {
+        Ok(Playing {
+            session,
             id,
+            duration,
             player,
+            progress,
+            following,
+            next: None,
+            sent: Vec::new(),
+            last: 0,
             stopping,
-        };
-        Ok((playing, duration))
+        })
     }
 }
 
-fn decode(path: &Path) -> Result<Decoder<BufReader<File>>, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
+impl Playing {
+    fn follow(&mut self, next: Option<(u64, PathBuf)>) {
+        // What was sent before must not play.
+        if !self.sent.is_empty() {
+            let _ = self.following.send(None);
+        }
+        self.next = next;
+    }
+
+    /// Opens the next file when the end is near, or when it is not known.
+    fn prepare(&mut self, position: Duration) {
+        if self.duration.is_some_and(|end| position + AHEAD < end) {
+            return;
+        }
+        // When it does not open, the current file just ends: playing the next one tells why.
+        if let Some((id, path)) = self.next.take()
+            && let Ok(track) = open(&path)
+        {
+            self.last += 1;
+            self.sent.push((self.last, id, track.total_duration()));
+            let _ = self.following.send(Some((self.last, track)));
+        }
+    }
+
+    /// Whether another file plays since the last call.
+    fn advance(&mut self) -> bool {
+        let number = self.progress.number.load(Relaxed);
+        let Some(at) = self.sent.iter().position(|(sent, ..)| *sent == number) else {
+            return false;
+        };
+        (_, self.id, self.duration) = self.sent[at];
+        self.sent.clear();
+        self.next = None;
+        true
+    }
+}
+
+/// A file, without the silence added by its encoder.
+fn open(path: &Path) -> Result<Track, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let range = trim::mp4_range(&mut file);
+    file.rewind().map_err(|e| e.to_string())?;
+    let mut magic = [0; 4];
+    let ogg = file.read_exact(&mut magic).is_ok() && &magic == b"OggS";
+    file.rewind().map_err(|e| e.to_string())?;
+    let decoder = decode(path, file)?;
+    // The last packet goes beyond the end, of which the exact place is known.
+    let end = || {
+        let rate = decoder.sample_rate().get();
+        let seconds = decoder.total_duration()?.as_secs_f64();
+        Some(Range {
+            start: 0,
+            length: (seconds * f64::from(rate)).round() as u64,
+            rate,
+        })
+    };
+    let range = if ogg { end() } else { range };
+    Ok(Trimmed::new(decoder, range))
+}
+
+fn decode(path: &Path, file: File) -> Result<Decoder<BufReader<File>>, String> {
     let length = file.metadata().map_err(|e| e.to_string())?.len();
     let mut builder = Decoder::builder()
         .with_data(BufReader::new(file))
@@ -283,16 +416,22 @@ mod tests {
             }
             count += 1;
             let name = path.display();
-            let mut decoder = decode(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let mut decoder = open(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(decoder.channels().get(), 2, "{name}");
             let rate = decoder.sample_rate().get() as usize;
             let samples: Vec<f32> = decoder.by_ref().collect();
+            // Raw AAC does not say what its encoder added.
             let seconds = samples.len() as f32 / 2.0 / rate as f32;
-            assert!((seconds - 1.0).abs() < 0.15, "{name}: {seconds} s");
+            let tolerance = if path.extension().unwrap() == "aac" {
+                0.15
+            } else {
+                0.0
+            };
+            assert!((seconds - 1.0).abs() <= tolerance, "{name}: {seconds} s");
             let peak = samples.iter().fold(0.0_f32, |max, s| max.max(s.abs()));
             assert!((0.05..0.3).contains(&peak), "{name}: {peak}");
 
-            let mut decoder = decode(&path).unwrap();
+            let mut decoder = open(&path).unwrap();
             decoder
                 .try_seek(Duration::from_millis(500))
                 .unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -304,7 +443,37 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_audio() {
-        assert!(decode(Path::new("Cargo.toml")).is_err());
-        assert!(decode(Path::new("missing.mp3")).is_err());
+        assert!(open(Path::new("Cargo.toml")).is_err());
+        assert!(open(Path::new("missing.mp3")).is_err());
+    }
+
+    /// The fixtures hold a whole number of periods: each one goes on where it starts.
+    #[test]
+    fn follows_without_a_gap() {
+        for name in [
+            "sine-alac.m4a",
+            "sine.m4a",
+            "sine.mp3",
+            "sine.ogg",
+            "sine.flac",
+        ] {
+            let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+            let path = folder.join(name);
+            let (queue, following, _) = Queue::new(open(&path).unwrap());
+            following.send(Some((1, open(&path).unwrap()))).unwrap();
+            let left: Vec<f32> = queue.step_by(2).collect();
+            assert_eq!(left.len(), 2 * 44100, "{name}");
+            // Each sample of a sine wave comes from the two before.
+            let turn = 2.0 * (std::f32::consts::TAU * 440.0 / 44100.0).cos();
+            let jump = |range: std::ops::Range<usize>| {
+                left[range]
+                    .windows(3)
+                    .map(|s| (s[2] - turn * s[1] + s[0]).abs())
+                    .fold(0.0, f32::max)
+            };
+            let (middle, joint) = (jump(20000..24000), jump(42100..46100));
+            // A stop would give 0.008, and the encoders give up to 0.004.
+            assert!(joint < 0.005, "{name}: {joint}, {middle} elsewhere");
+        }
     }
 }
