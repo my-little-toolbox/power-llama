@@ -280,6 +280,46 @@ impl Playlist {
         self.anchor = None;
     }
 
+    /// Moves the selected entries by a number of lines, together: none passes the ends of the list.
+    /// Returns how far they went.
+    pub fn move_selected(&mut self, by: isize) -> isize {
+        let is_selected = |entry: &Entry| self.selected.contains(&entry.id);
+        let first = self.entries.iter().position(is_selected);
+        let last = self.entries.iter().rposition(is_selected);
+        let Some((first, last)) = first.zip(last) else {
+            return 0;
+        };
+        let count = self.entries.len();
+        let by = by.clamp(-(first as isize), (count - 1 - last) as isize);
+        if by == 0 {
+            return 0;
+        }
+        let mut places: Vec<Option<Entry>> = Vec::new();
+        places.resize_with(count, || None);
+        let mut others = Vec::new();
+        for (index, entry) in std::mem::take(&mut self.entries).into_iter().enumerate() {
+            if self.selected.contains(&entry.id) {
+                places[index.saturating_add_signed(by)] = Some(entry);
+            } else {
+                others.push(entry);
+            }
+        }
+        let mut others = others.into_iter();
+        let filled = places
+            .into_iter()
+            .map(|place| place.or_else(|| others.next()));
+        self.entries = filled.flatten().collect();
+        let anchor = self.anchor.map(|at| at.saturating_add_signed(by));
+        self.anchor = anchor.map(|at| at.min(count - 1));
+        by
+    }
+
+    /// Moves the `count` last entries before the one at `index`.
+    pub fn move_last(&mut self, count: usize, index: usize) {
+        self.entries[index..].rotate_right(count);
+        self.anchor = None;
+    }
+
     /// Duration of the selection and of the whole list, in seconds.
     pub fn durations(&self) -> (u64, u64) {
         let total = |only_selected: bool| {
@@ -501,6 +541,31 @@ mod tests {
         assert_eq!(list.current_index(), Some(1));
         assert!(list.is_selected(2) && list.is_selected(3) && !list.is_selected(1));
         assert_eq!(list.undo(), None);
+    }
+
+    #[test]
+    fn moves_the_selection_together() {
+        let mut list = list(6);
+        for index in [1, 3] {
+            list.click(index, true, false);
+        }
+        assert_eq!(list.move_selected(1), 1);
+        assert_eq!(ids(&list), [1, 3, 2, 5, 4, 6]);
+        // Up to the end, with the same space between them.
+        assert_eq!(list.move_selected(5), 1);
+        assert_eq!(ids(&list), [1, 3, 5, 2, 6, 4]);
+        assert_eq!(list.move_selected(1), 0);
+        assert_eq!(list.move_selected(-9), -3);
+        assert_eq!(ids(&list), [2, 1, 4, 3, 5, 6]);
+        list.select_none();
+        assert_eq!(list.move_selected(1), 0);
+    }
+
+    #[test]
+    fn puts_new_entries_inside() {
+        let mut list = list(5);
+        list.move_last(2, 1);
+        assert_eq!(ids(&list), [1, 4, 5, 2, 3]);
     }
 
     #[test]

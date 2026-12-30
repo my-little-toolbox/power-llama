@@ -221,6 +221,11 @@ impl PlaylistSize {
         Rect::new(list.x, list.y + 2 + row * ROW_HEIGHT, list.w, ROW_HEIGHT)
     }
 
+    /// Line at a height of the window. Negative above the list.
+    pub fn row_at(&self, y: i32) -> i32 {
+        (y - self.row(0).y).div_euclid(ROW_HEIGHT)
+    }
+
     pub fn scroll_travel(&self) -> i32 {
         self.list().h - 18
     }
@@ -276,7 +281,7 @@ impl PlaylistSize {
             return Menu(menu);
         }
         if self.list().contains(x, y) {
-            return Row((y - self.row(0).y).max(0) / ROW_HEIGHT);
+            return Row(self.row_at(y).max(0));
         }
         Title
     }
@@ -309,6 +314,7 @@ mod tests {
         assert_eq!((size.width, size.height), (300, 232));
         assert_eq!(size.rows(), 13);
         assert_eq!(size.widget(50, 23), Widget::Row(0));
+        assert_eq!([21, 22, 34, 35].map(|y| size.row_at(y)), [-1, 0, 0, 1]);
         assert_eq!(size.widget(299, 231), Widget::Resize);
         assert_eq!(size.widget(20, 210), Widget::Menu(0));
         let shade = PlaylistSize::new(1, 4, true);
