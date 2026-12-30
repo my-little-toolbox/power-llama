@@ -75,6 +75,18 @@ fn links(places: &Places, first: usize) -> Vec<Link> {
     found
 }
 
+/// The windows, by those docked together.
+pub fn groups(places: &Places) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for first in (0..places.len()).filter(|&window| places[window].is_some()) {
+        if !groups.iter().flatten().any(|&window| window == first) {
+            let held = links(places, first).into_iter().map(|link| link.held);
+            groups.push(std::iter::once(first).chain(held).collect());
+        }
+    }
+    groups
+}
+
 /// The windows that the main one takes along.
 pub fn docked(places: &Places) -> Vec<Panel> {
     let links = links(places, Panel::Main as usize);

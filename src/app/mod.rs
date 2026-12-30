@@ -10,6 +10,7 @@ mod fonts;
 mod input;
 mod menu;
 mod pointer;
+mod screens;
 mod shape;
 mod snap;
 mod splash;
@@ -137,6 +138,9 @@ struct App {
     windows: [Option<surface::State>; 3],
     /// From the mouse to the corner of the playlist that it drags.
     corner: (i32, i32),
+    /// On the desktop, in the units of `pointer.rs`.
+    screens: Vec<egui::Rect>,
+    watch: screens::Watch,
     /// The window being moved.
     drag: Option<snap::Drag>,
     /// Of the main window.
@@ -194,6 +198,8 @@ impl App {
             fonts: fonts::Fonts::new(wake()),
             windows: Default::default(),
             corner: (0, 0),
+            screens: Vec::new(),
+            watch: screens::Watch::default(),
             drag: None,
             handles: None,
             window_title: title::WindowTitle::new(),
