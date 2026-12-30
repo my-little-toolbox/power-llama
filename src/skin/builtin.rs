@@ -664,7 +664,8 @@ fn pledit() -> Canvas {
     }
     c.fill(Rect::new(0, 72, 1, 38), LIGHT);
     c.fill(Rect::new(275, 72, 1, 38), DARK);
-    screen(&mut c, Rect::new(207, 9, 72, 20));
+    // Around the 72 x 16 pixels of the visualizer.
+    screen(&mut c, Rect::new(206, 11, 74, 18));
     let labels = ["add", "rem", "sel", "misc"];
     for (i, label) in labels.iter().enumerate() {
         menu_button(&mut c, 14 + i as i32 * 29, 72 + 8, label, false);

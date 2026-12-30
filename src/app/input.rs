@@ -111,7 +111,14 @@ impl App {
         match panel {
             Panel::Main => layout::main_widget(x, y, self.config.main_shade),
             Panel::Equalizer => layout::eq_widget(x, y, self.config.equalizer.shade),
-            Panel::Playlist => self.playlist_size().widget(x, y),
+            Panel::Playlist => {
+                let size = self.playlist_size();
+                let visualizer = size.visualizer().filter(|_| self.has_small_visualizer());
+                match visualizer {
+                    Some(place) if place.contains(x, y) => Widget::Visualizer,
+                    _ => size.widget(x, y),
+                }
+            }
         }
     }
 

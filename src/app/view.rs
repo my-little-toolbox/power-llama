@@ -75,6 +75,11 @@ impl App {
         playlist_size(&self.config)
     }
 
+    /// The playlist only shows it when the main window does not.
+    pub(super) fn has_small_visualizer(&self) -> bool {
+        !self.config.main_visible || self.config.main_shade
+    }
+
     pub(super) fn update_visualizer(&mut self, ctx: &egui::Context) {
         if self.playback == Playback::Playing {
             let dt = ctx.input(|input| input.stable_dt);
@@ -239,6 +244,7 @@ impl App {
                 .collect(),
             total: format!("{}/{}", duration_text(selected), duration_text(total)),
             time: self.time(),
+            visualizer: self.has_small_visualizer(),
             title: self.title(),
             duration: self.duration().map(duration_text).unwrap_or_default(),
             menu: self.playlist_menu.map(|menu| {
@@ -286,7 +292,8 @@ impl App {
                         let (x, y) = scale.pixel(pos);
                         (x - place.x, y - place.y)
                     });
-                    playlist::draw(&self.skin, &self.playlist_view(focused, pointer))
+                    let view = self.playlist_view(focused, pointer);
+                    playlist::draw(&self.skin, &view, &self.visualizer)
                 }
             };
             let texture = self.texture(&ctx, panel, &canvas);
