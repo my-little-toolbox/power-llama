@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 - The mouse cursors of skins, animated ones too.
 - Clicks go through the parts of the window that skins cut.
 - The playlist uses the font that the skin asks for, or else one with the widths of Arial.
