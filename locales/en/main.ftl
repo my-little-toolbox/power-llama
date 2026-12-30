@@ -73,11 +73,13 @@ menu-undo = Undo the last change
 menu-remove-duplicates = Remove duplicates
 menu-remove-missing = Remove missing files
 menu-edit-entry = Edit entry...
+menu-html = Save as a web page...
 menu-font-size = Font size { $size }
 
 # File dialogs
 dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
+dialog-html = Web pages
 dialog-skins = Winamp skins
 dialog-banks = Sound banks
 dialog-presets = Equalizer presets
@@ -130,6 +132,12 @@ jump-cancel = Cancel
 editor-title = Edit entry
 editor-path = Path of the file:
 editor-save = Save
+
+# The playlist as a web page
+html-summary = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}, { $duration }
 
 # File info
 info-title = File info

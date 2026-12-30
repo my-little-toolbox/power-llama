@@ -28,9 +28,9 @@ use crate::audio::equalizer::{self, FREQUENCIES};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
-use crate::playlist::formats;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
+use crate::playlist::{formats, html};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -555,6 +555,7 @@ impl App {
                     let result = formats::write(&path, self.playlist.entries());
                     self.report(result);
                 }
+                Choice::SaveHtml(path) => self.save_html(&path),
                 Choice::LoadPreset(path) => self.load_preset(&path),
                 Choice::SavePreset(path) => self.save_preset(&path),
                 Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
@@ -567,6 +568,25 @@ impl App {
             Choice::Open(paths) => self.open(paths),
             _ => _ = self.add(paths),
         }
+    }
+
+    /// Then shows it in the browser.
+    fn save_html(&mut self, path: &Path) {
+        let entries = self.playlist.entries();
+        let (_, duration) = self.playlist.durations();
+        let values = [
+            ("count", entries.len().to_string()),
+            ("duration", duration_text(duration)),
+        ];
+        let values = values.each_ref().map(|(key, value)| (*key, value.as_str()));
+        let summary = self.i18n.format("html-summary", &values);
+        let title = self.i18n.text("menu-playlist");
+        let page = html::page(entries, &self.i18n.code(), &title, &summary);
+        let result = std::fs::write(path, page);
+        if result.is_ok() {
+            command::open(path);
+        }
+        self.report(result);
     }
 
     fn report(&mut self, result: std::io::Result<()>) {

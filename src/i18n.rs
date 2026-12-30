@@ -44,6 +44,11 @@ impl I18n {
         }
     }
 
+    /// Code of the language of the texts.
+    pub fn code(&self) -> String {
+        self.chosen.locales[0].to_string()
+    }
+
     pub fn text(&self, key: &str) -> String {
         self.format(key, &[])
     }
@@ -159,6 +164,7 @@ mod tests {
         assert!(channels("2").ends_with("stéréo"));
         assert!(channels("6").ends_with("6 canaux"));
         assert_eq!(french.text("unknown"), "unknown");
+        assert_eq!(french.code(), "fr");
         assert_eq!(find("fr_CA.UTF-8").unwrap().0, "fr");
         assert!(find("de-DE").is_none());
     }
