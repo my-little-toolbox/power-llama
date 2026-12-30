@@ -106,6 +106,7 @@ display-balance-right = Balance : { $percent } % à droite
 display-seek = Aller à : { $position }/{ $duration } ({ $percent } %)
 display-equalizer = EQ : { $band } { $gain } dB
 display-preamp = Préampli
+display-all-bands = Toutes les bandes
 display-skin = Thème : { $name }
 display-on = oui
 display-off = non

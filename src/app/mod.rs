@@ -705,7 +705,11 @@ impl App {
             };
             (band, equalizer.bands[slider - 1])
         };
-        let values = [("band", band.as_str()), ("gain", &format!("{gain:+.1}"))];
+        self.show_gains(&band, gain);
+    }
+
+    fn show_gains(&mut self, band: &str, gain: f32) {
+        let values = [("band", band), ("gain", &format!("{gain:+.1}"))];
         self.show(self.i18n.format("display-equalizer", &values));
     }
 

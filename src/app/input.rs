@@ -444,6 +444,7 @@ impl App {
             Widget::EqOn => Command::ToggleEqualizerOn,
             Widget::EqAuto => Command::ToggleEqualizerAuto,
             Widget::EqPresets => Command::OpenMenu(Page::Presets),
+            Widget::EqAll(gain) => Command::SetBands(gain.into()),
             Widget::Row(row) if double => Command::PlayIndex(self.scroll + row as usize),
             _ => return,
         };

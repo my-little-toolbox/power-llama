@@ -69,6 +69,8 @@ pub enum Widget {
     EqAuto,
     EqPresets,
     EqSlider(usize),
+    /// A label next to the preamp: sets all the bands to this gain, in decibels.
+    EqAll(i8),
     /// A line of the playlist, by its place on the screen.
     Row(i32),
     Scroll,
@@ -153,6 +155,9 @@ pub fn eq_widget(x: i32, y: i32, shade: bool) -> Widget {
         (Rect::new(14, 18, 26, 12), EqOn),
         (Rect::new(40, 18, 32, 12), EqAuto),
         (Rect::new(217, 18, 44, 12), EqPresets),
+        (Rect::new(40, 37, 28, 10), EqAll(12)),
+        (Rect::new(40, 64, 28, 10), EqAll(0)),
+        (Rect::new(40, 92, 28, 10), EqAll(-12)),
     ];
     let content: &[_] = if shade { &shaded } else { &full };
     if let Some(widget) = find(&title, x, y).or_else(|| find(content, x, y)) {
@@ -325,6 +330,9 @@ mod tests {
         assert!(!main_widget(18, 40, false).is_letter());
         assert_eq!(eq_widget(80, 60, false), Widget::EqSlider(1));
         assert_eq!(eq_widget(80, 7, true), Widget::Volume);
+        let labels = [42, 69, 97].map(|y| eq_widget(54, y, false));
+        assert_eq!(labels, [12, 0, -12].map(Widget::EqAll));
+        assert_eq!(eq_widget(54, 55, false), Widget::Title);
     }
 
     #[test]
