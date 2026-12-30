@@ -3,7 +3,7 @@
 pub mod formats;
 pub mod metadata;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,6 +29,17 @@ impl Entry {
     }
 }
 
+/// Changes that can be undone.
+const UNDO_LEVELS: usize = 100;
+
+/// What the list was before a change.
+#[derive(Debug)]
+struct Before {
+    order: Vec<u64>,
+    /// Entries that the change removed.
+    removed: Vec<Entry>,
+}
+
 #[derive(Debug, Default)]
 pub struct Playlist {
     entries: Vec<Entry>,
@@ -41,6 +52,10 @@ pub struct Playlist {
     shuffled: Vec<u64>,
     /// The order that comes after, when the list repeats.
     shuffled_next: Vec<u64>,
+    /// The last change is at the end.
+    undo: Vec<Before>,
+    /// Entries removed since the start of the change in progress.
+    removed: Vec<Entry>,
 }
 
 /// Direction in the list.
@@ -77,6 +92,60 @@ impl Playlist {
 
     fn index(&self, id: u64) -> Option<usize> {
         self.entries.iter().position(|entry| entry.id == id)
+    }
+
+    /// Makes a change that `undo` takes back as a whole.
+    pub fn edit<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let order: Vec<u64> = self.entries.iter().map(|entry| entry.id).collect();
+        self.removed.clear();
+        let result = change(self);
+        let removed = std::mem::take(&mut self.removed);
+        if !self
+            .entries
+            .iter()
+            .map(|entry| entry.id)
+            .eq(order.iter().copied())
+        {
+            if self.undo.len() == UNDO_LEVELS {
+                self.undo.remove(0);
+            }
+            self.undo.push(Before { order, removed });
+        }
+        result
+    }
+
+    /// Takes back the last change. Entries that come back are selected: this returns their place.
+    /// `None` when there is nothing to undo.
+    pub fn undo(&mut self) -> Option<Vec<usize>> {
+        let before = self.undo.pop()?;
+        let back: HashSet<u64> = before.removed.iter().map(|entry| entry.id).collect();
+        let entries = std::mem::take(&mut self.entries).into_iter();
+        let mut known: HashMap<u64, Entry> = entries
+            .chain(before.removed)
+            .map(|entry| (entry.id, entry))
+            .collect();
+        let order = before.order.iter();
+        self.entries = order.filter_map(|id| known.remove(id)).collect();
+        let places = self.entries.iter().enumerate();
+        let places: Vec<usize> = places
+            .filter(|(_, entry)| back.contains(&entry.id))
+            .map(|(index, _)| index)
+            .collect();
+        if back.is_empty() {
+            let left: HashSet<u64> = self.entries.iter().map(|entry| entry.id).collect();
+            self.selected.retain(|id| left.contains(id));
+        } else {
+            self.selected = back;
+        }
+        self.anchor = None;
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        Some(places)
+    }
+
+    /// Nothing can be undone anymore.
+    pub fn forget_changes(&mut self) {
+        self.undo.clear();
     }
 
     /// Adds files, folders with all they contain, and the content of playlists. Returns the
@@ -125,12 +194,14 @@ impl Playlist {
     }
 
     fn retain(&mut self, keep: impl Fn(&Entry, bool) -> bool) {
-        let selected = std::mem::take(&mut self.selected);
-        self.entries
-            .retain(|entry| keep(entry, selected.contains(&entry.id)));
-        self.selected = selected;
-        self.selected
-            .retain(|id| self.entries.iter().any(|entry| entry.id == *id));
+        let entries = std::mem::take(&mut self.entries).into_iter();
+        let (kept, removed): (Vec<_>, Vec<_>) =
+            entries.partition(|entry| keep(entry, self.selected.contains(&entry.id)));
+        for entry in &removed {
+            self.selected.remove(&entry.id);
+        }
+        self.entries = kept;
+        self.removed.extend(removed);
         self.anchor = None;
         self.shuffled.clear();
         self.shuffled_next.clear();
@@ -398,6 +469,38 @@ mod tests {
         list.remove_selected();
         assert_eq!(list.entries().len(), 2);
         assert!(list.selected.is_empty());
+    }
+
+    fn ids(list: &Playlist) -> Vec<u64> {
+        list.entries().iter().map(|entry| entry.id).collect()
+    }
+
+    #[test]
+    fn undoes_changes_one_by_one() {
+        let mut list = list(4);
+        assert_eq!(list.undo(), None);
+        list.set_current(2);
+        list.click(1, false, false);
+        list.click(2, false, true);
+        list.edit(Playlist::remove_selected);
+        list.edit(Playlist::reverse);
+        // Nothing changes: this is not a level.
+        list.edit(Playlist::remove_selected);
+        list.edit(|list| {
+            list.clear();
+            list.add(Path::new("new.mp3"))
+        });
+        assert_eq!(ids(&list), [5]);
+        assert_eq!(list.undo(), Some(vec![0, 1]));
+        assert_eq!(ids(&list), [4, 1]);
+        assert_eq!(list.undo(), Some(vec![]));
+        assert_eq!(ids(&list), [1, 4]);
+        assert!(list.current().is_none());
+        assert_eq!(list.undo(), Some(vec![1, 2]));
+        assert_eq!(ids(&list), [1, 2, 3, 4]);
+        assert_eq!(list.current_index(), Some(1));
+        assert!(list.is_selected(2) && list.is_selected(3) && !list.is_selected(1));
+        assert_eq!(list.undo(), None);
     }
 
     #[test]

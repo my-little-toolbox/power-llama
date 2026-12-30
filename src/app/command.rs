@@ -65,6 +65,8 @@ pub enum Command {
     SortByPath,
     Reverse,
     Randomize,
+    /// The last change of the playlist.
+    Undo,
 
     ToggleEqualizerOn,
     ToggleEqualizerAuto,
@@ -192,6 +194,7 @@ impl App {
             Command::SortByPath => self.edit_playlist(|list| list.sort_by_path()),
             Command::Reverse => self.edit_playlist(|list| list.reverse()),
             Command::Randomize => self.edit_playlist(|list| list.randomize()),
+            Command::Undo => self.undo(),
 
             Command::ToggleEqualizerOn => {
                 self.config.equalizer.on ^= true;
@@ -282,8 +285,25 @@ impl App {
     }
 
     fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
-        edit(&mut self.playlist);
+        self.playlist.edit(edit);
         self.playlist_changed = true;
+    }
+
+    fn undo(&mut self) {
+        let Some(back) = self.playlist.undo() else {
+            self.show(self.i18n.text("display-no-undo"));
+            return;
+        };
+        self.playlist_changed = true;
+        // Those removed before they were read.
+        for entry in back.iter().map(|&index| &self.playlist.entries()[index]) {
+            if entry.seconds.is_none() {
+                self.reader.request(entry.id, &entry.path);
+            }
+        }
+        if let Some(first) = back.first() {
+            self.reveal(*first);
+        }
     }
 
     /// The current entry, or else the first selected one, or the first.

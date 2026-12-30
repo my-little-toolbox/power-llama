@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- `Ctrl+Z` in the playlist, also in the MISC > SORT menu, takes back the last changes: files that were
+  removed, added or sorted, and a list that another one replaced.
+
 ## [0.4.1] - 2026-12-30
 
 - Always on top also applies to the main window after a launch (X11): only the equalizer and the

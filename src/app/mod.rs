@@ -254,6 +254,8 @@ impl App {
         }
         if music.is_empty() {
             app.add(&[app.folders.playlist_file()]);
+            // That of the last time is where changes start.
+            app.playlist.forget_changes();
             app.playlist_changed = false;
         } else {
             app.open(&music);
@@ -277,20 +279,25 @@ impl App {
 
     /// Replaces the playlist and plays it.
     fn open(&mut self, paths: &[PathBuf]) {
-        self.playlist.clear();
         self.scroll = 0;
-        if self.add(paths) > 0 {
+        let count = self.add_with(paths, |list| list.clear());
+        if count > 0 {
             let first = self.playlist.entries()[0].id;
             self.play(first);
         }
     }
 
     fn add(&mut self, paths: &[PathBuf]) -> usize {
-        let count = paths
-            .iter()
-            .filter(|path| path.exists())
-            .map(|path| self.playlist.add(path))
-            .sum();
+        self.add_with(paths, |_| {})
+    }
+
+    /// `prepare` changes the list first: both are undone together.
+    fn add_with(&mut self, paths: &[PathBuf], prepare: impl FnOnce(&mut Playlist)) -> usize {
+        let paths = paths.iter().filter(|path| path.exists());
+        let count = self.playlist.edit(|list| {
+            prepare(list);
+            paths.map(|path| list.add(path)).sum()
+        });
         let entries = self.playlist.entries();
         for entry in &entries[entries.len() - count..] {
             self.reader.request(entry.id, &entry.path);
