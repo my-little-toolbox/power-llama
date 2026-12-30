@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - REM > MISC opens a menu, which removes duplicates or missing files.
 - The MISC > OPTS menu sets the size of the font of the playlist, from 8 to 24.
 - MISC > OPTS saves the playlist as a web page, which opens in the browser.
+- Long playlists on a slow disk or a network: the titles of the lines on the screen are read first, and
+  those that were read are kept at the next launch.
 - Files dropped on the playlist go where the pointer is, and no longer to the end (not on Wayland).
 
 ## [0.4.1] - 2026-12-30

@@ -49,8 +49,9 @@ fn decode(bytes: &[u8]) -> String {
 /// Paths are relative to the playlist, and those written by Windows have backslashes.
 fn resolve(folder: &Path, path: &Path) -> PathBuf {
     let direct = folder.join(path);
-    if cfg!(not(windows)) && !direct.exists() {
-        let unix = folder.join(path.to_string_lossy().replace('\\', "/"));
+    let text = path.to_string_lossy();
+    if cfg!(not(windows)) && text.contains('\\') && !direct.exists() {
+        let unix = folder.join(text.replace('\\', "/"));
         if unix.exists() {
             return unix;
         }
@@ -113,6 +114,8 @@ pub fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
         let relative = entry.path.strip_prefix(folder).unwrap_or(&entry.path);
         relative.to_string_lossy().into_owned()
     };
+    // Some tags have several lines.
+    let title = |entry: &Entry| entry.title.replace(char::is_control, " ");
     let seconds = |entry: &Entry| entry.seconds.map_or(-1, |s| s as i64);
     let is_pls = path
         .extension()
@@ -123,14 +126,14 @@ pub fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
         for (i, entry) in entries.iter().enumerate() {
             let n = i + 1;
             text += &format!("File{n}={}\n", name(entry));
-            text += &format!("Title{n}={}\n", entry.title);
+            text += &format!("Title{n}={}\n", title(entry));
             text += &format!("Length{n}={}\n", seconds(entry));
         }
         text += &format!("NumberOfEntries={}\nVersion=2\n", entries.len());
     } else {
         text += "#EXTM3U\n";
         for entry in entries {
-            text += &format!("#EXTINF:{},{}\n", seconds(entry), entry.title);
+            text += &format!("#EXTINF:{},{}\n", seconds(entry), title(entry));
             text += &format!("{}\n", name(entry));
         }
     }
@@ -171,9 +174,10 @@ mod tests {
         let entries = [Entry {
             id: 1,
             path: folder.join("a.mp3"),
-            title: "A".to_owned(),
+            title: "A\nB".to_owned(),
             album: None,
             seconds: Some(61),
+            read: false,
         }];
         for name in ["list.m3u8", "list.pls"] {
             let path = folder.join(name);
@@ -185,7 +189,7 @@ mod tests {
             );
             let read = read(&path).unwrap();
             assert_eq!(read[0].path, entries[0].path);
-            assert_eq!(read[0].title.as_deref(), Some("A"));
+            assert_eq!(read[0].title.as_deref(), Some("A B"));
             assert_eq!(read[0].seconds, Some(61));
         }
         fs::remove_dir_all(&folder).unwrap();

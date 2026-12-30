@@ -47,6 +47,7 @@ mod tests {
             title: title.to_owned(),
             album: None,
             seconds,
+            read: false,
         };
         let entries = [entry("Tom & <b>Jerry</b>", Some(65)), entry("Été", None)];
         let page = page(&entries, "fr", "Liste", "2 fichiers");

@@ -198,9 +198,6 @@ impl App {
             Command::EditEntry => self.open_editor(),
             Command::SetPath(id, path) => {
                 self.edit_playlist(|list| list.set_path(id, &path));
-                if let Some(entry) = self.playlist.entry(id) {
-                    self.reader.request(id, &entry.path);
-                }
             }
             Command::SelectAll => self.playlist.select_all(),
             Command::SelectNone => self.playlist.select_none(),
@@ -307,6 +304,7 @@ impl App {
     fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
         self.playlist.edit(edit);
         self.playlist_changed = true;
+        self.reader.read_later(self.playlist.unknown());
     }
 
     fn undo(&mut self) {
@@ -315,12 +313,7 @@ impl App {
             return;
         };
         self.playlist_changed = true;
-        // Those removed before they were read.
-        for entry in back.iter().map(|&index| &self.playlist.entries()[index]) {
-            if entry.seconds.is_none() {
-                self.reader.request(entry.id, &entry.path);
-            }
-        }
+        self.reader.read_later(self.playlist.unknown());
         if let Some(first) = back.first() {
             self.reveal(*first);
         }

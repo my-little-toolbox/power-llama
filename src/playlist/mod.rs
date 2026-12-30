@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::audio::is_audio;
+use metadata::Job;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -19,9 +20,16 @@ pub struct Entry {
     /// Once the file was read.
     pub album: Option<String>,
     pub seconds: Option<u64>,
+    /// Its file was read, since the program started.
+    pub read: bool,
 }
 
 impl Entry {
+    /// To read its file.
+    pub fn job(&self) -> Job {
+        (self.id, self.path.clone())
+    }
+
     /// Many albums have the same name: those of a same one are in the same folder.
     pub fn same_album(&self, other: &Self) -> bool {
         self.album.is_some()
@@ -174,17 +182,33 @@ impl Playlist {
             path,
             album: None,
             seconds,
+            read: false,
         });
     }
 
-    pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) {
-        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
-            entry.seconds = metadata.seconds.or(entry.seconds);
-            entry.album.clone_from(&metadata.album);
-            if metadata.title.is_some() {
-                entry.title = metadata.display_title(&entry.path);
-            }
+    /// What a file says. Returns whether its line changes.
+    pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        let before = (entry.title.clone(), entry.seconds);
+        entry.read = true;
+        entry.seconds = metadata.seconds.or(entry.seconds);
+        entry.album.clone_from(&metadata.album);
+        if metadata.title.is_some() {
+            entry.title = metadata.display_title(&entry.path);
         }
+        before != (entry.title.clone(), entry.seconds)
+    }
+
+    /// Entries of which nothing is known. For the others, what the playlist file said is enough
+    /// until they are on the screen.
+    pub fn unknown(&self) -> Vec<Job> {
+        let entries = self.entries.iter();
+        entries
+            .filter(|entry| !entry.read && entry.seconds.is_none())
+            .map(Entry::job)
+            .collect()
     }
 
     pub fn clear(&mut self) {
@@ -249,6 +273,7 @@ impl Playlist {
             path,
             album: None,
             seconds: None,
+            read: false,
         };
         self.changed.push(std::mem::replace(entry, new));
     }
@@ -431,10 +456,18 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
         let Ok(entries) = fs::read_dir(folder) else {
             return;
         };
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        // Asking about each file would be slow on a network. The folder knows, but for links.
+        let is_folder = |entry: &fs::DirEntry| match entry.file_type() {
+            Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+            _ => entry.path().is_dir(),
+        };
+        let mut paths: Vec<(PathBuf, bool)> = entries
+            .flatten()
+            .map(|entry| (entry.path(), is_folder(&entry)))
+            .collect();
         paths.sort();
-        for path in paths {
-            if path.is_dir() {
+        for (path, is_folder) in paths {
+            if is_folder {
                 if depth < 16 {
                     visit(&path, depth + 1, files);
                 }
@@ -580,6 +613,24 @@ mod tests {
         assert_eq!(list.current_index(), Some(1));
         assert!(list.is_selected(2) && list.is_selected(3) && !list.is_selected(1));
         assert_eq!(list.undo(), None);
+    }
+
+    #[test]
+    fn only_reads_what_the_playlist_does_not_say() {
+        let mut list = Playlist::default();
+        list.push("a.mp3".into(), Some("A".to_owned()), Some(60));
+        list.push("b.mp3".into(), Some("b".to_owned()), None);
+        list.push("c.mp3".into(), None, None);
+        assert_eq!(list.unknown(), [(2, "b.mp3".into()), (3, "c.mp3".into())]);
+        let metadata = metadata::Metadata {
+            title: Some("B".to_owned()),
+            ..Default::default()
+        };
+        assert!(list.set_metadata(2, &metadata));
+        assert!(!list.set_metadata(2, &metadata));
+        // Nothing to learn from it: not read again.
+        assert!(!list.set_metadata(3, &metadata::Metadata::default()));
+        assert_eq!(list.unknown(), []);
     }
 
     #[test]
