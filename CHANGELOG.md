@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-30
+
 - Linux: play through the sound server (PipeWire or PulseAudio), so through the output chosen in the
   desktop, instead of taking the first sound card.
 - Linux: a smaller sound buffer, so that pause, seek, volume and equalizer are heard sooner.
