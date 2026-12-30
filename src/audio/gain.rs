@@ -340,10 +340,11 @@ mod tests {
     /// Writes the texts in the tag of a copy of a fixture, and reads them back.
     fn read_back(name: &str, kind: TagType, texts: &[(ItemKey, &str)]) -> Gains {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let path = std::env::temp_dir().join(format!(
-            "power-llama-{}-{kind:?}-{name}",
-            std::process::id()
-        ));
+        // Tests run at the same time: each copy has its own name.
+        static COPIES: AtomicU64 = AtomicU64::new(0);
+        let copy = COPIES.fetch_add(1, Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("power-llama-{}-{copy}-{name}", std::process::id()));
         std::fs::copy(fixtures.join(name), &path).unwrap();
         let mut file = lofty::read_from_path(&path).unwrap();
         let mut tag = Tag::new(kind);

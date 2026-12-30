@@ -72,8 +72,10 @@ cargo run --example export_skin -- my-skin
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |
 | `Delete` | remove from the playlist | `Alt+W` | main window |
 | `Alt+S`, `Alt+F` | skin browser, menu | `Shift+V` | fade out, then stop |
-| `Ctrl+Z`, `Ctrl+B` | start, end of the playlist | `Ctrl+V` | stop after the current track |
-| `Ctrl+J` | jump to a time (`1:30` or `90`) | | |
+| `Ctrl+Z`, `Ctrl+B` | start (undo in the playlist), end of the playlist | `Ctrl+V` | stop after the current track |
+| `Ctrl+J` | jump to a time (`1:30` or `90`) | `Alt+↑` `Alt+↓` | move the selected lines of the playlist |
+| `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
+| `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 
 ## Development
 

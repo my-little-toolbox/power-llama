@@ -1,14 +1,18 @@
 //! The list of files to play, its selection, and what comes next.
 
 pub mod formats;
+pub mod html;
 pub mod metadata;
+pub mod search;
+pub mod tags;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::audio::is_audio;
+use metadata::Job;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -18,15 +22,33 @@ pub struct Entry {
     /// Once the file was read.
     pub album: Option<String>,
     pub seconds: Option<u64>,
+    /// Its file was read, since the program started.
+    pub read: bool,
 }
 
 impl Entry {
+    /// To read its file.
+    pub fn job(&self) -> Job {
+        (self.id, self.path.clone())
+    }
+
     /// Many albums have the same name: those of a same one are in the same folder.
     pub fn same_album(&self, other: &Self) -> bool {
         self.album.is_some()
             && self.album == other.album
             && self.path.parent() == other.path.parent()
     }
+}
+
+/// Changes that can be undone.
+const UNDO_LEVELS: usize = 100;
+
+/// What the list was before a change.
+#[derive(Debug)]
+struct Before {
+    order: Vec<u64>,
+    /// Entries that the change removed or modified.
+    changed: Vec<Entry>,
 }
 
 #[derive(Debug, Default)]
@@ -41,6 +63,14 @@ pub struct Playlist {
     shuffled: Vec<u64>,
     /// The order that comes after, when the list repeats.
     shuffled_next: Vec<u64>,
+    /// What plays before the rest, in this order.
+    queue: Vec<u64>,
+    /// Changes with the entries and their titles.
+    version: u64,
+    /// The last change is at the end.
+    undo: Vec<Before>,
+    /// As they were, the entries removed or modified by the change in progress.
+    changed: Vec<Entry>,
 }
 
 /// Direction in the list.
@@ -63,12 +93,59 @@ impl Playlist {
         self.index(self.current?)
     }
 
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Adds an entry to the queue, or removes it.
+    pub fn toggle_queued(&mut self, id: u64) {
+        match self.queued(id) {
+            Some(place) => _ = self.queue.remove(place),
+            None => self.queue.push(id),
+        }
+    }
+
+    /// Place of an entry in the queue.
+    pub fn queued(&self, id: u64) -> Option<usize> {
+        self.queue.iter().position(|queued| *queued == id)
+    }
+
+    /// The selection joins the queue, or leaves it when it is already all there.
+    pub fn toggle_selected_queued(&mut self) {
+        let selected = self.entries.iter().map(|entry| entry.id);
+        let selected: Vec<u64> = selected.filter(|id| self.is_selected(*id)).collect();
+        let all = selected.iter().all(|id| self.queued(*id).is_some());
+        for id in selected {
+            if all || self.queued(id).is_none() {
+                self.toggle_queued(id);
+            }
+        }
+    }
+
     pub fn set_current(&mut self, id: u64) {
+        if let Some(place) = self.queued(id) {
+            self.queue.remove(place);
+            self.bring_forward(id);
+        }
         let ended = self.current.is_some() && self.shuffled.last() == self.current.as_ref();
         if ended && self.shuffled_next.first() == Some(&id) {
             self.shuffled = std::mem::take(&mut self.shuffled_next);
         }
         self.current = Some(id);
+    }
+
+    /// Puts an entry just after the current one in the order of the shuffle: those that it jumps over
+    /// still come.
+    fn bring_forward(&mut self, id: u64) {
+        if self.current == Some(id) {
+            return;
+        }
+        let place = |list: &Self, id| list.shuffled.iter().position(|other| *other == id);
+        if let Some(from) = place(self, id) {
+            self.shuffled.remove(from);
+            let after = self.current.and_then(|current| place(self, current));
+            self.shuffled.insert(after.map_or(0, |at| at + 1), id);
+        }
     }
 
     pub fn entry(&self, id: u64) -> Option<&Entry> {
@@ -77,6 +154,61 @@ impl Playlist {
 
     fn index(&self, id: u64) -> Option<usize> {
         self.entries.iter().position(|entry| entry.id == id)
+    }
+
+    /// Makes a change that `undo` takes back as a whole.
+    pub fn edit<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let order: Vec<u64> = self.entries.iter().map(|entry| entry.id).collect();
+        self.changed.clear();
+        let result = change(self);
+        let changed = std::mem::take(&mut self.changed);
+        let order_now = self.entries.iter().map(|entry| entry.id);
+        if !changed.is_empty() || !order_now.eq(order.iter().copied()) {
+            if self.undo.len() == UNDO_LEVELS {
+                self.undo.remove(0);
+            }
+            self.undo.push(Before { order, changed });
+            self.version += 1;
+        }
+        result
+    }
+
+    /// Takes back the last change. Entries that come back are selected: this returns their place.
+    /// `None` when there is nothing to undo.
+    pub fn undo(&mut self) -> Option<Vec<usize>> {
+        let before = self.undo.pop()?;
+        let back: HashSet<u64> = before.changed.iter().map(|entry| entry.id).collect();
+        let entries = std::mem::take(&mut self.entries).into_iter();
+        let mut known: HashMap<u64, Entry> = entries
+            // After the others: what they were replaces what they are.
+            .chain(before.changed)
+            .map(|entry| (entry.id, entry))
+            .collect();
+        let order = before.order.iter();
+        self.entries = order.filter_map(|id| known.remove(id)).collect();
+        let places = self.entries.iter().enumerate();
+        let places: Vec<usize> = places
+            .filter(|(_, entry)| back.contains(&entry.id))
+            .map(|(index, _)| index)
+            .collect();
+        if back.is_empty() {
+            let left: HashSet<u64> = self.entries.iter().map(|entry| entry.id).collect();
+            self.selected.retain(|id| left.contains(id));
+        } else {
+            self.selected = back;
+        }
+        let left: HashSet<u64> = self.entries.iter().map(|entry| entry.id).collect();
+        self.queue.retain(|id| left.contains(id));
+        self.version += 1;
+        self.anchor = None;
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        Some(places)
+    }
+
+    /// Nothing can be undone anymore.
+    pub fn forget_changes(&mut self) {
+        self.undo.clear();
     }
 
     /// Adds files, folders with all they contain, and the content of playlists. Returns the
@@ -107,17 +239,43 @@ impl Playlist {
             path,
             album: None,
             seconds,
+            read: false,
         });
     }
 
-    pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) {
-        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
-            entry.seconds = metadata.seconds.or(entry.seconds);
-            entry.album.clone_from(&metadata.album);
-            if metadata.title.is_some() {
-                entry.title = metadata.display_title(&entry.path);
-            }
+    /// What a file says. Returns whether its line changes.
+    pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        let before = (entry.title.clone(), entry.seconds);
+        entry.read = true;
+        entry.seconds = metadata.seconds.or(entry.seconds);
+        entry.album.clone_from(&metadata.album);
+        if metadata.title.is_some() {
+            entry.title = metadata.display_title(&entry.path);
         }
+        let changed = before != (entry.title.clone(), entry.seconds);
+        self.version += u64::from(changed);
+        changed
+    }
+
+    /// The title of an entry is that of its file again, until its tags are read.
+    pub fn forget_title(&mut self, id: u64) {
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
+            entry.title = metadata::file_title(&entry.path);
+            self.version += 1;
+        }
+    }
+
+    /// Entries of which nothing is known. For the others, what the playlist file said is enough
+    /// until they are on the screen.
+    pub fn unknown(&self) -> Vec<Job> {
+        let entries = self.entries.iter();
+        entries
+            .filter(|entry| !entry.read && entry.seconds.is_none())
+            .map(Entry::job)
+            .collect()
     }
 
     pub fn clear(&mut self) {
@@ -125,12 +283,16 @@ impl Playlist {
     }
 
     fn retain(&mut self, keep: impl Fn(&Entry, bool) -> bool) {
-        let selected = std::mem::take(&mut self.selected);
-        self.entries
-            .retain(|entry| keep(entry, selected.contains(&entry.id)));
-        self.selected = selected;
-        self.selected
-            .retain(|id| self.entries.iter().any(|entry| entry.id == *id));
+        let entries = std::mem::take(&mut self.entries).into_iter();
+        let (kept, removed): (Vec<_>, Vec<_>) =
+            entries.partition(|entry| keep(entry, self.selected.contains(&entry.id)));
+        for entry in &removed {
+            self.selected.remove(&entry.id);
+        }
+        let gone: HashSet<u64> = removed.iter().map(|entry| entry.id).collect();
+        self.queue.retain(|id| !gone.contains(id));
+        self.entries = kept;
+        self.changed.extend(removed);
         self.anchor = None;
         self.shuffled.clear();
         self.shuffled_next.clear();
@@ -146,6 +308,48 @@ impl Playlist {
 
     pub fn remove_missing(&mut self) {
         self.retain(|entry, _| entry.path.exists());
+    }
+
+    /// Keeps a single entry for each file: the current one, or else the first.
+    pub fn remove_duplicates(&mut self) {
+        let current = self.current().cloned();
+        let mut seen = HashSet::new();
+        let twice: HashSet<u64> = self
+            .entries
+            .iter()
+            .filter(|entry| match &current {
+                Some(current) if current.path == entry.path => current.id != entry.id,
+                _ => !seen.insert(&entry.path),
+            })
+            .map(|entry| entry.id)
+            .collect();
+        self.retain(|entry, _| !twice.contains(&entry.id));
+    }
+
+    /// Gives another file to an entry. A relative path starts from the folder of the old one.
+    pub fn set_path(&mut self, id: u64, path: &Path) {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return;
+        };
+        let folder = entry.path.parent().unwrap_or(Path::new(""));
+        let path = folder.join(path);
+        if path == entry.path {
+            return;
+        }
+        let new = Entry {
+            id,
+            title: metadata::file_title(&path),
+            path,
+            album: None,
+            seconds: None,
+            read: false,
+        };
+        self.changed.push(std::mem::replace(entry, new));
+    }
+
+    /// The first selected entry.
+    pub fn selected(&self) -> Option<&Entry> {
+        self.entries.iter().find(|entry| self.is_selected(entry.id))
     }
 
     pub fn is_selected(&self, id: u64) -> bool {
@@ -209,6 +413,46 @@ impl Playlist {
         self.anchor = None;
     }
 
+    /// Moves the selected entries by a number of lines, together: none passes the ends of the list.
+    /// Returns how far they went.
+    pub fn move_selected(&mut self, by: isize) -> isize {
+        let is_selected = |entry: &Entry| self.selected.contains(&entry.id);
+        let first = self.entries.iter().position(is_selected);
+        let last = self.entries.iter().rposition(is_selected);
+        let Some((first, last)) = first.zip(last) else {
+            return 0;
+        };
+        let count = self.entries.len();
+        let by = by.clamp(-(first as isize), (count - 1 - last) as isize);
+        if by == 0 {
+            return 0;
+        }
+        let mut places: Vec<Option<Entry>> = Vec::new();
+        places.resize_with(count, || None);
+        let mut others = Vec::new();
+        for (index, entry) in std::mem::take(&mut self.entries).into_iter().enumerate() {
+            if self.selected.contains(&entry.id) {
+                places[index.saturating_add_signed(by)] = Some(entry);
+            } else {
+                others.push(entry);
+            }
+        }
+        let mut others = others.into_iter();
+        let filled = places
+            .into_iter()
+            .map(|place| place.or_else(|| others.next()));
+        self.entries = filled.flatten().collect();
+        let anchor = self.anchor.map(|at| at.saturating_add_signed(by));
+        self.anchor = anchor.map(|at| at.min(count - 1));
+        by
+    }
+
+    /// Moves the `count` last entries before the one at `index`.
+    pub fn move_last(&mut self, count: usize, index: usize) {
+        self.entries[index..].rotate_right(count);
+        self.anchor = None;
+    }
+
     /// Duration of the selection and of the whole list, in seconds.
     pub fn durations(&self) -> (u64, u64) {
         let total = |only_selected: bool| {
@@ -226,6 +470,11 @@ impl Playlist {
     pub fn neighbor(&mut self, step: Step, random: bool, repeat: bool) -> Option<u64> {
         if self.entries.is_empty() {
             return None;
+        }
+        if step == Step::Next
+            && let Some(id) = self.queue.first()
+        {
+            return Some(*id);
         }
         if random && self.shuffled.len() != self.entries.len() {
             self.shuffled = self.entries.iter().map(|entry| entry.id).collect();
@@ -281,10 +530,18 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
         let Ok(entries) = fs::read_dir(folder) else {
             return;
         };
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+        // Asking about each file would be slow on a network. The folder knows, but for links.
+        let is_folder = |entry: &fs::DirEntry| match entry.file_type() {
+            Ok(kind) if !kind.is_symlink() => kind.is_dir(),
+            _ => entry.path().is_dir(),
+        };
+        let mut paths: Vec<(PathBuf, bool)> = entries
+            .flatten()
+            .map(|entry| (entry.path(), is_folder(&entry)))
+            .collect();
         paths.sort();
-        for path in paths {
-            if path.is_dir() {
+        for (path, is_folder) in paths {
+            if is_folder {
                 if depth < 16 {
                     visit(&path, depth + 1, files);
                 }
@@ -364,6 +621,50 @@ mod tests {
     }
 
     #[test]
+    fn the_queue_plays_first() {
+        let mut list = list(5);
+        list.set_current(1);
+        list.click(3, false, false);
+        list.click(1, true, false);
+        list.toggle_selected_queued();
+        list.toggle_queued(5);
+        list.toggle_queued(4);
+        assert_eq!(
+            [2, 5, 4, 3].map(|id| list.queued(id)),
+            [Some(0), Some(1), None, None]
+        );
+        for id in [2, 5] {
+            assert_eq!(list.neighbor(Step::Next, false, false), Some(id));
+            list.set_current(id);
+        }
+        // Then the list goes on from there.
+        assert_eq!(list.neighbor(Step::Next, false, false), None);
+        list.toggle_queued(3);
+        list.click(2, false, false);
+        list.remove_selected();
+        assert_eq!(list.neighbor(Step::Next, false, false), None);
+    }
+
+    #[test]
+    fn shuffle_plays_everything_once_with_a_queue() {
+        let mut list = list(20);
+        list.set_current(7);
+        list.neighbor(Step::Next, true, false);
+        let mut played = vec![7];
+        while let Some(id) = list.neighbor(Step::Next, true, false) {
+            played.push(id);
+            list.set_current(id);
+            if played.len() == 5 {
+                let left: Vec<u64> = (1..=20).filter(|id| !played.contains(id)).collect();
+                list.toggle_queued(left[3]);
+                list.toggle_queued(left[9]);
+            }
+        }
+        assert_eq!(played.len(), 20);
+        assert_eq!(played.iter().collect::<HashSet<_>>().len(), 20);
+    }
+
+    #[test]
     fn knows_the_files_of_an_album() {
         let mut list = Playlist::default();
         for path in ["a/1.mp3", "a/2.mp3", "b/1.mp3"] {
@@ -398,6 +699,107 @@ mod tests {
         list.remove_selected();
         assert_eq!(list.entries().len(), 2);
         assert!(list.selected.is_empty());
+    }
+
+    fn ids(list: &Playlist) -> Vec<u64> {
+        list.entries().iter().map(|entry| entry.id).collect()
+    }
+
+    #[test]
+    fn undoes_changes_one_by_one() {
+        let mut list = list(4);
+        assert_eq!(list.undo(), None);
+        list.set_current(2);
+        list.click(1, false, false);
+        list.click(2, false, true);
+        list.edit(Playlist::remove_selected);
+        list.edit(Playlist::reverse);
+        // Nothing changes: this is not a level.
+        list.edit(Playlist::remove_selected);
+        list.edit(|list| {
+            list.clear();
+            list.add(Path::new("new.mp3"))
+        });
+        assert_eq!(ids(&list), [5]);
+        assert_eq!(list.undo(), Some(vec![0, 1]));
+        assert_eq!(ids(&list), [4, 1]);
+        assert_eq!(list.undo(), Some(vec![]));
+        assert_eq!(ids(&list), [1, 4]);
+        assert!(list.current().is_none());
+        assert_eq!(list.undo(), Some(vec![1, 2]));
+        assert_eq!(ids(&list), [1, 2, 3, 4]);
+        assert_eq!(list.current_index(), Some(1));
+        assert!(list.is_selected(2) && list.is_selected(3) && !list.is_selected(1));
+        assert_eq!(list.undo(), None);
+    }
+
+    #[test]
+    fn only_reads_what_the_playlist_does_not_say() {
+        let mut list = Playlist::default();
+        list.push("a.mp3".into(), Some("A".to_owned()), Some(60));
+        list.push("b.mp3".into(), Some("b".to_owned()), None);
+        list.push("c.mp3".into(), None, None);
+        assert_eq!(list.unknown(), [(2, "b.mp3".into()), (3, "c.mp3".into())]);
+        let metadata = metadata::Metadata {
+            title: Some("B".to_owned()),
+            ..Default::default()
+        };
+        assert!(list.set_metadata(2, &metadata));
+        assert!(!list.set_metadata(2, &metadata));
+        // Nothing to learn from it: not read again.
+        assert!(!list.set_metadata(3, &metadata::Metadata::default()));
+        assert_eq!(list.unknown(), []);
+    }
+
+    #[test]
+    fn changes_the_file_of_an_entry() {
+        let mut list = Playlist::default();
+        list.add(Path::new("music/a.mp3"));
+        list.edit(|list| list.set_path(1, Path::new("a.mp3")));
+        assert_eq!(list.undo(), None);
+        list.edit(|list| list.set_path(1, Path::new("b.mp3")));
+        assert_eq!(list.entries()[0].path, Path::new("music/b.mp3"));
+        assert_eq!(list.entries()[0].title, "b");
+        assert_eq!(list.undo(), Some(vec![0]));
+        assert_eq!(list.entries()[0].path, Path::new("music/a.mp3"));
+    }
+
+    #[test]
+    fn removes_duplicates_but_not_what_plays() {
+        let mut list = Playlist::default();
+        for path in ["a", "b", "a", "b", "c", "b"] {
+            list.add(Path::new(path));
+        }
+        list.set_current(4);
+        list.edit(Playlist::remove_duplicates);
+        assert_eq!(ids(&list), [1, 4, 5]);
+        list.undo();
+        assert_eq!(ids(&list), [1, 2, 3, 4, 5, 6]);
+    }
+
+    #[test]
+    fn moves_the_selection_together() {
+        let mut list = list(6);
+        for index in [1, 3] {
+            list.click(index, true, false);
+        }
+        assert_eq!(list.move_selected(1), 1);
+        assert_eq!(ids(&list), [1, 3, 2, 5, 4, 6]);
+        // Up to the end, with the same space between them.
+        assert_eq!(list.move_selected(5), 1);
+        assert_eq!(ids(&list), [1, 3, 5, 2, 6, 4]);
+        assert_eq!(list.move_selected(1), 0);
+        assert_eq!(list.move_selected(-9), -3);
+        assert_eq!(ids(&list), [2, 1, 4, 3, 5, 6]);
+        list.select_none();
+        assert_eq!(list.move_selected(1), 0);
+    }
+
+    #[test]
+    fn puts_new_entries_inside() {
+        let mut list = list(5);
+        list.move_last(2, 1);
+        assert_eq!(ids(&list), [1, 4, 5, 2, 3]);
     }
 
     #[test]

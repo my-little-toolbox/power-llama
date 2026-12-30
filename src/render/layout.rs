@@ -174,11 +174,17 @@ pub struct PlaylistSize {
     pub width: i32,
     pub height: i32,
     pub shade: bool,
+    /// Height of a line.
+    pub row: i32,
 }
 
-pub const ROW_HEIGHT: i32 = 13;
+/// Around the text of a line of the playlist, whose usual size is 10.
+const ROW_SPACE: i32 = 3;
+pub const PLAYLIST_FONT: u32 = 10;
 const LIST_TOP: i32 = 20;
 const BOTTOM: i32 = 38;
+/// Width of the part of the bottom that has the visualizer.
+pub const VISUALIZER_ROOM: i32 = 75;
 const STEP_X: i32 = 25;
 const STEP_Y: i32 = 29;
 
@@ -193,6 +199,15 @@ impl PlaylistSize {
                 HEIGHT + steps_y.clamp(0, 60) * STEP_Y
             },
             shade,
+            row: PLAYLIST_FONT as i32 + ROW_SPACE,
+        }
+    }
+
+    /// With the lines of a size of font.
+    pub fn with_font(self, size: u32) -> Self {
+        Self {
+            row: size as i32 + ROW_SPACE,
+            ..self
         }
     }
 
@@ -213,12 +228,24 @@ impl PlaylistSize {
 
     /// Number of whole lines.
     pub fn rows(&self) -> usize {
-        ((self.list().h - 3) / ROW_HEIGHT).max(0) as usize
+        ((self.list().h - 3) / self.row).max(0) as usize
     }
 
     pub fn row(&self, row: i32) -> Rect {
         let list = self.list();
-        Rect::new(list.x, list.y + 2 + row * ROW_HEIGHT, list.w, ROW_HEIGHT)
+        Rect::new(list.x, list.y + 2 + row * self.row, list.w, self.row)
+    }
+
+    /// Line at a height of the window. Negative above the list.
+    pub fn row_at(&self, y: i32) -> i32 {
+        (y - self.row(0).y).div_euclid(self.row)
+    }
+
+    /// Small visualizer at the bottom, as soon as it fits.
+    pub fn visualizer(&self) -> Option<Rect> {
+        let fits = !self.shade && self.width >= WIDTH + VISUALIZER_ROOM;
+        let left = self.width - 150 - VISUALIZER_ROOM;
+        fits.then(|| Rect::new(left + 2, self.height - BOTTOM + 12, 72, 16))
     }
 
     pub fn scroll_travel(&self) -> i32 {
@@ -276,7 +303,7 @@ impl PlaylistSize {
             return Menu(menu);
         }
         if self.list().contains(x, y) {
-            return Row((y - self.row(0).y).max(0) / ROW_HEIGHT);
+            return Row(self.row_at(y).max(0));
         }
         Title
     }
@@ -309,8 +336,18 @@ mod tests {
         assert_eq!((size.width, size.height), (300, 232));
         assert_eq!(size.rows(), 13);
         assert_eq!(size.widget(50, 23), Widget::Row(0));
+        assert_eq!([21, 22, 34, 35].map(|y| size.row_at(y)), [-1, 0, 0, 1]);
         assert_eq!(size.widget(299, 231), Widget::Resize);
         assert_eq!(size.widget(20, 210), Widget::Menu(0));
+        let large = size.with_font(20);
+        assert_eq!(large.rows(), 7);
+        assert_eq!(
+            [44, 45].map(|y| large.widget(50, y)),
+            [0, 1].map(Widget::Row)
+        );
+        assert_eq!(PlaylistSize::new(2, 4, false).visualizer(), None);
+        let place = PlaylistSize::new(3, 4, false).visualizer();
+        assert_eq!(place, Some(Rect::new(127, 206, 72, 16)));
         let shade = PlaylistSize::new(1, 4, true);
         assert_eq!(shade.widget(270, 7), Widget::Title);
         assert_eq!(shade.widget(271, 7), Widget::Resize);

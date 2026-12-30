@@ -4,6 +4,28 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+- `J` finds a file of the playlist as you type: a few words, in any order, without accents. `Enter` plays
+  it.
+- Queue: `Ctrl+Enter` in this window, or `Q` in the playlist, chooses what plays next, before the rest.
+  A number after the title gives the place in the queue.
+- `Ctrl+Z` in the playlist, also in the MISC > SORT menu, takes back the last changes: files that were
+  removed, added or sorted, and a list that another one replaced.
+- The mouse moves the selected lines of the playlist, and so do `Alt+Up` and `Alt+Down`.
+- `Ctrl+E` changes the path of an entry of the playlist. It is also in the MISC > OPTS menu, which now has
+  the options of the playlist and leads to the main menu.
+- REM > MISC opens a menu, which removes duplicates or missing files.
+- The MISC > OPTS menu sets the size of the font of the playlist, from 8 to 24.
+- A playlist at least 350 pixels wide shows a small visualizer while the main window is hidden or in
+  windowshade mode. A click changes its mode, as in the main window.
+- The file info (`Alt+3`) changes the tags: artist, title, album, date, genre, track and comment, in all
+  formats but modules and MIDI. From the playlist, it is about the selected file.
+- MISC > OPTS saves the playlist as a web page, which opens in the browser.
+- Long playlists on a slow disk or a network: the titles of the lines on the screen are read first, and
+  those that were read are kept at the next launch.
+- Files dropped on the playlist go where the pointer is, and no longer to the end (not on Wayland).
+
 ## [0.4.1] - 2026-12-30
 
 - Always on top also applies to the main window after a launch (X11): only the equalizer and the

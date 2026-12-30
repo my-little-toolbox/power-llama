@@ -21,6 +21,7 @@ menu-stop = Arrêter
 menu-next = Suivant
 menu-fade-out = Arrêter en fondu
 menu-stop-after = Arrêter après ce morceau
+menu-search = Aller à un fichier...
 menu-jump = Aller à un temps...
 menu-first = Début de la liste
 menu-last = Fin de la liste
@@ -69,10 +70,18 @@ menu-sort-title = Trier par titre
 menu-sort-path = Trier par chemin et nom de fichier
 menu-reverse = Inverser la liste
 menu-randomize = Mélanger la liste
+menu-undo = Annuler la dernière modification
+menu-remove-duplicates = Retirer les doublons
+menu-remove-missing = Retirer les fichiers introuvables
+menu-queue = Lire la sélection ensuite, ou non
+menu-edit-entry = Modifier l'entrée...
+menu-html = Enregistrer en page web...
+menu-font-size = Taille de police { $size }
 
 # File dialogs
 dialog-audio = Fichiers audio et listes de lecture
 dialog-playlists = Listes de lecture
+dialog-html = Pages web
 dialog-skins = Thèmes Winamp
 dialog-banks = Banques de sons
 dialog-presets = Préréglages de l'égaliseur
@@ -104,6 +113,7 @@ display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
 display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
+display-no-undo = Rien à annuler dans la liste
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
 display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
 display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser
@@ -120,12 +130,36 @@ jump-time = Temps :
 jump-go = Aller
 jump-cancel = Annuler
 
+# Jump to file
+search-title = Aller à un fichier
+search-play = Lire
+search-queue = En file d'attente
+search-found = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
+
+# Path of an entry of the playlist
+editor-title = Modifier l'entrée
+editor-path = Chemin du fichier :
+editor-save = Enregistrer
+
+# The playlist as a web page
+html-summary = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}, { $duration }
+
 # File info
 info-title = Informations sur le fichier
 info-file = Fichier
 info-artist = Artiste
 info-song = Titre
 info-album = Album
+info-date = Date
+info-genre = Genre
+info-track = Piste
+info-comment = Commentaire
 info-duration = Durée
 info-format = Format
 info-format-value = { $kbps } kbit/s, { $hertz } Hz, { $channels ->
@@ -136,6 +170,9 @@ info-format-value = { $kbps } kbit/s, { $hertz } Hz, { $channels ->
 info-samples = Samples
 info-instruments = Instruments
 info-none = Aucun fichier
+info-edited = Pas encore enregistré
+info-saving = Enregistrement...
+info-not-valid = La date s'écrit 1999 ou 1999-12-31, et la piste est un nombre
 
 # About and updates
 about-title = À propos de Power Llama

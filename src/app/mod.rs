@@ -7,10 +7,12 @@ mod dialogs;
 mod dock;
 mod files;
 mod fonts;
+mod info;
 mod input;
 mod menu;
 mod pointer;
 mod screens;
+mod search;
 mod shape;
 mod snap;
 mod splash;
@@ -28,9 +30,9 @@ use crate::audio::equalizer::{self, FREQUENCIES};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
-use crate::playlist::formats;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
+use crate::playlist::{formats, html};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -101,6 +103,8 @@ struct App {
     saved: Config,
     changed: Option<Instant>,
     playlist_changed: bool,
+    /// Titles or durations were read. Saved once no more are.
+    titles_changed: bool,
     folders: Folders,
     i18n: I18n,
     skin: Skin,
@@ -124,6 +128,8 @@ struct App {
     pressed: Option<(Panel, Widget)>,
     /// Shown pressed only while the pointer is on it.
     hovered: bool,
+    /// The selected lines of the playlist, while the button is down on one of them.
+    held: Option<input::Held>,
     /// Position chosen on the slide, until it is released.
     seeking: Option<f32>,
     /// What `Engine::follow` was last told, if anything.
@@ -155,8 +161,10 @@ struct App {
     controls: Option<egui::TextureHandle>,
     about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
-    info: Option<window::Window>,
+    info: Option<info::Info>,
     jump: Option<dialogs::Jump>,
+    editor: Option<dialogs::Editor>,
+    search: Option<search::Search>,
     browser: Option<browser::Browser>,
     dialogs: Dialogs,
     updater: Updater,
@@ -180,6 +188,7 @@ impl App {
             saved: config.clone(),
             changed: None,
             playlist_changed: false,
+            titles_changed: false,
             folders,
             i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
@@ -195,6 +204,7 @@ impl App {
             active: Panel::Main,
             pressed: None,
             hovered: false,
+            held: None,
             seeking: None,
             following: None,
             scroll: 0,
@@ -217,6 +227,8 @@ impl App {
             about_picture: None,
             info: None,
             jump: None,
+            editor: None,
+            search: None,
             browser: None,
             dialogs: Dialogs::new(wake()),
             updater,
@@ -254,6 +266,8 @@ impl App {
         }
         if music.is_empty() {
             app.add(&[app.folders.playlist_file()]);
+            // That of the last time is where changes start.
+            app.playlist.forget_changes();
             app.playlist_changed = false;
         } else {
             app.open(&music);
@@ -277,24 +291,36 @@ impl App {
 
     /// Replaces the playlist and plays it.
     fn open(&mut self, paths: &[PathBuf]) {
-        self.playlist.clear();
         self.scroll = 0;
-        if self.add(paths) > 0 {
+        let count = self.add_with(paths, |list| list.clear(), None);
+        if count > 0 {
             let first = self.playlist.entries()[0].id;
             self.play(first);
         }
     }
 
     fn add(&mut self, paths: &[PathBuf]) -> usize {
-        let count = paths
-            .iter()
-            .filter(|path| path.exists())
-            .map(|path| self.playlist.add(path))
-            .sum();
-        let entries = self.playlist.entries();
-        for entry in &entries[entries.len() - count..] {
-            self.reader.request(entry.id, &entry.path);
-        }
+        self.add_with(paths, |_| {}, None)
+    }
+
+    /// `prepare` changes the list first: both are undone together. `at`: line of the first new entry,
+    /// or else they go to the end.
+    fn add_with(
+        &mut self,
+        paths: &[PathBuf],
+        prepare: impl FnOnce(&mut Playlist),
+        at: Option<usize>,
+    ) -> usize {
+        let paths = paths.iter().filter(|path| path.exists());
+        let count = self.playlist.edit(|list| {
+            prepare(list);
+            let end = list.entries().len();
+            let count = paths.map(|path| list.add(path)).sum();
+            let first = at.map_or(end, |at| at.min(end));
+            list.move_last(count, first);
+            count
+        });
+        self.reader.read_later(self.playlist.unknown());
         self.playlist_changed = true;
         count
     }
@@ -344,6 +370,10 @@ impl App {
         let next = entry.map(|entry| (entry.id, self.crossfade(entry)));
         if self.following != Some(next) {
             self.following = Some(next);
+            // Its album decides how it follows.
+            if let Some(entry) = entry.filter(|entry| !entry.read) {
+                self.reader.request(entry.id, &entry.path);
+            }
             self.engine
                 .follow(entry.zip(next).map(|(entry, (id, fade))| Next {
                     id,
@@ -468,8 +498,16 @@ impl App {
             }
         }
         self.follow();
-        while let Some((id, metadata)) = self.reader.next_result() {
-            self.playlist.set_metadata(id, &metadata);
+        while let Some(((id, path), metadata)) = self.reader.next_result() {
+            // Another file may have taken its place.
+            if self
+                .playlist
+                .entry(id)
+                .is_none_or(|entry| entry.path != path)
+            {
+                continue;
+            }
+            self.titles_changed |= self.playlist.set_metadata(id, &metadata);
             if self.playlist.current().is_some_and(|entry| entry.id == id) {
                 let seconds = metadata.seconds.or(self.metadata.seconds);
                 self.metadata = Metadata {
@@ -534,6 +572,7 @@ impl App {
                     let result = formats::write(&path, self.playlist.entries());
                     self.report(result);
                 }
+                Choice::SaveHtml(path) => self.save_html(&path),
                 Choice::LoadPreset(path) => self.load_preset(&path),
                 Choice::SavePreset(path) => self.save_preset(&path),
                 Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
@@ -546,6 +585,25 @@ impl App {
             Choice::Open(paths) => self.open(paths),
             _ => _ = self.add(paths),
         }
+    }
+
+    /// Then shows it in the browser.
+    fn save_html(&mut self, path: &Path) {
+        let entries = self.playlist.entries();
+        let (_, duration) = self.playlist.durations();
+        let values = [
+            ("count", entries.len().to_string()),
+            ("duration", duration_text(duration)),
+        ];
+        let values = values.each_ref().map(|(key, value)| (*key, value.as_str()));
+        let summary = self.i18n.format("html-summary", &values);
+        let title = self.i18n.text("menu-playlist");
+        let page = html::page(entries, &self.i18n.code(), &title, &summary);
+        let result = std::fs::write(path, page);
+        if result.is_ok() {
+            command::open(path);
+        }
+        self.report(result);
     }
 
     fn report(&mut self, result: std::io::Result<()>) {
@@ -672,7 +730,8 @@ impl App {
     // Saving
 
     fn save_later(&mut self, ctx: &egui::Context) {
-        if self.config == self.saved && !self.playlist_changed {
+        let titles = self.titles_changed && self.reader.is_idle();
+        if self.config == self.saved && !self.playlist_changed && !titles {
             self.changed = None;
             return;
         }
@@ -692,7 +751,8 @@ impl App {
             // Even after a failure: not again until the next change.
             self.saved = self.config.clone();
         }
-        if std::mem::take(&mut self.playlist_changed) {
+        let titles = std::mem::take(&mut self.titles_changed);
+        if std::mem::take(&mut self.playlist_changed) || titles {
             let path = self.folders.playlist_file();
             let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
             let result = folder.and_then(|()| formats::write(&path, self.playlist.entries()));

@@ -1,5 +1,6 @@
-//! The windows about the program, its updates, and the current file.
+//! The windows about the program and its updates, and those that ask for a text.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use eframe::egui::{self, RichText, Vec2};
@@ -21,11 +22,64 @@ pub struct Jump {
     ready: bool,
 }
 
+/// The window that asks for the path of an entry of the playlist.
+pub struct Editor {
+    window: window::Window,
+    id: u64,
+    text: String,
+    /// What the text was: a path that is not Unicode stays as it is when nothing changes.
+    before: String,
+    ready: bool,
+}
+
+/// Lets the fields of a window paste. See `input::ClipboardKeys`: eframe only pastes in the main
+/// window.
+pub(super) struct Paste(Vec<egui::Event>);
+
+impl Paste {
+    pub fn new(ctx: &egui::Context) -> Self {
+        let is_paste = |event: &&egui::Event| matches!(event, egui::Event::Paste(_));
+        let pasted = ctx.input(|input| input.events.iter().filter(is_paste).cloned().collect());
+        // It comes a few pictures after the key, also when nothing plays.
+        ctx.request_repaint_after(Duration::from_millis(50));
+        Self(pasted)
+    }
+
+    /// Before the fields of the window that has the keyboard.
+    pub fn give(&mut self, ui: &egui::Ui) {
+        if !ui.input(|input| input.focused) {
+            return;
+        }
+        let paste = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V);
+        if ui.input_mut(|input| input.consume_shortcut(&paste)) {
+            let paste = egui::ViewportCommand::RequestPaste;
+            ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, paste);
+        }
+        ui.input_mut(|input| input.events.append(&mut self.0));
+    }
+}
+
+/// A field that keeps the keyboard. Its text is selected at first: typing replaces it.
+pub(super) fn only_field(ui: &mut egui::Ui, text: &mut String, width: f32, ready: &mut bool) {
+    let mut field = egui::TextEdit::singleline(text)
+        .desired_width(width)
+        .show(ui);
+    if !*ready {
+        let all = egui::text::CCursorRange::select_all(&field.galley);
+        field.state.cursor.set_char_range(Some(all));
+        field.state.store(ui.ctx(), field.response.id);
+        *ready = true;
+    }
+    field.response.request_focus();
+}
+
 impl App {
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
         self.show_about(ctx);
         self.show_info(ctx);
         self.show_jump(ctx);
+        self.show_editor(ctx);
+        self.show_search(ctx);
         self.show_browser(ctx);
     }
 
@@ -143,37 +197,18 @@ impl App {
         let frame = ("jump", title.as_str(), Vec2::new(250.0, 60.0));
         let duration = self.duration();
         let (mut go, mut cancel) = (false, false);
-        let is_paste = |event: &&egui::Event| matches!(event, egui::Event::Paste(_));
-        let mut pasted: Vec<_> =
-            ctx.input(|input| input.events.iter().filter(is_paste).cloned().collect());
-        // It comes a few pictures after the key, also when nothing plays.
-        ctx.request_repaint_after(Duration::from_millis(50));
+        let mut paste = Paste::new(ctx);
         let Jump {
             window,
             text,
             ready,
         } = &mut jump;
         let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
-            // See `input::ClipboardKeys`. eframe only pastes in the main window.
-            let paste = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V);
-            if ui.input_mut(|input| input.consume_shortcut(&paste)) {
-                let paste = egui::ViewportCommand::RequestPaste;
-                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, paste);
-            }
-            ui.input_mut(|input| input.events.append(&mut pasted));
+            paste.give(ui);
             go = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
                 ui.label(self.i18n.text("jump-time"));
-                let mut field = egui::TextEdit::singleline(text)
-                    .desired_width(70.0)
-                    .show(ui);
-                if !*ready {
-                    let all = egui::text::CCursorRange::select_all(&field.galley);
-                    field.state.cursor.set_char_range(Some(all));
-                    field.state.store(ui.ctx(), field.response.id);
-                    *ready = true;
-                }
-                field.response.request_focus();
+                only_field(ui, text, 70.0, ready);
                 if let Some(duration) = duration {
                     ui.label(format!("/ {}", duration_text(duration)));
                 }
@@ -193,64 +228,55 @@ impl App {
         }
     }
 
-    fn show_info(&mut self, ctx: &egui::Context) {
-        let Some(mut window) = self.info.take() else {
+    /// For the first selected entry, or else the current one.
+    pub(super) fn open_editor(&mut self) {
+        let entry = self.playlist.selected().or(self.playlist.current());
+        self.editor = entry.map(|entry| {
+            let text = entry.path.to_string_lossy().into_owned();
+            Editor {
+                window: window::Window::default(),
+                id: entry.id,
+                before: text.clone(),
+                text,
+                ready: false,
+            }
+        });
+    }
+
+    fn show_editor(&mut self, ctx: &egui::Context) {
+        let Some(mut editor) = self.editor.take() else {
             return;
         };
         let look = self.look(ctx);
-        let title = self.i18n.text("info-title");
-        let names = !self.metadata.samples.is_empty() || !self.metadata.instruments.is_empty();
-        let height = if names { 380.0 } else { 190.0 };
-        let frame = ("info", title.as_str(), Vec2::new(440.0, height));
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| match self
-            .playlist
-            .current()
-        {
-            None => _ = ui.label(self.i18n.text("info-none")),
-            Some(entry) => {
-                let metadata = &self.metadata;
-                let number = |n: Option<u32>| n.map_or("?".to_owned(), |n| n.to_string());
-                let format = [
-                    ("kbps", number(metadata.kbps)),
-                    ("hertz", number(metadata.hertz)),
-                    ("channels", number(metadata.channels.map(u32::from))),
-                ];
-                let format = format.each_ref().map(|(key, value)| (*key, value.as_str()));
-                let mut lines = vec![
-                    ("info-file", entry.path.display().to_string()),
-                    ("info-artist", metadata.artist.clone().unwrap_or_default()),
-                    ("info-song", metadata.title.clone().unwrap_or_default()),
-                    ("info-album", metadata.album.clone().unwrap_or_default()),
-                    (
-                        "info-duration",
-                        self.duration().map(duration_text).unwrap_or_default(),
-                    ),
-                    (
-                        "info-format",
-                        self.i18n.format("info-format-value", &format),
-                    ),
-                ];
-                for (key, names) in [
-                    ("info-samples", &metadata.samples),
-                    ("info-instruments", &metadata.instruments),
-                ] {
-                    if !names.is_empty() {
-                        lines.push((key, names.join("\n")));
-                    }
-                }
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    egui::Grid::new("info").num_columns(2).show(ui, |ui| {
-                        for (key, value) in lines {
-                            let key = RichText::new(self.i18n.text(key)).strong();
-                            let top = egui::Layout::top_down(egui::Align::Min);
-                            ui.with_layout(top, |ui| ui.add(egui::Label::new(key).extend()));
-                            ui.with_layout(top, |ui| ui.add(egui::Label::new(value).wrap()));
-                            ui.end_row();
-                        }
-                    });
-                });
-            }
+        let title = self.i18n.text("editor-title");
+        let frame = ("editor", title.as_str(), Vec2::new(480.0, 80.0));
+        let (mut save, mut cancel) = (false, false);
+        let mut paste = Paste::new(ctx);
+        let Editor {
+            window,
+            text,
+            ready,
+            ..
+        } = &mut editor;
+        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+            paste.give(ui);
+            save = ui.input(|input| input.key_pressed(egui::Key::Enter));
+            ui.label(self.i18n.text("editor-path"));
+            only_field(ui, text, f32::INFINITY, ready);
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                save |= look.button(ui, &self.i18n.text("editor-save"));
+                cancel = look.button(ui, &self.i18n.text("jump-cancel"));
+            });
         });
-        self.info = open.then_some(window);
+        // An empty path is not one: the window stays open.
+        if save && !editor.text.trim().is_empty() {
+            if editor.text != editor.before {
+                let path = PathBuf::from(editor.text);
+                self.execute(ctx, Command::SetPath(editor.id, path));
+            }
+        } else if open && !cancel {
+            self.editor = Some(editor);
+        }
     }
 }

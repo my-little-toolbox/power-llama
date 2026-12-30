@@ -9,6 +9,7 @@ use eframe::egui::{
 
 use super::surface::{Surface, playlist_size};
 use super::{App, MESSAGE, NAME, Panel, fonts};
+use crate::playlist::Entry;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
 use crate::render::layout::{self, PlaylistSize, Widget};
@@ -21,8 +22,8 @@ use crate::skin::text::CHAR_WIDTH;
 pub(super) const TITLE_STEP: Duration = Duration::from_millis(220);
 /// Of the visualizer.
 const FRAME: Duration = Duration::from_millis(33);
-/// Height of the titles of the playlist, in pixels of the skin.
-const FONT_SIZE: f32 = 9.5;
+/// Height of the titles of the playlist, in pixels of the skin, for a size of font.
+const FONT_HEIGHT: f32 = 0.95;
 
 /// Points of egui for a pixel of the skin.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,6 +73,11 @@ pub fn color(color: Color) -> Color32 {
 impl App {
     pub(super) fn playlist_size(&self) -> PlaylistSize {
         playlist_size(&self.config)
+    }
+
+    /// The playlist only shows it when the main window does not.
+    pub(super) fn has_small_visualizer(&self) -> bool {
+        !self.config.main_visible || self.config.main_shade
     }
 
     pub(super) fn update_visualizer(&mut self, ctx: &egui::Context) {
@@ -238,6 +244,7 @@ impl App {
                 .collect(),
             total: format!("{}/{}", duration_text(selected), duration_text(total)),
             time: self.time(),
+            visualizer: self.has_small_visualizer(),
             title: self.title(),
             duration: self.duration().map(duration_text).unwrap_or_default(),
             menu: self.playlist_menu.map(|menu| {
@@ -285,7 +292,8 @@ impl App {
                         let (x, y) = scale.pixel(pos);
                         (x - place.x, y - place.y)
                     });
-                    playlist::draw(&self.skin, &self.playlist_view(focused, pointer))
+                    let view = self.playlist_view(focused, pointer);
+                    playlist::draw(&self.skin, &view, &self.visualizer)
                 }
             };
             let texture = self.texture(&ctx, panel, &canvas);
@@ -293,6 +301,7 @@ impl App {
             ui.painter()
                 .image(texture, scale.rect(place), whole, Color32::WHITE);
             if panel == Panel::Playlist && !self.config.playlist.shade {
+                self.read_shown();
                 self.paint_titles(ui, scale, place);
             }
         }
@@ -312,10 +321,27 @@ impl App {
         }
     }
 
+    /// `3. Artist - Title`, then its place in the queue: `[1]`.
+    pub(super) fn line_text(&self, index: usize, entry: &Entry) -> String {
+        let place = self.playlist.queued(entry.id);
+        let place = place.map(|place| format!(" [{}]", place + 1));
+        let (number, title) = (index + 1, &entry.title);
+        format!("{number}. {title}{}", place.unwrap_or_default())
+    }
+
+    /// The lines on the screen are read before the others.
+    fn read_shown(&self) {
+        let entries = self.playlist.entries().iter().skip(self.scroll);
+        let shown = entries.take(self.playlist_size().rows());
+        self.reader
+            .show(shown.filter(|entry| !entry.read).map(Entry::job).collect());
+    }
+
     fn paint_titles(&self, ui: &egui::Ui, scale: Scale, place: PixelRect) {
         let size = self.playlist_size();
         let colors = &self.skin.playlist;
-        let font = FontId::new(FONT_SIZE * scale.0, fonts::family(ui.ctx()));
+        let height = self.config.playlist.font_size as f32 * FONT_HEIGHT;
+        let font = FontId::new(height * scale.0, fonts::family(ui.ctx()));
         let current = self.playlist.current().map(|entry| entry.id);
         // An open menu covers the titles.
         let menu = self.playlist_menu.map(|menu| {
@@ -342,15 +368,16 @@ impl App {
             if let Some(seconds) = entry.seconds {
                 let at = Pos2::new(room.right(), middle);
                 let text = duration_text(seconds);
+                let text = ui.painter().layout_no_wrap(text, font.clone(), color);
+                let place = Align2::RIGHT_CENTER.anchor_size(at, text.size());
                 let covered_time =
-                    covered.is_some_and(|menu| menu.x + menu.w > line.x + line.w - 24);
+                    covered.is_some_and(|menu| scale.rect(menu).right() > place.left());
                 if !covered_time {
-                    let drawn =
-                        clip(room).text(at, Align2::RIGHT_CENTER, text, font.clone(), color);
-                    room.max.x = drawn.left() - 4.0 * scale.0;
+                    clip(room).galley(place.min, text, color);
+                    room.max.x = place.left() - 4.0 * scale.0;
                 }
             }
-            let title = format!("{}. {}", index + 1, entry.title);
+            let title = self.line_text(index, entry);
             let at = Pos2::new(room.left(), middle);
             let mut parts = vec![room];
             if let Some(menu) = covered {

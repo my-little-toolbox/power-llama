@@ -20,6 +20,9 @@ use crate::visualizer::Mode;
 /// Durations to choose from, in seconds.
 const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
 
+/// Of the font of the playlist.
+const FONT_SIZES: [u32; 8] = [8, 10, 12, 14, 16, 18, 20, 24];
+
 /// Of ReplayGain, in decibels.
 const PREAMPS: [i8; 9] = [12, 9, 6, 3, 0, -3, -6, -9, -12];
 
@@ -72,6 +75,9 @@ pub enum Page {
     Language,
     Presets,
     Sort,
+    Remove,
+    /// The options of the playlist.
+    Entries,
 }
 
 /// The outputs of a card have long names, which only differ at their end.
@@ -211,6 +217,7 @@ impl App {
                     Command::ToggleStopAfter,
                 ),
                 Separator,
+                Action(text("menu-search"), Command::ShowSearch),
                 Action(text("menu-jump"), Command::ShowJump),
                 Action(text("menu-first"), Command::First),
                 Action(text("menu-last"), Command::Last),
@@ -383,6 +390,29 @@ impl App {
                 }));
                 return items;
             }
+            Page::Remove => {
+                return vec![
+                    Action(text("menu-remove-duplicates"), Command::RemoveDuplicates),
+                    Action(text("menu-remove-missing"), Command::RemoveMissing),
+                    Separator,
+                    Action(text("menu-undo"), Command::Undo),
+                ];
+            }
+            Page::Entries => {
+                let mut items = vec![
+                    Action(text("menu-queue"), Command::ToggleSelectedQueued),
+                    Action(text("menu-edit-entry"), Command::EditEntry),
+                    Action(text("menu-html"), Command::Ask(Request::SaveHtml)),
+                    Separator,
+                ];
+                items.extend(FONT_SIZES.map(|size| {
+                    let number = size.to_string();
+                    let name = self.i18n.format("menu-font-size", &[("size", &number)]);
+                    let chosen = config.playlist.font_size == size;
+                    Check(name, chosen, Command::SetFontSize(size))
+                }));
+                items
+            }
             Page::Sort => {
                 return vec![
                     Action(text("menu-sort-title"), Command::SortByTitle),
@@ -390,6 +420,8 @@ impl App {
                     Separator,
                     Action(text("menu-reverse"), Command::Reverse),
                     Action(text("menu-randomize"), Command::Randomize),
+                    Separator,
+                    Action(text("menu-undo"), Command::Undo),
                 ];
             }
         };

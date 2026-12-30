@@ -58,6 +58,10 @@ pub enum Command {
     RemoveSelected,
     CropToSelected,
     RemoveMissing,
+    RemoveDuplicates,
+    /// Asks for the path of the selected entry.
+    EditEntry,
+    SetPath(u64, PathBuf),
     SelectAll,
     SelectNone,
     InvertSelection,
@@ -65,6 +69,14 @@ pub enum Command {
     SortByPath,
     Reverse,
     Randomize,
+    SetFontSize(u32),
+    /// A line of the playlist joins the queue, or leaves it.
+    ToggleQueued(usize),
+    ToggleSelectedQueued,
+    /// By a number of lines.
+    MoveSelected(isize),
+    /// The last change of the playlist.
+    Undo,
 
     ToggleEqualizerOn,
     ToggleEqualizerAuto,
@@ -94,8 +106,12 @@ pub enum Command {
     SetLanguage(Option<&'static str>),
     OpenMenu(Page),
     ShowInfo,
+    /// Those of the window about a file.
+    SaveTags,
     /// Asks for a time in the current file.
     ShowJump,
+    /// Finds a file of the playlist.
+    ShowSearch,
     ShowAbout,
 
     ToggleAutoUpdate,
@@ -185,6 +201,11 @@ impl App {
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),
             Command::RemoveMissing => self.edit_playlist(|list| list.remove_missing()),
+            Command::RemoveDuplicates => self.edit_playlist(|list| list.remove_duplicates()),
+            Command::EditEntry => self.open_editor(),
+            Command::SetPath(id, path) => {
+                self.edit_playlist(|list| list.set_path(id, &path));
+            }
             Command::SelectAll => self.playlist.select_all(),
             Command::SelectNone => self.playlist.select_none(),
             Command::InvertSelection => self.playlist.invert_selection(),
@@ -192,6 +213,18 @@ impl App {
             Command::SortByPath => self.edit_playlist(|list| list.sort_by_path()),
             Command::Reverse => self.edit_playlist(|list| list.reverse()),
             Command::Randomize => self.edit_playlist(|list| list.randomize()),
+            Command::SetFontSize(size) => self.config.playlist.font_size = size,
+            Command::ToggleQueued(index) => {
+                if let Some(entry) = self.playlist.entries().get(index) {
+                    self.playlist.toggle_queued(entry.id);
+                }
+            }
+            Command::ToggleSelectedQueued => self.playlist.toggle_selected_queued(),
+            Command::MoveSelected(by) => {
+                self.edit_playlist(|list| _ = list.move_selected(by));
+                self.reveal_selection(by < 0);
+            }
+            Command::Undo => self.undo(),
 
             Command::ToggleEqualizerOn => {
                 self.config.equalizer.on ^= true;
@@ -246,7 +279,7 @@ impl App {
                 if let Err(e) = std::fs::create_dir_all(&folder) {
                     self.report(Err(e));
                 } else {
-                    open_folder(&folder);
+                    open(&folder);
                 }
             }
             Command::SetLanguage(code) => {
@@ -254,8 +287,10 @@ impl App {
                 self.i18n = I18n::new(code);
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
-            Command::ShowInfo => self.info = Some(Window::default()),
+            Command::ShowInfo => self.open_info(ctx),
+            Command::SaveTags => self.save_tags(ctx),
             Command::ShowJump => self.open_jump(),
+            Command::ShowSearch => self.open_search(),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
@@ -282,18 +317,30 @@ impl App {
     }
 
     fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
-        edit(&mut self.playlist);
+        self.playlist.edit(edit);
         self.playlist_changed = true;
+        self.reader.read_later(self.playlist.unknown());
+    }
+
+    fn undo(&mut self) {
+        let Some(back) = self.playlist.undo() else {
+            self.show(self.i18n.text("display-no-undo"));
+            return;
+        };
+        self.playlist_changed = true;
+        self.reader.read_later(self.playlist.unknown());
+        if let Some(first) = back.first() {
+            self.reveal(*first);
+        }
     }
 
     /// The current entry, or else the first selected one, or the first.
     fn play_current(&mut self) {
         let entries = self.playlist.entries();
-        let selected = || entries.iter().find(|e| self.playlist.is_selected(e.id));
         let entry = self
             .playlist
             .current()
-            .or_else(selected)
+            .or_else(|| self.playlist.selected())
             .or_else(|| entries.first());
         match entry.map(|entry| entry.id) {
             Some(id) => self.play(id),
@@ -305,7 +352,8 @@ impl App {
     }
 }
 
-fn open_folder(folder: &std::path::Path) {
+/// Shows a folder or a file with the program that the system chooses.
+pub(super) fn open(path: &std::path::Path) {
     let program = if cfg!(windows) {
         "explorer"
     } else if cfg!(target_os = "macos") {
@@ -313,7 +361,7 @@ fn open_folder(folder: &std::path::Path) {
     } else {
         "xdg-open"
     };
-    if let Ok(mut child) = std::process::Command::new(program).arg(folder).spawn() {
+    if let Ok(mut child) = std::process::Command::new(program).arg(path).spawn() {
         // Waited for, or it would stay as a zombie.
         std::thread::spawn(move || child.wait());
     }

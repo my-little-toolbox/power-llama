@@ -21,6 +21,7 @@ menu-stop = Stop
 menu-next = Next
 menu-fade-out = Stop with a fade out
 menu-stop-after = Stop after the current track
+menu-search = Jump to file...
 menu-jump = Jump to time...
 menu-first = Start of the playlist
 menu-last = End of the playlist
@@ -69,10 +70,18 @@ menu-sort-title = Sort by title
 menu-sort-path = Sort by path and file name
 menu-reverse = Reverse the list
 menu-randomize = Randomize the list
+menu-undo = Undo the last change
+menu-remove-duplicates = Remove duplicates
+menu-remove-missing = Remove missing files
+menu-queue = Play the selection next, or not
+menu-edit-entry = Edit entry...
+menu-html = Save as a web page...
+menu-font-size = Font size { $size }
 
 # File dialogs
 dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
+dialog-html = Web pages
 dialog-skins = Winamp skins
 dialog-banks = Sound banks
 dialog-presets = Equalizer presets
@@ -104,6 +113,7 @@ display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
 display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
+display-no-undo = Nothing to undo in the playlist
 display-no-stream = Internet addresses are not supported yet
 display-no-auto = Automatic presets are not supported yet
 display-updated = Power Llama { $version } is installed: restart to use it
@@ -120,12 +130,36 @@ jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
 
+# Jump to file
+search-title = Jump to file
+search-play = Play
+search-queue = Queue
+search-found = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+
+# Path of an entry of the playlist
+editor-title = Edit entry
+editor-path = Path of the file:
+editor-save = Save
+
+# The playlist as a web page
+html-summary = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}, { $duration }
+
 # File info
 info-title = File info
 info-file = File
 info-artist = Artist
 info-song = Title
 info-album = Album
+info-date = Date
+info-genre = Genre
+info-track = Track
+info-comment = Comment
 info-duration = Duration
 info-format = Format
 info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
@@ -136,6 +170,9 @@ info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
 info-samples = Samples
 info-instruments = Instruments
 info-none = No file
+info-edited = Not saved yet
+info-saving = Saving...
+info-not-valid = The date is like 1999 or 1999-12-31, and the track is a number
 
 # About and updates
 about-title = About Power Llama
