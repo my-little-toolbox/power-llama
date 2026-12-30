@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
+use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::visualizer::Mode;
 
@@ -81,6 +82,8 @@ pub struct Equalizer {
     pub auto: bool,
     pub preamp: f32,
     pub bands: [f32; BANDS],
+    /// The gains to go back to after a file that has its own.
+    pub before_auto: Option<Preset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,6 +143,7 @@ impl Default for Equalizer {
             auto: false,
             preamp: 0.0,
             bands: [0.0; BANDS],
+            before_auto: None,
         }
     }
 }
@@ -191,6 +195,7 @@ impl Config {
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
         let equalizer = &mut self.equalizer;
         equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
+        equalizer.before_auto = equalizer.before_auto.take().map(Preset::checked);
         for band in &mut equalizer.bands {
             *band = within(*band, -MAX_GAIN, MAX_GAIN);
         }
@@ -321,6 +326,7 @@ mod tests {
             ..Config::default()
         };
         config.equalizer.bands[2] = 3.0;
+        config.equalizer.before_auto = Some(Preset::default());
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
         fs::write(

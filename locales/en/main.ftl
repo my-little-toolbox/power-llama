@@ -65,6 +65,10 @@ menu-exit = Exit
 menu-presets = My presets...
 menu-preset-load = Load from a file...
 menu-preset-save = Save to a file...
+menu-preset-file = Save for this file
+menu-preset-file-remove = Forget that of this file
+menu-preset-default = Save as the default one
+menu-preset-default-remove = Forget the default one
 
 # Playlist
 menu-sort-title = Sort by title
@@ -116,7 +120,9 @@ display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
 display-no-undo = Nothing to undo in the playlist
 display-no-stream = Internet addresses are not supported yet
-display-no-auto = Automatic presets are not supported yet
+display-auto = Automatic presets: { $state }
+display-preset-saved-no-auto = Preset saved for { $name }: turn AUTO on to use it
+display-preset-default = Default preset saved: AUTO uses it for files without their own
 display-preset-saved = Preset saved: { $name }
 display-presets-added = { $count ->
     [0] No new preset in this file

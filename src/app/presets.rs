@@ -72,6 +72,93 @@ impl App {
         }
     }
 
+    /// Name of the current file.
+    pub(super) fn current_file(&self) -> Option<String> {
+        let name = self.playlist.current()?.path.file_name()?;
+        Some(name.to_string_lossy().into_owned())
+    }
+
+    fn file_preset(&self) -> Option<Preset> {
+        self.presets.for_file(&self.current_file()?).cloned()
+    }
+
+    /// When a file starts: its preset, or else the default one, or else the gains that the user had
+    /// before those of another file.
+    pub(super) fn apply_auto_preset(&mut self) {
+        if self.config.equalizer.auto {
+            if let Some(preset) = self.file_preset() {
+                self.use_file_preset(&preset);
+            } else {
+                let before = self.config.equalizer.before_auto.take();
+                if let Some(preset) = self.presets.default.clone().or(before) {
+                    self.set_preset(&preset);
+                }
+            }
+        }
+        self.first_gains = self.current_preset(String::new());
+    }
+
+    fn use_file_preset(&mut self, preset: &Preset) {
+        let gains = self.current_preset(String::new());
+        self.config.equalizer.before_auto.get_or_insert(gains);
+        self.set_preset(preset);
+    }
+
+    pub(super) fn toggle_auto(&mut self) {
+        self.config.equalizer.auto ^= true;
+        let auto = self.config.equalizer.auto;
+        let preset = self.file_preset();
+        if auto {
+            if let Some(preset) = preset {
+                self.use_file_preset(&preset);
+            }
+        } else {
+            let before = self.config.equalizer.before_auto.take();
+            // Gains that were changed since are those that the user wants.
+            let same = |file: Preset| self.current_preset(file.name.clone()) == file;
+            if let Some(before) = before
+                && preset.is_some_and(same)
+            {
+                self.set_preset(&before);
+            }
+        }
+        self.show_state("display-auto", auto);
+    }
+
+    pub(super) fn save_file_preset(&mut self) {
+        let Some(file) = self.current_file() else {
+            return;
+        };
+        self.presets.set_for_file(self.current_preset(file.clone()));
+        let equalizer = &mut self.config.equalizer;
+        let key = if equalizer.auto {
+            // The next files do not keep these gains.
+            let first = self.first_gains.clone();
+            equalizer.before_auto.get_or_insert(first);
+            "display-preset-saved"
+        } else {
+            "display-preset-saved-no-auto"
+        };
+        if self.write_presets() {
+            self.show(self.i18n.format(key, &[("name", &file)]));
+        }
+    }
+
+    pub(super) fn remove_file_preset(&mut self) {
+        if let Some(file) = self.current_file() {
+            self.presets.remove_for_file(&file);
+            self.write_presets();
+        }
+    }
+
+    /// The current gains, or none.
+    pub(super) fn set_default_preset(&mut self, some: bool) {
+        self.presets.default = some.then(|| self.current_preset(String::new()));
+        if self.write_presets() && some {
+            self.show(self.i18n.text("display-preset-default"));
+        }
+    }
+
     pub(super) fn remove_preset(&mut self, name: &str) {
         self.presets.remove(name);
         self.write_presets();

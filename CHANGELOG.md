@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   there saves, replaces, loads and removes them.
 - A preset file (`.eqf`) that has several presets, or a library (`.q1`), adds them all to this menu.
 - Flat presets from files are exactly flat.
+- AUTO works: a file that has its own preset plays with it. PRESETS saves one for the current file, and a
+  default one for the others; without it, they play with the gains you had.
 
 ## [0.5.0] - 2026-12-30
 

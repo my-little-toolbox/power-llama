@@ -65,6 +65,10 @@ menu-exit = Quitter
 menu-presets = Mes préréglages...
 menu-preset-load = Charger depuis un fichier...
 menu-preset-save = Enregistrer dans un fichier...
+menu-preset-file = Enregistrer pour ce fichier
+menu-preset-file-remove = Oublier celui de ce fichier
+menu-preset-default = Enregistrer comme défaut
+menu-preset-default-remove = Oublier celui par défaut
 
 # Playlist
 menu-sort-title = Trier par titre
@@ -116,7 +120,9 @@ display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
 display-no-undo = Rien à annuler dans la liste
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
-display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
+display-auto = Préréglages automatiques : { $state }
+display-preset-saved-no-auto = Préréglage enregistré pour { $name } : activez AUTO pour l'utiliser
+display-preset-default = Préréglage par défaut enregistré : AUTO l'utilise pour les fichiers qui n'ont pas le leur
 display-preset-saved = Préréglage enregistré : { $name }
 display-presets-added = { $count ->
     [0] Aucun nouveau préréglage dans ce fichier

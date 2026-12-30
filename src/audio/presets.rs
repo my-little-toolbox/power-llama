@@ -27,7 +27,7 @@ impl Preset {
     }
 
     /// The file may have been edited by hand.
-    fn checked(mut self) -> Self {
+    pub fn checked(mut self) -> Self {
         for gain in self.bands.iter_mut().chain([&mut self.preamp]) {
             *gain = if gain.is_finite() {
                 gain.clamp(-MAX_GAIN, MAX_GAIN)
@@ -43,8 +43,23 @@ impl Preset {
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Library {
+    /// For the files that have none. Before the lists, as TOML wants it.
+    pub default: Option<Preset>,
     /// Sorted by name. Each name is there once.
     presets: Vec<Preset>,
+    /// Each one has the name of the file that it is for. Sorted too.
+    files: Vec<Preset>,
+}
+
+/// Adds a preset, or replaces the one that has its name.
+fn put(presets: &mut Vec<Preset>, preset: Preset) {
+    match presets.iter_mut().find(|other| other.name == preset.name) {
+        Some(other) => *other = preset,
+        None => {
+            presets.push(preset);
+            presets.sort_by_cached_key(|p| p.name.to_lowercase());
+        }
+    }
 }
 
 impl Library {
@@ -57,9 +72,15 @@ impl Library {
         };
         let library = text.and_then(|text| toml::from_str(&text).map_err(io::Error::other));
         let read: Self = library.inspect_err(|_| _ = fs::copy(path, path.with_extension("bak")))?;
-        let mut library = Self::default();
+        let mut library = Self {
+            default: read.default.map(Preset::checked),
+            ..Self::default()
+        };
         for preset in read.presets {
             library.set(preset.checked());
+        }
+        for preset in read.files {
+            library.set_for_file(preset.checked());
         }
         Ok(library)
     }
@@ -79,17 +100,25 @@ impl Library {
 
     /// Adds a preset, or replaces the one that has its name.
     pub fn set(&mut self, preset: Preset) {
-        match self.position(&preset.name) {
-            Some(index) => self.presets[index] = preset,
-            None => {
-                self.presets.push(preset);
-                self.presets.sort_by_cached_key(|p| p.name.to_lowercase());
-            }
-        }
+        put(&mut self.presets, preset);
     }
 
     pub fn remove(&mut self, name: &str) {
         self.presets.retain(|preset| preset.name != name);
+    }
+
+    /// `file`: its name, without its folders.
+    pub fn for_file(&self, file: &str) -> Option<&Preset> {
+        self.files.iter().find(|preset| preset.name == file)
+    }
+
+    /// For the file that has the name of the preset.
+    pub fn set_for_file(&mut self, preset: Preset) {
+        put(&mut self.files, preset);
+    }
+
+    pub fn remove_for_file(&mut self, file: &str) {
+        self.files.retain(|preset| preset.name != file);
     }
 
     /// Adds the presets of a file, but those that are already there. Nothing is replaced: a number
@@ -327,12 +356,27 @@ mod tests {
     }
 
     #[test]
+    fn presets_of_files_are_apart() {
+        let mut library = Library::default();
+        library.set(preset("song.mp3", 1.0));
+        assert_eq!(library.for_file("song.mp3"), None);
+        library.set_for_file(preset("song.mp3", 2.0));
+        library.set_for_file(preset("song.mp3", 3.0));
+        assert_eq!(library.for_file("song.mp3").unwrap().bands[0], 3.0);
+        library.remove_for_file("song.mp3");
+        assert_eq!(library.for_file("song.mp3"), None);
+        assert_eq!(names(&library), ["song.mp3"]);
+    }
+
+    #[test]
     fn library_files() {
         let folder = std::env::temp_dir().join(format!("power-llama-eq-{}", std::process::id()));
         let path = folder.join("presets.toml");
         assert_eq!(Library::load(&path).unwrap(), Library::default());
         let mut library = Library::default();
         library.set(preset("Mine", 3.3));
+        library.set_for_file(preset("song.mp3", 1.0));
+        library.default = Some(preset("", 2.0));
         library.save(&path).unwrap();
         assert_eq!(Library::load(&path).unwrap(), library);
         fs::write(&path, "[[presets]]\nname = \"Loud\"\npreamp = 900.0\n").unwrap();
