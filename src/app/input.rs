@@ -397,6 +397,7 @@ impl App {
                 Key::Q => Command::Exit,
                 Key::J => Command::ShowJump,
                 Key::V => Command::ToggleStopAfter,
+                Key::Z if self.active == Panel::Playlist => Command::Undo,
                 Key::Z => Command::First,
                 Key::B => Command::Last,
                 Key::A if self.active == Panel::Playlist => Command::SelectAll,
@@ -492,7 +493,7 @@ impl App {
             .min(self.scroll_max());
     }
 
-    fn reveal(&mut self, index: usize) {
+    pub(super) fn reveal(&mut self, index: usize) {
         let rows = self.playlist_size().rows().max(1);
         self.scroll = self.scroll.clamp((index + 1).saturating_sub(rows), index);
     }

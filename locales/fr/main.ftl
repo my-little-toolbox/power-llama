@@ -69,6 +69,7 @@ menu-sort-title = Trier par titre
 menu-sort-path = Trier par chemin et nom de fichier
 menu-reverse = Inverser la liste
 menu-randomize = Mélanger la liste
+menu-undo = Annuler la dernière modification
 
 # File dialogs
 dialog-audio = Fichiers audio et listes de lecture
@@ -104,6 +105,7 @@ display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
 display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
+display-no-undo = Rien à annuler dans la liste
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
 display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
 display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser

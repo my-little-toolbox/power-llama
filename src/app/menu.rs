@@ -390,6 +390,8 @@ impl App {
                     Separator,
                     Action(text("menu-reverse"), Command::Reverse),
                     Action(text("menu-randomize"), Command::Randomize),
+                    Separator,
+                    Action(text("menu-undo"), Command::Undo),
                 ];
             }
         };

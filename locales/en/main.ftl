@@ -69,6 +69,7 @@ menu-sort-title = Sort by title
 menu-sort-path = Sort by path and file name
 menu-reverse = Reverse the list
 menu-randomize = Randomize the list
+menu-undo = Undo the last change
 
 # File dialogs
 dialog-audio = Audio files and playlists
@@ -104,6 +105,7 @@ display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
 display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
+display-no-undo = Nothing to undo in the playlist
 display-no-stream = Internet addresses are not supported yet
 display-no-auto = Automatic presets are not supported yet
 display-updated = Power Llama { $version } is installed: restart to use it
