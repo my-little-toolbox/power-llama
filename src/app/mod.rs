@@ -124,6 +124,8 @@ struct App {
     pressed: Option<(Panel, Widget)>,
     /// Shown pressed only while the pointer is on it.
     hovered: bool,
+    /// The selected lines of the playlist, while the button is down on one of them.
+    held: Option<input::Held>,
     /// Position chosen on the slide, until it is released.
     seeking: Option<f32>,
     /// What `Engine::follow` was last told, if anything.
@@ -195,6 +197,7 @@ impl App {
             active: Panel::Main,
             pressed: None,
             hovered: false,
+            held: None,
             seeking: None,
             following: None,
             scroll: 0,
@@ -280,7 +283,7 @@ impl App {
     /// Replaces the playlist and plays it.
     fn open(&mut self, paths: &[PathBuf]) {
         self.scroll = 0;
-        let count = self.add_with(paths, |list| list.clear());
+        let count = self.add_with(paths, |list| list.clear(), None);
         if count > 0 {
             let first = self.playlist.entries()[0].id;
             self.play(first);
@@ -288,18 +291,27 @@ impl App {
     }
 
     fn add(&mut self, paths: &[PathBuf]) -> usize {
-        self.add_with(paths, |_| {})
+        self.add_with(paths, |_| {}, None)
     }
 
-    /// `prepare` changes the list first: both are undone together.
-    fn add_with(&mut self, paths: &[PathBuf], prepare: impl FnOnce(&mut Playlist)) -> usize {
+    /// `prepare` changes the list first: both are undone together. `at`: line of the first new entry,
+    /// or else they go to the end.
+    fn add_with(
+        &mut self,
+        paths: &[PathBuf],
+        prepare: impl FnOnce(&mut Playlist),
+        at: Option<usize>,
+    ) -> usize {
         let paths = paths.iter().filter(|path| path.exists());
-        let count = self.playlist.edit(|list| {
+        let (first, count) = self.playlist.edit(|list| {
             prepare(list);
-            paths.map(|path| list.add(path)).sum()
+            let end = list.entries().len();
+            let count = paths.map(|path| list.add(path)).sum();
+            let first = at.map_or(end, |at| at.min(end));
+            list.move_last(count, first);
+            (first, count)
         });
-        let entries = self.playlist.entries();
-        for entry in &entries[entries.len() - count..] {
+        for entry in &self.playlist.entries()[first..first + count] {
             self.reader.request(entry.id, &entry.path);
         }
         self.playlist_changed = true;

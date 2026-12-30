@@ -6,6 +6,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 - `Ctrl+Z` in the playlist, also in the MISC > SORT menu, takes back the last changes: files that were
   removed, added or sorted, and a list that another one replaced.
+- The mouse moves the selected lines of the playlist, and so do `Alt+Up` and `Alt+Down`.
+- Files dropped on the playlist go where the pointer is, and no longer to the end (not on Wayland).
 
 ## [0.4.1] - 2026-12-30
 
