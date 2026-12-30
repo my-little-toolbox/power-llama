@@ -6,6 +6,7 @@
 mod adts;
 mod http;
 mod link;
+mod list;
 mod titles;
 
 use std::io::Read as _;
@@ -20,12 +21,17 @@ use rodio::{ChannelCount, Decoder, Sample, SampleRate, Source};
 
 use super::ogg::Ogg;
 use super::replay::guard;
+use crate::playlist::formats::Item;
 use adts::{Adts, is_adts};
 use http::Connection;
 use link::Link;
 
 /// The error of a stream that stopped and did not come back. The interface has its own text.
 pub const LOST: &str = "connection lost";
+
+/// The errors of playlists. The interface has its own texts.
+pub const EMPTY: &str = "the playlist has no address";
+pub const HLS: &str = "HLS is not supported";
 
 /// Blocks for each second of sound.
 const BLOCKS: u32 = 10;
@@ -104,6 +110,12 @@ impl Drop for Cancel {
     }
 }
 
+/// What an address leads to.
+pub enum Found {
+    Sound(Opened),
+    Playlist(Vec<Item>),
+}
+
 pub struct Opened {
     pub stream: Stream,
     pub status: Arc<Status>,
@@ -116,16 +128,23 @@ pub struct Opened {
 pub fn open(
     address: String,
     cancel: &Cancel,
-    opened: impl FnOnce(Result<Opened, String>) + Send + 'static,
+    opened: impl FnOnce(Result<Found, String>) + Send + 'static,
 ) {
     let cancelled = cancel.0.clone();
     std::thread::Builder::new()
         .name("stream".to_owned())
         .spawn(move || {
-            let result = guard(|| Feeder::open(address, cancelled));
+            let result = guard(|| {
+                let mut connection = Connection::open(address, cancelled.clone())?;
+                match list::read(&mut connection)? {
+                    Some(items) => Ok(Err(items)),
+                    None => Feeder::open(connection, cancelled).map(Ok),
+                }
+            });
             match result.unwrap_or_else(|| Err("the sound is damaged".to_owned())) {
-                Ok((mut feeder, sound, stream)) => {
-                    opened(Ok(stream));
+                Ok(Err(items)) => opened(Ok(Found::Playlist(items))),
+                Ok(Ok((mut feeder, sound, stream))) => {
+                    opened(Ok(Found::Sound(stream)));
                     // Its end, whatever it is, ends the sound.
                     guard(|| feeder.run(sound));
                 }
@@ -153,7 +172,7 @@ impl Shared {
         read.map_err(|_| "no sound comes".to_owned())?;
         self.lock().give_back(&magic);
         // A radio may start in the middle of a frame.
-        if is_adts(&magic) || self.lock().is_aac {
+        if is_adts(&magic) || self.lock().is_aac() {
             return self.build(Adts::new(self.clone()));
         }
         if &magic != b"OggS" {
@@ -206,8 +225,10 @@ impl Drop for Feeder {
 }
 
 impl Feeder {
-    fn open(address: String, cancelled: Arc<AtomicBool>) -> Result<(Self, Sound, Opened), String> {
-        let connection = Connection::open(address, cancelled.clone())?;
+    fn open(
+        connection: Connection,
+        cancelled: Arc<AtomicBool>,
+    ) -> Result<(Self, Sound, Opened), String> {
         let (kbps, name) = (connection.kbps, connection.name.clone());
         let connection = Shared(Arc::new(Mutex::new(connection)));
         let sound = connection.decode()?;

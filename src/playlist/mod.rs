@@ -288,6 +288,32 @@ impl Playlist {
         });
     }
 
+    /// Puts the content of a playlist in the place of the entry that led to it. Returns its first entry.
+    pub fn replace(&mut self, id: u64, items: Vec<formats::Item>) -> Option<u64> {
+        let index = self.index(id)?;
+        let count = items.len();
+        let first = self.last_id + 1;
+        for item in items {
+            self.push(item.path, item.title, item.seconds);
+        }
+        let old = self.entries.remove(index);
+        // The name that the user knows.
+        if count == 1
+            && old.title != metadata::file_title(&old.path)
+            && let Some(new) = self.entries.last_mut()
+        {
+            new.title.clone_from(&old.title);
+        }
+        self.entries[index..].rotate_right(count);
+        self.selected.remove(&id);
+        self.queue.retain(|queued| *queued != id);
+        self.changed.push(old);
+        self.anchor = None;
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        (count > 0).then_some(first)
+    }
+
     /// What a file says. Returns whether its line changes.
     pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) -> bool {
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
@@ -620,6 +646,39 @@ mod tests {
             list.add(Path::new(&format!("{i}.mp3")));
         }
         list
+    }
+
+    #[test]
+    fn replaces_an_entry_with_a_list() {
+        let mut list = Playlist::default();
+        for path in ["http://a/1", "http://a/list.pls", "http://a/2"] {
+            list.add(Path::new(path));
+        }
+        list.forget_changes();
+        let item = |path: &str| formats::Item {
+            path: path.into(),
+            title: None,
+            seconds: None,
+        };
+        let paths = |list: &Playlist| -> Vec<String> {
+            let entries = list.entries().iter();
+            entries.map(|e| e.path.display().to_string()).collect()
+        };
+        let id = list.entries()[1].id;
+        let items = vec![item("http://b/1"), item("http://b/2")];
+        let first = list.edit(|list| list.replace(id, items));
+        assert_eq!(first, Some(list.entries()[1].id));
+        let expected = ["http://a/1", "http://b/1", "http://b/2", "http://a/2"];
+        assert_eq!(paths(&list), expected);
+        list.undo();
+        assert_eq!(
+            paths(&list),
+            ["http://a/1", "http://a/list.pls", "http://a/2"]
+        );
+        // A single one keeps the name of the list.
+        list.name_stream(id, "Radio");
+        list.edit(|list| list.replace(id, vec![item("http://b/1")]));
+        assert_eq!(list.entries()[1].title, "Radio");
     }
 
     #[test]

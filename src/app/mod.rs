@@ -79,6 +79,9 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     eframe::run_native(APP_ID, options, Box::new(create))
 }
 
+/// See `App::lists`.
+const MOST_LISTS: usize = 5;
+
 /// The three parts of the player, from top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Panel {
@@ -127,6 +130,8 @@ struct App {
     fading: bool,
     /// Files that failed in a row.
     failures: usize,
+    /// Playlists in a row that led to each other.
+    lists: usize,
     visualizer: Visualizer,
 
     /// Part that receives the keyboard.
@@ -210,6 +215,7 @@ impl App {
             stop_after: false,
             fading: false,
             failures: 0,
+            lists: 0,
             visualizer: Visualizer::default(),
             active: Panel::Main,
             pressed: None,
@@ -509,6 +515,7 @@ impl App {
                         self.titles_changed |= self.playlist.name_stream(id, &name);
                     }
                 }
+                Event::Playlist(id, items) if Some(id) == current => self.expand(id, items),
                 Event::Title(id, title) if Some(id) == current => {
                     self.playlist.set_playing(Some(title));
                     // It moves from its start.
@@ -516,6 +523,7 @@ impl App {
                 }
                 Event::Started(id, duration) if Some(id) == current => {
                     self.failures = 0;
+                    self.lists = 0;
                     if let Some(duration) = duration {
                         self.metadata.seconds = Some(duration.as_secs());
                     }
@@ -567,6 +575,25 @@ impl App {
         }
     }
 
+    /// Plays the playlist that the address of the current entry leads to, in its place.
+    fn expand(&mut self, id: u64, items: Vec<formats::Item>) {
+        self.lists += 1;
+        // They may lead to each other for ever.
+        if self.lists > MOST_LISTS {
+            self.lists = 0;
+            return self.failed(stream::EMPTY);
+        }
+        let paused = self.playback == Playback::Paused;
+        let first = self.playlist.edit(|list| list.replace(id, items));
+        self.playlist_changed = true;
+        if let Some(first) = first {
+            self.play(first);
+            if paused {
+                self.pause(true);
+            }
+        }
+    }
+
     /// The song that plays goes on with this sound bank.
     fn set_bank(&mut self, path: Option<PathBuf>) {
         midi::choose_bank(path.clone());
@@ -586,9 +613,13 @@ impl App {
     fn failed(&mut self, error: &str) {
         let no_bank = self.i18n.text("display-no-bank");
         let lost = self.i18n.text("display-lost");
+        let empty = self.i18n.text("display-empty-list");
+        let hls = self.i18n.text("display-hls");
         let error = match error {
             midi::NO_BANK => &no_bank,
             stream::LOST => &lost,
+            stream::EMPTY => &empty,
+            stream::HLS => &hls,
             _ => error,
         };
         let file = self.playlist.current().map(|entry| entry.title.clone());

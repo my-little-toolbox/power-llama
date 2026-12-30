@@ -20,7 +20,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
   the menu separates them, and neither snap nor move together;
 - modern skins (`.wal`) are not supported;
 - no media library, nor plugins;
-- radios in HE-AAC (often called AAC+) play without their highest sounds;
+- radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
+  without their highest sounds;
 - only Linux is built and tested. The code targets Windows and macOS, but was never run there.
 
 ## Install
