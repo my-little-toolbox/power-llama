@@ -98,6 +98,7 @@ impl App {
             }
         }
 
+        self.slide_between_letters(surface, pos);
         if let Some((panel, widget)) = self.pressed {
             if let Some(rect) = surface.place(panel) {
                 let (x, y) = surface.scale.pixel(pos);
@@ -136,6 +137,18 @@ impl App {
                 Some(_) => self.execute(ctx, Command::ChangeVolume(wheel / 40.0 * 0.04)),
                 None => {}
             }
+        }
+    }
+
+    /// The letter under the mouse is the one that is pressed, wherever the button went down.
+    fn slide_between_letters(&mut self, surface: &Surface, pos: Pos2) {
+        if let Some((Panel::Main, widget)) = self.pressed
+            && widget.is_letter()
+            && let Some((Panel::Main, x, y)) = surface.locate(pos)
+            && let under = self.widget(Panel::Main, x, y)
+            && under.is_letter()
+        {
+            self.pressed = Some((Panel::Main, under));
         }
     }
 
@@ -191,7 +204,7 @@ impl App {
                 self.playlist_menu = Some(menu);
                 self.pressed = None;
             }
-            Widget::Options | Widget::ClutterO => self.open_menu(ctx, Page::Main),
+            Widget::Options => self.open_menu(ctx, Page::Main),
             _ => {}
         }
     }
@@ -291,6 +304,7 @@ impl App {
                 Panel::Equalizer => Command::ToggleEqualizer,
                 Panel::Playlist => Command::TogglePlaylist,
             },
+            Widget::ClutterO => Command::OpenMenu(Page::Main),
             Widget::ClutterA => Command::ToggleOnTop,
             Widget::ClutterI => Command::ShowInfo,
             Widget::ClutterD => Command::ToggleDoubleSize,

@@ -51,6 +51,13 @@ dialog-skins = Thèmes Winamp
 dialog-presets = Préréglages de l'égaliseur
 
 # Display of the main window
+display-letter-options = Menu des options
+display-letter-on-top = Activer toujours visible
+display-letter-not-on-top = Désactiver toujours visible
+display-letter-info = Informations sur le fichier
+display-letter-double-size = Activer la taille double
+display-letter-normal-size = Désactiver la taille double
+display-letter-visualizer = Menu de visualisation
 display-volume = Volume : { $percent } %
 display-balance-center = Balance : centre
 display-balance-left = Balance : { $percent } % à gauche

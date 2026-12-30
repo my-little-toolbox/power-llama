@@ -14,6 +14,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   equalizer and the playlist are both closed, and stays in the taskbar.
 - In windowshade mode, the arrow on the right of the playlist changes its width. A click on the corner
   of the playlist no longer changes its size.
+- The title tells what the letter under the mouse does, on the left of the main window. With the button
+  down, the mouse slides from one to another. They act when it is released, also the one of the menu.
 - Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
   project.
 
