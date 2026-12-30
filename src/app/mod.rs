@@ -125,6 +125,8 @@ struct App {
     hovered: bool,
     /// Position chosen on the slide, until it is released.
     seeking: Option<f32>,
+    /// What `Engine::follow` was last told, if anything.
+    following: Option<Option<u64>>,
     /// First line of the playlist on the screen.
     scroll: usize,
     /// Open menu at the bottom of the playlist.
@@ -189,6 +191,7 @@ impl App {
             pressed: None,
             hovered: false,
             seeking: None,
+            following: None,
             scroll: 0,
             playlist_menu: None,
             message: None,
@@ -291,18 +294,42 @@ impl App {
             return;
         };
         self.engine.play(id, &entry.path);
+        self.playback = Playback::Playing;
+        self.plays(id);
+    }
+
+    /// The engine plays another entry.
+    fn plays(&mut self, id: u64) {
+        let Some(entry) = self.playlist.entry(id) else {
+            return;
+        };
         self.reader.request(id, &entry.path);
         self.metadata = Metadata {
             seconds: entry.seconds,
             ..Metadata::default()
         };
         self.playlist.set_current(id);
-        self.playback = Playback::Playing;
+        self.following = None;
         self.seeking = None;
         self.started = Instant::now();
         self.reveal_current();
         if self.config.random_skin {
             self.load_random_skin();
+        }
+    }
+
+    /// Tells the engine what plays after the current entry, when it changes.
+    fn follow(&mut self) {
+        if self.playback == Playback::Stopped {
+            return;
+        }
+        let (random, repeat) = (self.config.shuffle, self.config.repeat);
+        let next = self.playlist.neighbor(Step::Next, random, repeat);
+        if self.following != Some(next) {
+            self.following = Some(next);
+            let entry = next.and_then(|id| self.playlist.entry(id));
+            self.engine
+                .follow(entry.map(|entry| (entry.id, entry.path.as_path())));
         }
     }
 
@@ -364,6 +391,15 @@ impl App {
                         self.metadata.seconds = Some(duration.as_secs());
                     }
                 }
+                Event::Followed(id, duration) if self.playlist.entry(id).is_some() => {
+                    self.failures = 0;
+                    self.plays(id);
+                    if let Some(duration) = duration {
+                        self.metadata.seconds = Some(duration.as_secs());
+                    }
+                }
+                // Removed from the list just before it played.
+                Event::Followed(..) => self.go(Step::Next),
                 Event::Finished(id) if Some(id) == current => {
                     self.go(Step::Next);
                 }
@@ -373,6 +409,7 @@ impl App {
                 _ => {}
             }
         }
+        self.follow();
         while let Some((id, metadata)) = self.reader.next_result() {
             self.playlist.set_metadata(id, &metadata);
             if self.playlist.current().is_some_and(|entry| entry.id == id) {

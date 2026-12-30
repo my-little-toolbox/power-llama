@@ -77,6 +77,8 @@ pub struct Chain<S> {
     equalizer: Equalizer,
     /// Of `shared.equalizer`, and of the sound: what `equalizer` was made for.
     configured: Option<(u32, u32, usize)>,
+    /// Of the current frame.
+    channels: usize,
     channel: usize,
     sum: f32,
     /// Once set, the sound fades out, then ends.
@@ -92,6 +94,7 @@ impl<S: Source> Chain<S> {
             shared,
             equalizer: Equalizer::default(),
             configured: None,
+            channels: 1,
             channel: 0,
             sum: 0.0,
             stopping: Arc::default(),
@@ -130,14 +133,19 @@ impl<S: Source> Iterator for Chain<S> {
                 return None;
             }
         }
-        let sample = self.source.next()?;
+        // Before the sample is read: the format may change right after it.
         if self.channel == 0 {
+            self.channels = usize::from(self.source.channels().get());
             self.configure();
         }
-        let Some((_, _, channels)) = self.configured else {
-            return Some(0.0);
+        let channels = self.channels;
+        let sample = self.source.next()?;
+        let sample = match self.configured {
+            Some((_, _, known)) if known == channels => {
+                self.equalizer.process(sample, self.channel)
+            }
+            _ => 0.0,
         };
-        let sample = self.equalizer.process(sample, self.channel);
         self.sum += sample;
         // Beyond stereo, channels are only subject to the louder side.
         let gain = |i: usize| f32::from_bits(self.shared.gains[i].load(Relaxed));
@@ -179,11 +187,9 @@ impl<S: Source> Source for Chain<S> {
         self.source.total_duration()
     }
 
+    /// The source stays at the same channel.
     fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
-        self.source.try_seek(position)?;
-        self.channel = 0;
-        self.sum = 0.0;
-        Ok(())
+        self.source.try_seek(position)
     }
 }
 
