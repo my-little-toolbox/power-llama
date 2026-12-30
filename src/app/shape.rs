@@ -40,6 +40,13 @@ impl Handles {
     pub fn set_owner(self, owner: Self) {
         _ = set_owner(self.window, owner.window);
     }
+
+    /// Puts a new window of this program, that is always on top, before the others that are too.
+    /// `false`: the system is still placing it, and should be asked again.
+    pub fn bring_to_front(self, title: &str) -> bool {
+        // A window may not be known yet, or already be closed.
+        bring_to_front(self.window, title).unwrap_or(false)
+    }
 }
 
 impl App {
@@ -173,6 +180,40 @@ fn set_owner(
     connection.send_event(false, root, mask, message)?.check()?;
     connection.flush()?;
     Ok(())
+}
+
+/// X11 opens a window first, and only then puts it on top: some window managers, such as that of Xfce,
+/// place it below those that already are. Once its state says that it is on top, this is done, and it
+/// can be raised.
+#[cfg(target_os = "linux")]
+fn bring_to_front(main: RawWindowHandle, title: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    use x11rb::protocol::xproto::{AtomEnum, ConfigureWindowAux, ConnectionExt as _, StackMode};
+
+    let Some(main) = x11_id(main) else {
+        return Ok(true);
+    };
+    let Some(window) = x11_find(main, title)? else {
+        return Ok(false);
+    };
+    let (connection, _) = x11rb::connect(None)?;
+    let atom = |name: &str| connection.intern_atom(false, name.as_bytes());
+    let (state, above) = (atom("_NET_WM_STATE")?, atom("_NET_WM_STATE_ABOVE")?);
+    let (state, above) = (state.reply()?.atom, above.reply()?.atom);
+    let states = connection
+        .get_property(false, window, state, AtomEnum::ATOM, 0, 64)?
+        .reply()?;
+    if !states.value32().into_iter().flatten().any(|at| at == above) {
+        return Ok(false);
+    }
+    let front = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+    connection.configure_window(window, &front)?.check()?;
+    Ok(true)
+}
+
+/// The others open a window where it stays.
+#[cfg(not(target_os = "linux"))]
+fn bring_to_front(_: RawWindowHandle, _: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    Ok(true)
 }
 
 #[cfg(target_os = "linux")]

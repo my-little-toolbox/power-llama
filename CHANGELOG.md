@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The menu opens in front of the player with "always on top" too (Linux, X11).
+
 ## [0.7.1] - 2026-12-30
 
 - The menu no longer opens behind the player when another menu was already open.
