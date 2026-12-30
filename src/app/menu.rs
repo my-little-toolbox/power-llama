@@ -72,6 +72,9 @@ pub enum Page {
     Language,
     Presets,
     Sort,
+    Remove,
+    /// The options of the playlist.
+    Entries,
 }
 
 /// The outputs of a card have long names, which only differ at their end.
@@ -383,6 +386,15 @@ impl App {
                 }));
                 return items;
             }
+            Page::Remove => {
+                return vec![
+                    Action(text("menu-remove-duplicates"), Command::RemoveDuplicates),
+                    Action(text("menu-remove-missing"), Command::RemoveMissing),
+                    Separator,
+                    Action(text("menu-undo"), Command::Undo),
+                ];
+            }
+            Page::Entries => vec![Action(text("menu-edit-entry"), Command::EditEntry)],
             Page::Sort => {
                 return vec![
                     Action(text("menu-sort-title"), Command::SortByTitle),

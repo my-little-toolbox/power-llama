@@ -7,6 +7,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - `Ctrl+Z` in the playlist, also in the MISC > SORT menu, takes back the last changes: files that were
   removed, added or sorted, and a list that another one replaced.
 - The mouse moves the selected lines of the playlist, and so do `Alt+Up` and `Alt+Down`.
+- `Ctrl+E` changes the path of an entry of the playlist. It is also in the MISC > OPTS menu, which now has
+  the options of the playlist and leads to the main menu.
+- REM > MISC opens a menu, which removes duplicates or missing files.
 - Files dropped on the playlist go where the pointer is, and no longer to the end (not on Wayland).
 
 ## [0.4.1] - 2026-12-30
