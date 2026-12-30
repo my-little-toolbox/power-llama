@@ -2,6 +2,7 @@
 
 mod chain;
 pub mod equalizer;
+mod ogg;
 mod output;
 mod queue;
 mod trim;
@@ -16,10 +17,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use rodio::{Decoder, MixerDeviceSink, Player, Source as _};
+use rodio::{Decoder, MixerDeviceSink, Player, Source};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
+use ogg::Ogg;
 use queue::{Following, Progress, Queue};
 use trim::{Range, Trimmed};
 
@@ -27,9 +29,9 @@ use trim::{Range, Trimmed};
 const AHEAD: Duration = Duration::from_secs(10);
 
 /// Extensions of the files that can be played, in lower case.
-pub const EXTENSIONS: [&str; 14] = [
+pub const EXTENSIONS: [&str; 16] = [
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "m4b", "mp4", "aac", "aif", "aiff", "mp2",
-    "mp1",
+    "mp1", "opus", "spx",
 ];
 
 pub fn is_audio(path: &Path) -> bool {
@@ -193,7 +195,7 @@ struct Worker {
     current: Option<Playing>,
 }
 
-type Track = Trimmed<Decoder<BufReader<File>>>;
+type Track = Trimmed<Box<dyn Source + Send>>;
 
 struct Playing {
     session: u64,
@@ -384,6 +386,13 @@ fn open(path: &Path) -> Result<Track, String> {
     let mut magic = [0; 4];
     let ogg = file.read_exact(&mut magic).is_ok() && &magic == b"OggS";
     file.rewind().map_err(|e| e.to_string())?;
+    if ogg {
+        let copy = file.try_clone().map_err(|e| e.to_string())?;
+        if let Some(sound) = Ogg::open(copy) {
+            return Ok(Trimmed::new(Box::new(sound?), None));
+        }
+        file.rewind().map_err(|e| e.to_string())?;
+    }
     let decoder = decode(path, file)?;
     // The last packet goes beyond the end, of which the exact place is known.
     let end = || {
@@ -396,7 +405,7 @@ fn open(path: &Path) -> Result<Track, String> {
         })
     };
     let range = if ogg { end() } else { range };
-    Ok(Trimmed::new(decoder, range))
+    Ok(Trimmed::new(Box::new(decoder), range))
 }
 
 fn decode(path: &Path, file: File) -> Result<Decoder<BufReader<File>>, String> {
@@ -438,12 +447,12 @@ mod tests {
             assert_eq!(decoder.channels().get(), 2, "{name}");
             let rate = decoder.sample_rate().get() as usize;
             let samples: Vec<f32> = decoder.by_ref().collect();
-            // Raw AAC does not say what its encoder added.
+            // Raw AAC does not say what its encoder added, and ffmpeg lost the end of the Speex file.
             let seconds = samples.len() as f32 / 2.0 / rate as f32;
-            let tolerance = if path.extension().unwrap() == "aac" {
-                0.15
-            } else {
-                0.0
+            let tolerance = match path.extension().and_then(|e| e.to_str()) {
+                Some("aac") => 0.15,
+                Some("spx") => 0.01,
+                _ => 0.0,
             };
             assert!((seconds - 1.0).abs() <= tolerance, "{name}: {seconds} s");
             let peak = samples.iter().fold(0.0_f32, |max, s| max.max(s.abs()));
@@ -456,7 +465,7 @@ mod tests {
             let left = decoder.count() as f32 / 2.0 / rate as f32;
             assert!((left - 0.5).abs() < 0.15, "{name}: {left} s after seeking");
         }
-        assert_eq!(count, 8);
+        assert_eq!(count, 10);
     }
 
     #[test]
@@ -474,10 +483,13 @@ mod tests {
             "sine.mp3",
             "sine.ogg",
             "sine.flac",
+            "sine.opus",
         ] {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
             let path = folder.join(name);
-            let (queue, following, _) = Queue::new(open(&path).unwrap());
+            let first = open(&path).unwrap();
+            let rate = first.sample_rate().get();
+            let (queue, following, _) = Queue::new(first);
             let next = Following {
                 number: 1,
                 source: open(&path).unwrap(),
@@ -485,16 +497,19 @@ mod tests {
             };
             following.send(Some(next)).unwrap();
             let left: Vec<f32> = queue.step_by(2).collect();
-            assert_eq!(left.len(), 2 * 44100, "{name}");
+            assert_eq!(left.len(), 2 * rate as usize, "{name}");
             // Each sample of a sine wave comes from the two before.
-            let turn = 2.0 * (std::f32::consts::TAU * 440.0 / 44100.0).cos();
+            let turn = 2.0 * (std::f32::consts::TAU * 440.0 / rate as f32).cos();
             let jump = |range: std::ops::Range<usize>| {
                 left[range]
                     .windows(3)
                     .map(|s| (s[2] - turn * s[1] + s[0]).abs())
                     .fold(0.0, f32::max)
             };
-            let (middle, joint) = (jump(20000..24000), jump(42100..46100));
+            let (middle, joint) = (
+                jump(20000..24000),
+                jump(rate as usize - 2000..rate as usize + 2000),
+            );
             // A stop would give 0.008, and the encoders give up to 0.004.
             assert!(joint < 0.005, "{name}: {joint}, {middle} elsewhere");
         }
