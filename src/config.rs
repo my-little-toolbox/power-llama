@@ -32,6 +32,13 @@ pub struct Config {
     /// Installs new versions without asking.
     pub auto_update: bool,
     pub main_shade: bool,
+    /// The three parts in a single window. `None`: only where programs cannot place their windows.
+    pub attached: Option<bool>,
+    /// Of the main window, in points. `None`: in the middle of the screen.
+    pub position: Option<[f32; 2]>,
+    /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
+    #[serde(skip)]
+    pub system_places: bool,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
     /// Last folder of the file dialogs.
@@ -53,6 +60,8 @@ pub enum TitleScroll {
 #[serde(default)]
 pub struct Equalizer {
     pub visible: bool,
+    /// Of its window. `None`: under the main one.
+    pub position: Option<[f32; 2]>,
     pub shade: bool,
     pub on: bool,
     pub auto: bool,
@@ -64,6 +73,8 @@ pub struct Equalizer {
 #[serde(default)]
 pub struct Playlist {
     pub visible: bool,
+    /// Of its window. `None`: under the others.
+    pub position: Option<[f32; 2]>,
     pub shade: bool,
     /// Size, in steps beyond the smallest.
     pub steps_x: i32,
@@ -87,6 +98,9 @@ impl Default for Config {
             always_on_top: false,
             auto_update: true,
             main_shade: false,
+            attached: None,
+            position: None,
+            system_places: false,
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
             folder: None,
@@ -98,6 +112,7 @@ impl Default for Equalizer {
     fn default() -> Self {
         Self {
             visible: true,
+            position: None,
             shade: false,
             on: true,
             auto: false,
@@ -121,6 +136,7 @@ impl Default for Playlist {
     fn default() -> Self {
         Self {
             visible: true,
+            position: None,
             shade: false,
             steps_x: 0,
             steps_y: 4,
@@ -151,7 +167,18 @@ impl Config {
         for band in &mut equalizer.bands {
             *band = within(*band, -MAX_GAIN, MAX_GAIN);
         }
+        for position in [
+            &mut self.position,
+            &mut self.equalizer.position,
+            &mut self.playlist.position,
+        ] {
+            *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
+        }
         self
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.attached.unwrap_or(self.system_places)
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {

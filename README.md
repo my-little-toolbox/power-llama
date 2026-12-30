@@ -16,7 +16,9 @@ default skin was drawn for this program.
 The main window, the equalizer and the playlist work. What is left to do is in the
 [milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main limits:
 
-- the three windows are attached, one under the other: they cannot be moved apart yet;
+- the windows do not snap to each other, nor move together, yet;
+- on Wayland, where a program cannot place its windows, the three are attached in a single one unless
+  the menu separates them;
 - modern skins (`.wal`) are not supported;
 - no Internet radio, media library, nor plugins;
 - only Linux is built and tested. The code targets Windows and macOS, but was never run there.

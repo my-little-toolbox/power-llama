@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, ViewportCommand};
+use eframe::egui::{self, ViewportCommand, ViewportId};
 
 use super::App;
 use super::files::Request;
@@ -62,6 +62,8 @@ pub enum Command {
     TogglePlaylistShade,
     ToggleDoubleSize,
     ToggleOnTop,
+    /// The three parts in a single window, or not.
+    ToggleAttached,
     Minimize,
     /// `None`: the skin of Power Llama.
     SetSkin(Option<PathBuf>),
@@ -169,9 +171,12 @@ impl App {
                 } else {
                     egui::WindowLevel::Normal
                 };
-                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
-            Command::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+            Command::ToggleAttached => self.toggle_attached(),
+            Command::Minimize => {
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(true))
+            }
             Command::SetSkin(None) => {
                 self.config.skin = None;
                 self.set_skin(Skin::builtin());
@@ -209,12 +214,14 @@ impl App {
                     // Before the new one reads them.
                     self.save();
                     match install::restart(&program, &[]) {
-                        Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                        Ok(()) => {
+                            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close)
+                        }
                         Err(e) => self.report(Err(e)),
                     }
                 }
             }
-            Command::Exit => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Command::Exit => ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close),
         }
     }
 

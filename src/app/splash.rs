@@ -8,7 +8,8 @@ use eframe::egui::{
     ViewportCommand, text::LayoutJob, text::TextWrapping,
 };
 
-use super::{App, ICON, NAME, view};
+use super::surface::{self, Surface};
+use super::{App, ICON, NAME, Panel};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::update::{State, Updater, install};
@@ -201,15 +202,14 @@ impl Program {
     }
 
     fn play(&mut self, ctx: &egui::Context) {
-        let Some((folders, config, files, updater)) = self.start.take() else {
+        let Some((folders, mut config, files, updater)) = self.start.take() else {
             return;
         };
-        // The player takes the middle of the splash screen, where the system lets it.
-        let size = view::size(ctx, &config);
-        if let Some(place) = ctx.input(|input| input.viewport().outer_rect) {
-            let corner = (place.center() - size / 2.0).max(Pos2::ZERO);
-            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(corner));
+        if let Some(at) = surface::first_position(ctx, &config) {
+            config.position = Some(at.into());
+            ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at));
         }
+        let size = Surface::new(ctx, &config, Panel::Main).size();
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         self.app = Some(App::new(ctx, folders, config, files, updater));
         self.splash = None;

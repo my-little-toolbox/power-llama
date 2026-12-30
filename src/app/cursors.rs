@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui::{self, CustomCursorImage};
 
-use super::view::Scale;
+use super::surface::Surface;
 use super::{App, Panel};
 use crate::render::cursors;
 use crate::skin::cursor::Frame;
@@ -63,16 +63,16 @@ fn zoomed(frame: &Frame, zoom: usize) -> CustomCursorImage {
 
 impl App {
     /// Shows the cursor of the zone under the pointer. A slide keeps its own while it is dragged.
-    pub(super) fn update_cursor(&mut self, ctx: &egui::Context, scale: Scale) {
+    pub(super) fn update_cursor(&mut self, ctx: &egui::Context, surface: &Surface) {
         let Some(pos) = ctx.input(|input| input.pointer.latest_pos()) else {
             return;
         };
-        let under = self
-            .locate(scale, pos)
+        let under = surface
+            .locate(pos)
             .map(|(panel, x, y)| (panel, self.widget(panel, x, y), x, y));
         let held = self.pressed.and_then(|(panel, widget)| {
-            let (_, place) = self.panels().into_iter().find(|(p, _)| *p == panel)?;
-            let (x, y) = scale.pixel(pos);
+            let place = surface.place(panel)?;
+            let (x, y) = surface.scale.pixel(pos);
             Some((panel, widget, x - place.x, y - place.y))
         });
         let Some((panel, widget, x, y)) = held.or(under) else {

@@ -7,8 +7,8 @@ use eframe::egui::{
     ViewportCommand,
 };
 
+use super::surface::{Surface, playlist_size};
 use super::{App, MESSAGE, NAME, Panel, fonts};
-use crate::config::Config;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
 use crate::render::layout::{self, PlaylistSize, Widget};
@@ -60,54 +60,6 @@ impl Scale {
 #[derive(Default)]
 pub struct Textures([Option<TextureHandle>; 3]);
 
-fn playlist_size(config: &Config) -> PlaylistSize {
-    let playlist = &config.playlist;
-    PlaylistSize::new(playlist.steps_x, playlist.steps_y, playlist.shade)
-}
-
-/// Places of the visible parts, one under the other.
-fn panels(config: &Config) -> Vec<(Panel, PixelRect)> {
-    let height = |shade: bool| {
-        if shade {
-            layout::SHADE_HEIGHT
-        } else {
-            layout::HEIGHT
-        }
-    };
-    let mut panels = Vec::new();
-    let mut y = 0;
-    let mut add = |panel, width, height| {
-        panels.push((panel, PixelRect::new(0, y, width, height)));
-        y += height;
-    };
-    add(Panel::Main, layout::WIDTH, height(config.main_shade));
-    if config.equalizer.visible {
-        add(
-            Panel::Equalizer,
-            layout::WIDTH,
-            height(config.equalizer.shade),
-        );
-    }
-    if config.playlist.visible {
-        let size = playlist_size(config);
-        add(Panel::Playlist, size.width, size.height);
-    }
-    panels
-}
-
-fn window_size(config: &Config) -> (i32, i32) {
-    let panels = panels(config);
-    let width = panels.iter().map(|(_, rect)| rect.w).max().unwrap_or(0);
-    (width, panels.iter().map(|(_, rect)| rect.h).sum())
-}
-
-/// Size of the window in points.
-pub fn size(ctx: &egui::Context, config: &Config) -> Vec2 {
-    let (width, height) = window_size(config);
-    let scale = Scale::new(ctx, config.double_size);
-    scale.rect(PixelRect::new(0, 0, width, height)).size()
-}
-
 pub fn image(canvas: &Canvas) -> ColorImage {
     let size = [canvas.width as usize, canvas.height as usize];
     ColorImage::from_rgba_unmultiplied(size, canvas.as_bytes())
@@ -120,10 +72,6 @@ pub fn color(color: Color) -> Color32 {
 impl App {
     pub(super) fn playlist_size(&self) -> PlaylistSize {
         playlist_size(&self.config)
-    }
-
-    pub(super) fn panels(&self) -> Vec<(Panel, PixelRect)> {
-        panels(&self.config)
     }
 
     pub(super) fn update_visualizer(&mut self, ctx: &egui::Context) {
@@ -270,8 +218,9 @@ impl App {
         }
     }
 
-    pub(super) fn paint(&mut self, ui: &mut egui::Ui, scale: Scale) {
+    pub(super) fn paint(&mut self, ui: &mut egui::Ui, surface: &Surface) {
         let ctx = ui.ctx().clone();
+        let scale = surface.scale;
         if self
             .message
             .as_ref()
@@ -285,7 +234,7 @@ impl App {
         }
         self.scroll = self.scroll.min(self.scroll_max());
 
-        let wanted = size(&ctx, &self.config);
+        let wanted = surface.size();
         let current = ctx.content_rect().size();
         if (wanted - current).abs().max_elem() > 0.5 {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(wanted));
@@ -293,7 +242,7 @@ impl App {
 
         let has_focus = ctx.input(|input| input.focused);
         let pointer = ctx.input(|input| input.pointer.latest_pos());
-        for (panel, place) in self.panels() {
+        for (panel, place) in surface.panels.iter().copied() {
             let focused = has_focus && self.active == panel;
             let canvas = match panel {
                 Panel::Main => {
@@ -399,15 +348,5 @@ mod tests {
                 assert!(pixels >= 1.0);
             }
         }
-    }
-
-    #[test]
-    fn hidden_parts_take_no_room() {
-        let mut config = Config::default();
-        assert_eq!(window_size(&config), (275, 116 + 116 + 232));
-        config.equalizer.visible = false;
-        config.playlist.shade = true;
-        config.playlist.steps_x = 2;
-        assert_eq!(window_size(&config), (325, 116 + 14));
     }
 }
