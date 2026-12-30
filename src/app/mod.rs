@@ -25,12 +25,12 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::equalizer::{self, FREQUENCIES};
-use crate::audio::{Engine, Event};
+use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
 use crate::playlist::metadata::{Metadata, Reader};
-use crate::playlist::{Playlist, Step};
+use crate::playlist::{Entry, Playlist, Step};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -44,7 +44,7 @@ const NAME: &str = "Power Llama";
 /// Also the name of the launcher, for the icon of the window.
 const APP_ID: &str = "power-llama";
 const ICON: &[u8] = include_bytes!("../../assets/power-llama.png");
-/// How long a message replaces the title.
+/// How long a message replaces the title, when it fits there.
 const MESSAGE: Duration = Duration::from_secs(4);
 
 pub fn run(files: Vec<PathBuf>) -> eframe::Result {
@@ -66,6 +66,8 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         .with_window_level(level)
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
+        // Ctrl+V is a shortcut here. See `input::ClipboardKeys` for the others.
+        clipboard_shortcuts: false,
         viewport,
         centered: true,
         ..Default::default()
@@ -114,6 +116,10 @@ struct App {
     playback: Playback,
     /// About the current entry.
     metadata: Metadata,
+    /// Nothing plays after the current file.
+    stop_after: bool,
+    /// The current file fades out, before it stops.
+    fading: bool,
     /// Files that failed in a row.
     failures: usize,
     visualizer: Visualizer,
@@ -125,6 +131,8 @@ struct App {
     hovered: bool,
     /// Position chosen on the slide, until it is released.
     seeking: Option<f32>,
+    /// What `Engine::follow` was last told, if anything.
+    following: Option<Option<(u64, Duration)>>,
     /// First line of the playlist on the screen.
     scroll: usize,
     /// Open menu at the bottom of the playlist.
@@ -153,6 +161,7 @@ struct App {
     about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
     info: Option<window::Window>,
+    jump: Option<dialogs::Jump>,
     browser: Option<browser::Browser>,
     dialogs: Dialogs,
     updater: Updater,
@@ -171,6 +180,7 @@ impl App {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
+        midi::choose_bank(config.sound_bank.clone());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -183,12 +193,15 @@ impl App {
             playlist: Playlist::default(),
             playback: Playback::Stopped,
             metadata: Metadata::default(),
+            stop_after: false,
+            fading: false,
             failures: 0,
             visualizer: Visualizer::default(),
             active: Panel::Main,
             pressed: None,
             hovered: false,
             seeking: None,
+            following: None,
             scroll: 0,
             playlist_menu: None,
             message: None,
@@ -208,6 +221,7 @@ impl App {
             about: None,
             about_picture: None,
             info: None,
+            jump: None,
             browser: None,
             dialogs: Dialogs::new(wake()),
             updater,
@@ -217,6 +231,9 @@ impl App {
         app.visualizer.mode = app.config.visualizer;
         app.fonts.request(None);
         app.apply_sound();
+        let output = app.config.output.as_ref();
+        app.engine
+            .set_output(output.map(|output| output.id.clone()));
         // The other systems have no AppImage: there, an installer does this.
         #[cfg(target_os = "linux")]
         if let Some(appimage) = &app.updater.program
@@ -258,6 +275,7 @@ impl App {
         self.engine
             .set_volume(self.config.volume, self.config.balance);
         self.engine.set_equalizer(self.config.equalizer.settings());
+        self.engine.set_replay_gain(self.config.replay_gain);
     }
 
     // Playing
@@ -291,13 +309,23 @@ impl App {
             return;
         };
         self.engine.play(id, &entry.path);
+        self.playback = Playback::Playing;
+        self.fading = false;
+        self.plays(id);
+    }
+
+    /// The engine plays another entry.
+    fn plays(&mut self, id: u64) {
+        let Some(entry) = self.playlist.entry(id) else {
+            return;
+        };
         self.reader.request(id, &entry.path);
         self.metadata = Metadata {
             seconds: entry.seconds,
             ..Metadata::default()
         };
         self.playlist.set_current(id);
-        self.playback = Playback::Playing;
+        self.following = None;
         self.seeking = None;
         self.started = Instant::now();
         self.reveal_current();
@@ -306,11 +334,70 @@ impl App {
         }
     }
 
+    /// Tells the engine what plays after the current entry, when it changes.
+    fn follow(&mut self) {
+        if self.playback == Playback::Stopped {
+            return;
+        }
+        let (random, repeat) = (self.config.shuffle, self.config.repeat);
+        let next = if self.stop_after || self.fading {
+            None
+        } else {
+            self.playlist.neighbor(Step::Next, random, repeat)
+        };
+        let entry = next.and_then(|id| self.playlist.entry(id));
+        let next = entry.map(|entry| (entry.id, self.crossfade(entry)));
+        if self.following != Some(next) {
+            self.following = Some(next);
+            self.engine
+                .follow(entry.zip(next).map(|(entry, (id, fade))| Next {
+                    id,
+                    path: entry.path.clone(),
+                    fade,
+                }));
+        }
+    }
+
+    /// Between the current entry and `next`.
+    fn crossfade(&self, next: &Entry) -> Duration {
+        let album = self
+            .playlist
+            .current()
+            .is_some_and(|current| current.same_album(next));
+        if album && !self.config.crossfade_albums {
+            return Duration::ZERO;
+        }
+        Duration::from_secs(self.config.crossfade.into())
+    }
+
     fn stop(&mut self) {
         self.engine.stop();
         self.playback = Playback::Stopped;
+        self.stop_after = false;
+        self.fading = false;
         self.seeking = None;
         self.visualizer.clear();
+    }
+
+    fn fade_out(&mut self) {
+        match self.playback {
+            Playback::Playing => {
+                self.fading = true;
+                self.engine.fade_out();
+            }
+            // Nothing is heard.
+            Playback::Paused => self.stop(),
+            Playback::Stopped => {}
+        }
+    }
+
+    /// The current file does not play anymore.
+    fn ended(&mut self) {
+        if self.stop_after || self.fading {
+            self.stop();
+        } else {
+            self.go(Step::Next);
+        }
     }
 
     fn pause(&mut self, paused: bool) {
@@ -325,15 +412,20 @@ impl App {
     fn go(&mut self, step: Step) {
         let (random, repeat) = (self.config.shuffle, self.config.repeat);
         if let Some(id) = self.playlist.neighbor(step, random, repeat) {
-            if self.playback == Playback::Stopped {
-                self.playlist.set_current(id);
-                self.metadata = Metadata::default();
-                self.reveal_current();
-            } else {
-                self.play(id);
-            }
+            self.go_to(id);
         } else if step == Step::Next && self.playback != Playback::Stopped {
             self.stop();
+        }
+    }
+
+    /// Plays an entry, or only chooses it when nothing plays.
+    fn go_to(&mut self, id: u64) {
+        if self.playback == Playback::Stopped {
+            self.playlist.set_current(id);
+            self.metadata = Metadata::default();
+            self.reveal_current();
+        } else {
+            self.play(id);
         }
     }
 
@@ -364,15 +456,23 @@ impl App {
                         self.metadata.seconds = Some(duration.as_secs());
                     }
                 }
-                Event::Finished(id) if Some(id) == current => {
-                    self.go(Step::Next);
+                Event::Followed(id, duration) if self.playlist.entry(id).is_some() => {
+                    self.failures = 0;
+                    self.plays(id);
+                    if let Some(duration) = duration {
+                        self.metadata.seconds = Some(duration.as_secs());
+                    }
                 }
+                // Removed from the list just before it played.
+                Event::Followed(..) => self.ended(),
+                Event::Finished(id) if Some(id) == current => self.ended(),
                 // The current entry was removed from the list while it played.
-                Event::Finished(_) if current.is_none() => self.go(Step::Next),
+                Event::Finished(_) if current.is_none() => self.ended(),
                 Event::Failed(id, error) if Some(id) == current => self.failed(&error),
                 _ => {}
             }
         }
+        self.follow();
         while let Some((id, metadata)) = self.reader.next_result() {
             self.playlist.set_metadata(id, &metadata);
             if self.playlist.current().is_some_and(|entry| entry.id == id) {
@@ -395,14 +495,35 @@ impl App {
         }
     }
 
+    /// The song that plays goes on with this sound bank.
+    fn set_bank(&mut self, path: Option<PathBuf>) {
+        midi::choose_bank(path.clone());
+        self.config.sound_bank = path;
+        if self.playback == Playback::Playing
+            && !self.fading
+            && let Some(entry) = self.playlist.current()
+            && midi::is_midi(&entry.path)
+        {
+            let position = self.engine.position();
+            self.engine.play(entry.id, &entry.path);
+            self.engine.seek(position);
+            self.following = None;
+        }
+    }
+
     fn failed(&mut self, error: &str) {
+        let no_bank = self.i18n.text("display-no-bank");
+        let error = match error {
+            midi::NO_BANK => &no_bank,
+            _ => error,
+        };
         let file = self.playlist.current().map(|entry| entry.title.clone());
         let values = [("file", file.as_deref().unwrap_or("")), ("error", error)];
         self.show(self.i18n.format("display-cannot-play", &values));
         self.failures += 1;
         // Goes on with the next file, unless none of them plays.
         if self.failures < self.playlist.entries().len() {
-            self.go(Step::Next);
+            self.ended();
         } else {
             self.failures = 0;
             self.stop();
@@ -413,6 +534,7 @@ impl App {
         let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
             return match choice {
                 Choice::Skin(path) => self.load_skin(&path),
+                Choice::Bank(path) => self.set_bank(Some(path)),
                 Choice::SavePlaylist(path) => {
                     let result = formats::write(&path, self.playlist.entries());
                     self.report(result);

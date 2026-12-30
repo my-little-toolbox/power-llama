@@ -17,6 +17,35 @@ const WHEEL_ROWS: f32 = 3.0;
 /// Movement, in points, that turns a click into a drag of the window.
 const DRAG: f32 = 3.0;
 
+/// Copies and cuts the text selected in a dialog. egui does it for all keys of the clipboard or for
+/// none, and Ctrl+V is a shortcut here: fields for a text ask for it themselves.
+pub(super) struct ClipboardKeys;
+
+impl egui::Plugin for ClipboardKeys {
+    fn debug_name(&self) -> &'static str {
+        "clipboard keys"
+    }
+
+    /// Called for all windows, unlike `eframe::App::raw_input_hook`.
+    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        let events = input.events.iter().filter_map(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.command_only() => match key {
+                Key::C => Some(egui::Event::Copy),
+                Key::X => Some(egui::Event::Cut),
+                _ => None,
+            },
+            _ => None,
+        });
+        let events: Vec<_> = events.collect();
+        input.events.extend(events);
+    }
+}
+
 impl App {
     pub(super) fn handle_input(&mut self, ctx: &egui::Context, surface: &Surface) {
         let dropped: Vec<_> = ctx.input(|input| {
@@ -366,6 +395,10 @@ impl App {
                 Key::T => Command::ToggleTime,
                 Key::W => Command::ToggleMainShade,
                 Key::Q => Command::Exit,
+                Key::J => Command::ShowJump,
+                Key::V => Command::ToggleStopAfter,
+                Key::Z => Command::First,
+                Key::B => Command::Last,
                 Key::A if self.active == Panel::Playlist => Command::SelectAll,
                 Key::A => Command::ToggleOnTop,
                 Key::I if self.active == Panel::Playlist => Command::InvertSelection,
@@ -405,6 +438,7 @@ impl App {
             Key::Z => Command::Previous,
             Key::X => Command::Play,
             Key::C => Command::Pause,
+            Key::V if modifiers.shift => Command::FadeOut,
             Key::V => Command::Stop,
             Key::B => Command::Next,
             Key::L if modifiers.shift => Command::Ask(Request::OpenFolder),

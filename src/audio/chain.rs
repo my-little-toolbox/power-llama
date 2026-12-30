@@ -2,19 +2,23 @@
 
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
 use super::equalizer::{Equalizer, Settings};
+use super::gain;
 
 /// Samples kept for the visualizer.
 const RING: usize = 4096;
 
-/// Of the fade out when the sound is stopped, in seconds.
-const FADE: f32 = 0.25;
+/// Of the fade out when the sound is stopped, in milliseconds.
+pub const SHORT_FADE: u32 = 250;
+
+/// When it is asked for.
+pub const LONG_FADE: u32 = 3000;
 
 /// Settings read, and samples written, by the audio thread.
 #[derive(Debug)]
@@ -24,6 +28,8 @@ pub struct Shared {
     equalizer: Mutex<Settings>,
     /// Changes with each new `equalizer`.
     version: AtomicU32,
+    /// Used before the files are joined: each one has its own gain.
+    pub replay_gain: Arc<gain::Shared>,
     ring: Vec<AtomicU32>,
     written: AtomicUsize,
 }
@@ -34,6 +40,7 @@ impl Default for Shared {
             gains: [1.0_f32, 1.0].map(|gain| AtomicU32::new(gain.to_bits())),
             equalizer: Mutex::default(),
             version: AtomicU32::new(0),
+            replay_gain: Arc::default(),
             ring: (0..RING).map(|_| AtomicU32::new(0)).collect(),
             written: AtomicUsize::new(0),
         }
@@ -77,10 +84,12 @@ pub struct Chain<S> {
     equalizer: Equalizer,
     /// Of `shared.equalizer`, and of the sound: what `equalizer` was made for.
     configured: Option<(u32, u32, usize)>,
+    /// Of the current frame.
+    channels: usize,
     channel: usize,
     sum: f32,
-    /// Once set, the sound fades out, then ends.
-    stopping: Arc<AtomicBool>,
+    /// Once above 0, the sound fades out in this time, then ends.
+    stopping: Arc<AtomicU32>,
     /// From 1 to 0 while it fades out.
     fade: f32,
 }
@@ -92,6 +101,7 @@ impl<S: Source> Chain<S> {
             shared,
             equalizer: Equalizer::default(),
             configured: None,
+            channels: 1,
             channel: 0,
             sum: 0.0,
             stopping: Arc::default(),
@@ -99,8 +109,8 @@ impl<S: Source> Chain<S> {
         }
     }
 
-    /// Set it to fade out and end the sound.
-    pub fn stopping(&self) -> Arc<AtomicBool> {
+    /// Set it to `SHORT_FADE` or `LONG_FADE` to fade out and end the sound.
+    pub fn stopping(&self) -> Arc<AtomicU32> {
         self.stopping.clone()
     }
 
@@ -124,20 +134,27 @@ impl<S: Source> Iterator for Chain<S> {
     type Item = Sample;
 
     fn next(&mut self) -> Option<Sample> {
-        if self.channel == 0 && self.stopping.load(Relaxed) {
-            self.fade -= 1.0 / (FADE * self.source.sample_rate().get() as f32);
+        let stopping = self.stopping.load(Relaxed);
+        if self.channel == 0 && stopping > 0 {
+            let seconds = stopping as f32 / 1000.0;
+            self.fade -= 1.0 / (seconds * self.source.sample_rate().get() as f32);
             if self.fade <= 0.0 {
                 return None;
             }
         }
-        let sample = self.source.next()?;
+        // Before the sample is read: the format may change right after it.
         if self.channel == 0 {
+            self.channels = usize::from(self.source.channels().get());
             self.configure();
         }
-        let Some((_, _, channels)) = self.configured else {
-            return Some(0.0);
+        let channels = self.channels;
+        let sample = self.source.next()?;
+        let sample = match self.configured {
+            Some((_, _, known)) if known == channels => {
+                self.equalizer.process(sample, self.channel)
+            }
+            _ => 0.0,
         };
-        let sample = self.equalizer.process(sample, self.channel);
         self.sum += sample;
         // Beyond stereo, channels are only subject to the louder side.
         let gain = |i: usize| f32::from_bits(self.shared.gains[i].load(Relaxed));
@@ -145,16 +162,17 @@ impl<S: Source> Iterator for Chain<S> {
             (2, channel) => gain(channel),
             _ => gain(0).max(gain(1)),
         };
+        let fade = self.fade * self.fade;
         self.channel += 1;
         if self.channel >= channels {
             // The next file may already play.
-            if self.fade == 1.0 {
-                self.shared.push(self.sum / channels as f32);
+            if stopping != SHORT_FADE {
+                self.shared.push(self.sum / channels as f32 * fade);
             }
             self.sum = 0.0;
             self.channel = 0;
         }
-        Some((sample * gain).clamp(-1.0, 1.0) * self.fade * self.fade)
+        Some((sample * gain).clamp(-1.0, 1.0) * fade)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -179,11 +197,9 @@ impl<S: Source> Source for Chain<S> {
         self.source.total_duration()
     }
 
+    /// The source stays at the same channel.
     fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
-        self.source.try_seek(position)?;
-        self.channel = 0;
-        self.sum = 0.0;
-        Ok(())
+        self.source.try_seek(position)
     }
 }
 
@@ -214,17 +230,23 @@ mod tests {
 
     #[test]
     fn fades_out_when_stopped() {
+        for fade in [SHORT_FADE, LONG_FADE] {
+            fades_out(fade);
+        }
+    }
+
+    fn fades_out(fade: u32) {
         let rate = 1000;
         let source = SamplesBuffer::new(
             ChannelCount::new(2).unwrap(),
             SampleRate::new(rate).unwrap(),
-            vec![0.5; 2 * rate as usize],
+            vec![0.5; 8 * rate as usize],
         );
         let mut chain = Chain::new(source, Arc::new(Shared::default()));
         assert!(chain.by_ref().take(100).all(|sample| sample == 0.5));
-        chain.stopping().store(true, Relaxed);
+        chain.stopping().store(fade, Relaxed);
         let end: Vec<f32> = chain.collect();
-        let expected = 2.0 * FADE * rate as f32;
+        let expected = 2.0 * fade as f32;
         assert!((end.len() as f32 - expected).abs() <= 2.0, "{}", end.len());
         assert!(end.is_sorted_by(|a, b| a >= b));
         assert!(end[0] > 0.49 && end[end.len() - 1] < 0.001);

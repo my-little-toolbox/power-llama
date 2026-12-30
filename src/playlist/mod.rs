@@ -15,7 +15,18 @@ pub struct Entry {
     pub id: u64,
     pub path: PathBuf,
     pub title: String,
+    /// Once the file was read.
+    pub album: Option<String>,
     pub seconds: Option<u64>,
+}
+
+impl Entry {
+    /// Many albums have the same name: those of a same one are in the same folder.
+    pub fn same_album(&self, other: &Self) -> bool {
+        self.album.is_some()
+            && self.album == other.album
+            && self.path.parent() == other.path.parent()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -28,6 +39,8 @@ pub struct Playlist {
     anchor: Option<usize>,
     /// Entries in the order of the shuffle.
     shuffled: Vec<u64>,
+    /// The order that comes after, when the list repeats.
+    shuffled_next: Vec<u64>,
 }
 
 /// Direction in the list.
@@ -51,6 +64,10 @@ impl Playlist {
     }
 
     pub fn set_current(&mut self, id: u64) {
+        let ended = self.current.is_some() && self.shuffled.last() == self.current.as_ref();
+        if ended && self.shuffled_next.first() == Some(&id) {
+            self.shuffled = std::mem::take(&mut self.shuffled_next);
+        }
         self.current = Some(id);
     }
 
@@ -78,6 +95,7 @@ impl Playlist {
             self.push(path.to_owned(), None, None);
         }
         self.shuffled.clear();
+        self.shuffled_next.clear();
         self.entries.len() - before
     }
 
@@ -87,6 +105,7 @@ impl Playlist {
             id: self.last_id,
             title: title.unwrap_or_else(|| metadata::file_title(&path)),
             path,
+            album: None,
             seconds,
         });
     }
@@ -94,6 +113,7 @@ impl Playlist {
     pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.seconds = metadata.seconds.or(entry.seconds);
+            entry.album.clone_from(&metadata.album);
             if metadata.title.is_some() {
                 entry.title = metadata.display_title(&entry.path);
             }
@@ -113,6 +133,7 @@ impl Playlist {
             .retain(|id| self.entries.iter().any(|entry| entry.id == *id));
         self.anchor = None;
         self.shuffled.clear();
+        self.shuffled_next.clear();
     }
 
     pub fn remove_selected(&mut self) {
@@ -200,7 +221,8 @@ impl Playlist {
         (total(true), total(false))
     }
 
-    /// The entry before or after the current one. `None` at the end, unless `repeat`.
+    /// The entry before or after the current one. `None` at the end, unless `repeat`. It stays the
+    /// same until the list or the current entry changes.
     pub fn neighbor(&mut self, step: Step, random: bool, repeat: bool) -> Option<u64> {
         if self.entries.is_empty() {
             return None;
@@ -229,12 +251,18 @@ impl Playlist {
             (None, _) => 0,
             (Some(at), Step::Next) if at + 1 < count => at + 1,
             (Some(at), Step::Previous) if at > 0 => at - 1,
-            (Some(_), Step::Next) if repeat => {
-                if random {
-                    shuffle(&mut self.shuffled);
+            (Some(_), Step::Next) if repeat && random => {
+                if self.shuffled_next.is_empty() {
+                    self.shuffled_next = self.shuffled.clone();
+                    shuffle(&mut self.shuffled_next);
+                    // Not the same one twice in a row.
+                    if self.shuffled_next.first() == self.current.as_ref() {
+                        self.shuffled_next.swap(0, count - 1);
+                    }
                 }
-                0
+                return self.shuffled_next.first().copied();
             }
+            (Some(_), Step::Next) if repeat => 0,
             (Some(_), Step::Previous) if repeat => count - 1,
             _ => return None,
         };
@@ -315,6 +343,46 @@ mod tests {
             list.set_current(id);
         }
         assert_eq!(played.len(), 20);
+    }
+
+    #[test]
+    fn shuffle_repeats_in_another_order() {
+        let mut list = list(20);
+        list.set_current(7);
+        let mut played = vec![7];
+        while played.len() < 60 {
+            let next = list.neighbor(Step::Next, true, true).unwrap();
+            // Asking does not change what comes.
+            assert_eq!(list.neighbor(Step::Next, true, true), Some(next));
+            assert_ne!(played.last(), Some(&next));
+            played.push(next);
+            list.set_current(next);
+        }
+        for round in played.chunks(20) {
+            assert_eq!(round.iter().collect::<HashSet<_>>().len(), 20);
+        }
+    }
+
+    #[test]
+    fn knows_the_files_of_an_album() {
+        let mut list = Playlist::default();
+        for path in ["a/1.mp3", "a/2.mp3", "b/1.mp3"] {
+            list.add(Path::new(path));
+        }
+        let same = |list: &Playlist, i: usize| list.entries[0].same_album(&list.entries[i]);
+        assert!(!same(&list, 1));
+        for id in 1..=3 {
+            let album = Some("Greatest Hits".to_owned());
+            list.set_metadata(
+                id,
+                &metadata::Metadata {
+                    album,
+                    ..Default::default()
+                },
+            );
+        }
+        assert!(same(&list, 1));
+        assert!(!same(&list, 2));
     }
 
     #[test]

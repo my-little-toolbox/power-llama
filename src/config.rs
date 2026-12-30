@@ -9,6 +9,8 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::audio::gain::{self, MAX_PREAMP};
+use crate::audio::output::Device;
 use crate::visualizer::Mode;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -24,6 +26,14 @@ pub struct Config {
     pub balance: f32,
     pub shuffle: bool,
     pub repeat: bool,
+    /// Of a file into the next one, in seconds. 0: they follow without a gap.
+    pub crossfade: u32,
+    /// Also between two files of the same album.
+    pub crossfade_albums: bool,
+    /// A .sf2 file, for MIDI. `None`: that of the system.
+    pub sound_bank: Option<PathBuf>,
+    /// `None`: the default one of the system.
+    pub output: Option<Device>,
     pub time_remaining: bool,
     pub visualizer: Mode,
     pub title_scroll: TitleScroll,
@@ -41,6 +51,7 @@ pub struct Config {
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
     #[serde(skip)]
     pub system_places: bool,
+    pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
     /// Last folder of the file dialogs.
@@ -93,6 +104,10 @@ impl Default for Config {
             balance: 0.0,
             shuffle: false,
             repeat: false,
+            crossfade: 0,
+            crossfade_albums: false,
+            sound_bank: None,
+            output: None,
             time_remaining: false,
             visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
@@ -104,6 +119,7 @@ impl Default for Config {
             attached: None,
             position: None,
             system_places: false,
+            replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
             folder: None,
@@ -165,6 +181,9 @@ impl Config {
         };
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
+        self.crossfade = self.crossfade.min(12);
+        let preamp = &mut self.replay_gain.preamp;
+        *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
         let equalizer = &mut self.equalizer;
         equalizer.preamp = within(equalizer.preamp, -MAX_GAIN, MAX_GAIN);
         for band in &mut equalizer.bands {

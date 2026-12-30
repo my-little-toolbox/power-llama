@@ -13,6 +13,17 @@ menu-double-size = Taille double
 menu-attached = Fenêtres attachées
 menu-always-on-top = Toujours visible
 menu-time-remaining = Afficher le temps restant
+menu-playback = Lecture
+menu-previous = Précédent
+menu-play = Lire
+menu-pause = Pause
+menu-stop = Arrêter
+menu-next = Suivant
+menu-fade-out = Arrêter en fondu
+menu-stop-after = Arrêter après ce morceau
+menu-jump = Aller à un temps...
+menu-first = Début de la liste
+menu-last = Fin de la liste
 menu-skins = Thèmes
 menu-skin-default = Thème par défaut
 menu-skin-load = Charger un thème...
@@ -23,6 +34,21 @@ menu-visualizer = Visualisation
 menu-visualizer-spectrum = Analyseur de spectre
 menu-visualizer-oscilloscope = Oscilloscope
 menu-visualizer-off = Aucune
+menu-output = Sortie audio
+menu-output-system = Celle du système
+menu-crossfade = Fondu enchaîné
+menu-crossfade-off = Désactivé
+menu-crossfade-seconds = { $seconds } secondes
+menu-crossfade-albums = Pas au sein d'un album
+menu-replay-gain = ReplayGain
+menu-replay-gain-off = Désactivé
+menu-replay-gain-track = Même niveau pour tous les fichiers
+menu-replay-gain-album = Même niveau pour tous les albums
+menu-replay-gain-preamp = Préampli { $decibels } dB
+menu-replay-gain-clipping = Empêcher la saturation
+menu-bank = Banque de sons MIDI
+menu-bank-system = Celle du système
+menu-bank-load = Choisir un fichier...
 menu-title-scroll = Titre dans la barre des tâches
 menu-title-scroll-off = Pas de défilement
 menu-title-scroll-loop = Défilement
@@ -48,6 +74,7 @@ menu-randomize = Mélanger la liste
 dialog-audio = Fichiers audio et listes de lecture
 dialog-playlists = Listes de lecture
 dialog-skins = Thèmes Winamp
+dialog-banks = Banques de sons
 dialog-presets = Préréglages de l'égaliseur
 
 # Display of the main window
@@ -70,7 +97,9 @@ display-on = oui
 display-off = non
 display-shuffle = Lecture aléatoire : { $state }
 display-repeat = Répétition : { $state }
+display-stop-after = Arrêt après ce morceau : { $state }
 display-cannot-play = Lecture impossible de { $file } : { $error }
+display-no-bank = le MIDI a besoin d'une banque de sons : choisissez un fichier .sf2 dans le menu
 display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
 display-cannot-register = Ajout au menu des applications impossible : { $error }
@@ -85,6 +114,12 @@ skins-remove = Supprimer
 skins-remove-sure = Vraiment supprimer ?
 skins-random-on-play = Un thème au hasard pour chaque fichier lu
 
+# Jump to time
+jump-title = Aller à un temps
+jump-time = Temps :
+jump-go = Aller
+jump-cancel = Annuler
+
 # File info
 info-title = Informations sur le fichier
 info-file = Fichier
@@ -98,6 +133,8 @@ info-format-value = { $kbps } kbit/s, { $hertz } Hz, { $channels ->
     [2] stéréo
    *[other] { $channels } canaux
 }
+info-samples = Samples
+info-instruments = Instruments
 info-none = Aucun fichier
 
 # About and updates

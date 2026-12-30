@@ -4,6 +4,27 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+- Gapless playback: the next file is opened before the end of the current one, and the silence that
+  encoders add is removed (MP3, AAC in MP4 files, Ogg Vorbis).
+- Crossfade between files, from 2 to 12 seconds, chosen in the menu. The files of an album still follow
+  each other without a gap, unless the menu says otherwise.
+- Plays Opus (`.opus`, `.ogg`) and Speex (`.spx`) files.
+- Plays modules (`.mod`, `.s3m`, `.xm`, `.it`). The file info shows the names of their samples and
+  instruments, where authors often leave messages.
+- Plays MIDI files (`.mid`, `.midi`, `.kar`, `.rmi`), with the sound bank of the system, or a `.sf2`
+  file chosen in the menu.
+- The menu chooses the sound output. When it is unplugged, the music goes on in the default one, and
+  comes back once it is plugged again.
+- ReplayGain, from the tags of the files (also those of Opus): the menu chooses the same level for all
+  files or all albums, a preamp, and whether to prevent clipping. Off by default.
+- `Shift+V` fades out in 3 seconds, then stops. `Ctrl+V` stops after the current track. `Ctrl+Z` and
+  `Ctrl+B` go to the start and the end of the playlist. All are also in the menu, under "Playback".
+- `Ctrl+J`, also in the menu, asks for a time in the current track, like `1:30` or `90`.
+- Messages longer than the place of the title stay until their end was shown.
+- With shuffle and repeat, the last file of a round is no longer the first one of the next.
+
 ## [0.3.0] - 2026-12-30
 
 - The equalizer and the playlist have their own windows, which stay where they are put, also at the

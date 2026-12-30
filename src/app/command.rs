@@ -9,6 +9,8 @@ use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
 use crate::audio::equalizer::PRESETS;
+use crate::audio::gain;
+use crate::audio::output::Device;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
@@ -26,12 +28,26 @@ pub enum Command {
     PlayIndex(usize),
     Pause,
     Stop,
+    /// Fades out first.
+    FadeOut,
+    ToggleStopAfter,
     Next,
+    /// The start of the playlist.
+    First,
+    Last,
     /// In seconds.
     SeekBy(f32),
     ChangeVolume(f32),
     ToggleShuffle,
     ToggleRepeat,
+    /// In seconds.
+    SetCrossfade(u32),
+    ToggleCrossfadeAlbums,
+    SetReplayGain(gain::Settings),
+    /// `None`: that of the system.
+    SetBank(Option<PathBuf>),
+    /// `None`: the default one of the system.
+    SetOutput(Option<Device>),
     ToggleTime,
     SetVisualizer(Mode),
     SetTitleScroll(TitleScroll),
@@ -78,6 +94,8 @@ pub enum Command {
     SetLanguage(Option<&'static str>),
     OpenMenu(Page),
     ShowInfo,
+    /// Asks for a time in the current file.
+    ShowJump,
     ShowAbout,
 
     ToggleAutoUpdate,
@@ -108,6 +126,21 @@ impl App {
                 Playback::Stopped => {}
             },
             Command::Stop => self.stop(),
+            Command::FadeOut => self.fade_out(),
+            Command::ToggleStopAfter => {
+                self.stop_after ^= true;
+                self.show_state("display-stop-after", self.stop_after);
+            }
+            Command::First | Command::Last => {
+                let entries = self.playlist.entries();
+                let entry = match command {
+                    Command::First => entries.first(),
+                    _ => entries.last(),
+                };
+                if let Some(id) = entry.map(|entry| entry.id) {
+                    self.go_to(id);
+                }
+            }
             Command::SeekBy(seconds) => {
                 self.seek(self.engine.position().as_secs_f32() + seconds);
             }
@@ -123,6 +156,18 @@ impl App {
             Command::ToggleRepeat => {
                 self.config.repeat ^= true;
                 self.show_state("display-repeat", self.config.repeat);
+            }
+            Command::SetCrossfade(seconds) => self.config.crossfade = seconds,
+            Command::ToggleCrossfadeAlbums => self.config.crossfade_albums ^= true,
+            Command::SetReplayGain(settings) => {
+                self.config.replay_gain = settings;
+                self.apply_sound();
+            }
+            Command::SetBank(path) => self.set_bank(path),
+            Command::SetOutput(device) => {
+                self.engine
+                    .set_output(device.as_ref().map(|d| d.id.clone()));
+                self.config.output = device;
             }
             Command::ToggleTime => self.config.time_remaining ^= true,
             Command::SetVisualizer(mode) => {
@@ -214,6 +259,7 @@ impl App {
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
             Command::ShowInfo => self.info = Some(Window::default()),
+            Command::ShowJump => self.open_jump(),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,

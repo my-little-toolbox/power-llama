@@ -13,6 +13,17 @@ menu-double-size = Double size
 menu-attached = Attached windows
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
+menu-playback = Playback
+menu-previous = Previous
+menu-play = Play
+menu-pause = Pause
+menu-stop = Stop
+menu-next = Next
+menu-fade-out = Stop with a fade out
+menu-stop-after = Stop after the current track
+menu-jump = Jump to time...
+menu-first = Start of the playlist
+menu-last = End of the playlist
 menu-skins = Skins
 menu-skin-default = Default skin
 menu-skin-load = Load skin...
@@ -23,6 +34,21 @@ menu-visualizer = Visualization
 menu-visualizer-spectrum = Spectrum analyzer
 menu-visualizer-oscilloscope = Oscilloscope
 menu-visualizer-off = Off
+menu-output = Output device
+menu-output-system = That of the system
+menu-crossfade = Crossfade
+menu-crossfade-off = Off
+menu-crossfade-seconds = { $seconds } seconds
+menu-crossfade-albums = Not within an album
+menu-replay-gain = ReplayGain
+menu-replay-gain-off = Off
+menu-replay-gain-track = Same level for all files
+menu-replay-gain-album = Same level for all albums
+menu-replay-gain-preamp = Preamp { $decibels } dB
+menu-replay-gain-clipping = Prevent clipping
+menu-bank = MIDI sound bank
+menu-bank-system = That of the system
+menu-bank-load = Choose a file...
 menu-title-scroll = Title in the taskbar
 menu-title-scroll-off = No scrolling
 menu-title-scroll-loop = Scrolling
@@ -48,6 +74,7 @@ menu-randomize = Randomize the list
 dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
 dialog-skins = Winamp skins
+dialog-banks = Sound banks
 dialog-presets = Equalizer presets
 
 # Display of the main window
@@ -70,7 +97,9 @@ display-on = on
 display-off = off
 display-shuffle = Shuffle: { $state }
 display-repeat = Repeat: { $state }
+display-stop-after = Stop after the current track: { $state }
 display-cannot-play = Cannot play { $file }: { $error }
+display-no-bank = MIDI needs a sound bank: choose a .sf2 file in the menu
 display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
 display-cannot-register = Cannot add to the applications menu: { $error }
@@ -85,6 +114,12 @@ skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
 
+# Jump to time
+jump-title = Jump to time
+jump-time = Time:
+jump-go = Go
+jump-cancel = Cancel
+
 # File info
 info-title = File info
 info-file = File
@@ -98,6 +133,8 @@ info-format-value = { $kbps } kbps, { $hertz } Hz, { $channels ->
     [2] stereo
    *[other] { $channels } channels
 }
+info-samples = Samples
+info-instruments = Instruments
 info-none = No file
 
 # About and updates
