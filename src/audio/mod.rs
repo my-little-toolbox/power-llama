@@ -82,6 +82,8 @@ pub struct Next {
 pub enum Event {
     /// Comes before `Started`, for a stream.
     Stream(u64, About),
+    /// What a stream plays now. Empty: unknown.
+    Title(u64, String),
     /// The file plays. Its duration, if the decoder knows it.
     Started(u64, Option<Duration>),
     /// The file given to `Engine::follow` plays now. The one before may still fade out.
@@ -274,7 +276,14 @@ struct Playing {
     stopping: Arc<AtomicU32>,
     shared: Arc<Shared>,
     /// Of a stream.
-    stream: Option<(Arc<Status>, Cancel)>,
+    stream: Option<Streaming>,
+}
+
+struct Streaming {
+    status: Arc<Status>,
+    titles: Receiver<String>,
+    /// Kept as long as it plays.
+    _cancel: Cancel,
 }
 
 impl Worker {
@@ -339,7 +348,8 @@ impl Worker {
                         && playing.id == id
                     {
                         // Some files cannot seek: they go on from where they are.
-                        self.output.during(|| _ = playing.player.try_seek(position));
+                        let player = &playing.player;
+                        self.output.during(|| _ = player.try_seek(position));
                     }
                 }
                 Ok(Command::Output(id)) => self.output.choose(id),
@@ -380,7 +390,11 @@ impl Worker {
             if opening.paused {
                 playing.player.pause();
             }
-            playing.stream = Some((opened.status, opening.cancel));
+            playing.stream = Some(Streaming {
+                status: opened.status,
+                titles: opened.titles,
+                _cancel: opening.cancel,
+            });
             Ok((playing, opened.about))
         });
         match started {
@@ -416,7 +430,10 @@ impl Worker {
             (self.send)((playing.session, event));
         }
         if playing.player.empty() {
-            let lost = playing.stream.as_ref().is_some_and(|(s, _)| s.is_lost());
+            let lost = playing
+                .stream
+                .as_ref()
+                .is_some_and(|stream| stream.status.is_lost());
             let event = if lost {
                 Event::Failed(playing.id, stream::LOST.to_owned())
             } else {
@@ -424,7 +441,10 @@ impl Worker {
             };
             (self.send)((playing.session, event));
             self.current = None;
-        } else if let Some((status, _)) = &playing.stream {
+        } else if let Some(Streaming { status, titles, .. }) = &playing.stream {
+            if let Some(title) = titles.try_iter().last() {
+                (self.send)((playing.session, Event::Title(playing.id, title)));
+            }
             // Without the time spent waiting.
             self.position.store(status.position.load(Relaxed), Relaxed);
             let buffering = status.buffering().unwrap_or(NOT_BUFFERING);

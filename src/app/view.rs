@@ -135,7 +135,11 @@ impl App {
         let duration = self
             .duration()
             .map(|seconds| format!(" ({})", duration_text(seconds)));
-        let title = format!("{number}. {}{}", entry.title, duration.unwrap_or_default());
+        let title = format!(
+            "{number}. {}{}",
+            self.playlist.title(entry),
+            duration.unwrap_or_default()
+        );
         let buffering = self.engine.buffering();
         match buffering.filter(|_| self.playback != Playback::Stopped) {
             Some(percent) => {
@@ -337,7 +341,7 @@ impl App {
     pub(super) fn line_text(&self, index: usize, entry: &Entry) -> String {
         let place = self.playlist.queued(entry.id);
         let place = place.map(|place| format!(" [{}]", place + 1));
-        let (number, title) = (index + 1, &entry.title);
+        let (number, title) = (index + 1, self.playlist.title(entry));
         format!("{number}. {title}{}", place.unwrap_or_default())
     }
 

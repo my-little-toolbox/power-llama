@@ -9,6 +9,7 @@ use std::time::Duration;
 use ureq::http::{HeaderMap, HeaderName, HeaderValue, Uri};
 
 use super::Shared;
+use super::titles::{from_icy, text};
 
 /// It says nothing about the user.
 const USER_AGENT: &str = "power-llama";
@@ -57,6 +58,29 @@ pub struct Connection {
     pub kbps: Option<u32>,
     /// As the server says.
     pub is_aac: bool,
+    /// Name of the radio.
+    pub name: Option<String>,
+    /// What plays from here on, once it was read. Empty when the radio does not know anymore.
+    pub title: Option<String>,
+    titles: Option<Titles>,
+}
+
+/// Where the server of a radio puts titles in the sound.
+struct Titles {
+    /// Bytes of sound between them.
+    interval: usize,
+    /// Bytes of sound before the next one.
+    left: usize,
+}
+
+impl Titles {
+    fn new(answer: &Answer) -> Option<Self> {
+        let interval = answer.header("icy-metaint")?.parse().ok()?;
+        (interval > 0).then_some(Self {
+            interval,
+            left: interval,
+        })
+    }
 }
 
 impl Connection {
@@ -76,7 +100,12 @@ impl Connection {
             let kind = kind.to_lowercase();
             kind.starts_with("audio/aac") || kind.starts_with("audio/x-aac")
         });
+        let name = answer.headers.get("icy-name");
+        let name = name.map(|name| text(name.as_bytes()));
         Ok(Self {
+            name: name.filter(|name| !name.is_empty()),
+            title: None,
+            titles: Titles::new(&answer),
             is_aac,
             address,
             cancelled,
@@ -125,6 +154,7 @@ impl Connection {
             }
             if let Ok(answer) = ask(&self.address, self.at) {
                 let missing = if answer.partial { 0 } else { self.at };
+                self.titles = Titles::new(&answer);
                 self.body = answer.body;
                 self.ended = false;
                 // Without it, this server starts the file again.
@@ -137,6 +167,26 @@ impl Connection {
         self.ended = true;
         self.lost = true;
         false
+    }
+
+    /// Reads the sound, without the titles in it.
+    fn receive(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let Some(titles) = &mut self.titles else {
+            return self.body.read(buffer);
+        };
+        if titles.left == 0 {
+            titles.left = titles.interval;
+            let mut length = [0];
+            self.body.read_exact(&mut length)?;
+            let mut data = vec![0; usize::from(length[0]) * 16];
+            self.body.read_exact(&mut data)?;
+            // Without a title, it is the same as before.
+            self.title = from_icy(&data).or(self.title.take());
+        }
+        let room = buffer.len().min(titles.left);
+        let count = self.body.read(&mut buffer[..room])?;
+        titles.left -= count;
+        Ok(count)
     }
 }
 
@@ -152,7 +202,7 @@ impl Read for Connection {
             return Ok(0);
         }
         while !self.ended && !self.cancelled.load(Relaxed) {
-            let result = self.body.read(buffer);
+            let result = self.receive(buffer);
             if let Ok(count @ 1..) = result {
                 self.at += if self.live { 0 } else { count as u64 };
                 return Ok(count);
@@ -179,7 +229,10 @@ fn ask(address: &str, from: u64) -> Result<Answer, String> {
         .timeout_per_read(Some(TIMEOUT))
         .build()
         .into();
-    let mut request = agent.get(address).header("User-Agent", USER_AGENT);
+    let mut request = agent
+        .get(address)
+        .header("User-Agent", USER_AGENT)
+        .header("Icy-MetaData", "1");
     if from > 0 {
         request = request.header("Range", format!("bytes={from}-"));
     }
@@ -214,8 +267,10 @@ fn ask_old(address: &str) -> Option<Answer> {
         .into_iter()
         .find_map(|place| TcpStream::connect_timeout(&place, TIMEOUT).ok())?;
     socket.set_read_timeout(Some(TIMEOUT)).ok()?;
-    let request =
-        format!("GET {path} HTTP/1.0\r\nHost: {host}:{port}\r\nUser-Agent: {USER_AGENT}\r\n\r\n");
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: {host}:{port}\r\nUser-Agent: {USER_AGENT}\r\n\
+         Icy-MetaData: 1\r\n\r\n"
+    );
     socket.write_all(request.as_bytes()).ok()?;
 
     let mut body = BufReader::new(socket);

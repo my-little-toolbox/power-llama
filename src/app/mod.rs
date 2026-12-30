@@ -417,6 +417,7 @@ impl App {
 
     fn stop(&mut self) {
         self.engine.stop();
+        self.playlist.set_playing(None);
         self.playback = Playback::Stopped;
         self.stop_after = false;
         self.fading = false;
@@ -504,6 +505,14 @@ impl App {
                     self.metadata.kbps = about.kbps;
                     self.metadata.hertz = Some(about.hertz);
                     self.metadata.channels = Some(about.channels);
+                    if let Some(name) = about.name {
+                        self.titles_changed |= self.playlist.name_stream(id, &name);
+                    }
+                }
+                Event::Title(id, title) if Some(id) == current => {
+                    self.playlist.set_playing(Some(title));
+                    // It moves from its start.
+                    self.started = Instant::now();
                 }
                 Event::Started(id, duration) if Some(id) == current => {
                     self.failures = 0;

@@ -4,6 +4,7 @@
 use std::io::{self, Read, Seek, SeekFrom};
 
 use super::Shared;
+use super::titles::from_comments;
 
 const MAGIC: &[u8; 4] = b"OggS";
 const HEADER: usize = 27;
@@ -34,8 +35,8 @@ impl Link {
         link.load().then_some(link)
     }
 
-    /// The first page, without its header.
-    pub fn first(&self) -> &[u8] {
+    /// The page, without its header.
+    pub fn content(&self) -> &[u8] {
         let segments = self.page.get(HEADER - 1).copied().unwrap_or(0);
         let start = HEADER + usize::from(segments);
         self.page.get(start..).unwrap_or_default()
@@ -51,6 +52,13 @@ impl Link {
         if first && self.started {
             self.connection.lock().give_back(&self.page);
             self.page.clear();
+        }
+        // The comments come right after the first pages.
+        if !first
+            && !self.started
+            && let Some(title) = from_comments(self.content())
+        {
+            self.connection.lock().title = Some(title);
         }
         self.started |= !first;
         self.ended = self.page.is_empty();
