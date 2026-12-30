@@ -91,6 +91,8 @@ impl App {
             } else if let Some((panel, x, y)) = under {
                 self.active = panel;
                 let widget = self.widget(panel, x, y);
+                let size = self.playlist_size();
+                self.corner = (size.width - x, size.height - y);
                 self.pressed = Some((panel, widget));
                 self.press(ctx, panel, widget, modifiers);
             }
@@ -253,9 +255,14 @@ impl App {
                 self.scroll = (at * self.scroll_max() as f32).round() as usize;
             }
             Widget::Resize => {
-                let (steps_x, steps_y) = PlaylistSize::steps_at(x, y);
-                self.config.playlist.steps_x = steps_x;
-                self.config.playlist.steps_y = steps_y;
+                let (right, bottom) = self.corner;
+                let (steps_x, steps_y) = PlaylistSize::steps_at(x + right, y + bottom);
+                let playlist = &mut self.config.playlist;
+                playlist.steps_x = steps_x;
+                // The height of the whole window is for when it comes back.
+                if !playlist.shade {
+                    playlist.steps_y = steps_y;
+                }
             }
             _ => {}
         }

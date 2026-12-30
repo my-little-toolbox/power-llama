@@ -244,7 +244,9 @@ impl PlaylistSize {
             return widget;
         }
         if self.shade {
-            return Title;
+            // Skins draw an arrow there.
+            let resize = Rect::new(w - 29, 0, 9, h);
+            return if resize.contains(x, y) { Resize } else { Title };
         }
         let corner = Rect::new(w - 150, h - BOTTOM, 150, BOTTOM);
         let places = [
@@ -297,5 +299,10 @@ mod tests {
         assert_eq!(size.widget(50, 23), Widget::Row(0));
         assert_eq!(size.widget(299, 231), Widget::Resize);
         assert_eq!(size.widget(20, 210), Widget::Menu(0));
+        let shade = PlaylistSize::new(1, 4, true);
+        assert_eq!(shade.widget(270, 7), Widget::Title);
+        assert_eq!(shade.widget(271, 7), Widget::Resize);
+        assert_eq!(shade.widget(279, 13), Widget::Resize);
+        assert_eq!(shade.widget(280, 7), Widget::Shade);
     }
 }

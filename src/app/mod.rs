@@ -135,6 +135,8 @@ struct App {
     fonts: fonts::Fonts,
     /// By part. When they are attached, only the main one has a window.
     windows: [Option<surface::State>; 3],
+    /// From the mouse to the corner of the playlist that it drags.
+    corner: (i32, i32),
     /// The window being moved.
     drag: Option<snap::Drag>,
     /// Of the main window.
@@ -191,6 +193,7 @@ impl App {
             cursors: cursors::Cursors::default(),
             fonts: fonts::Fonts::new(wake()),
             windows: Default::default(),
+            corner: (0, 0),
             drag: None,
             handles: None,
             window_title: title::WindowTitle::new(),

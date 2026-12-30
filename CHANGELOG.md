@@ -12,6 +12,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   touch in double size and windowshade mode. Moving another window undocks it.
 - `Alt+W` and the menu hide the main window, and bring it back. It comes back by itself when the
   equalizer and the playlist are both closed, and stays in the taskbar.
+- In windowshade mode, the arrow on the right of the playlist changes its width. A click on the corner
+  of the playlist no longer changes its size.
 - Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
   project.
 
