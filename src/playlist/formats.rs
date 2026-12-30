@@ -172,6 +172,7 @@ mod tests {
             id: 1,
             path: folder.join("a.mp3"),
             title: "A".to_owned(),
+            album: None,
             seconds: Some(61),
         }];
         for name in ["list.m3u8", "list.pls"] {

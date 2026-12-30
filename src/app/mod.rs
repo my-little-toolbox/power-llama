@@ -25,12 +25,12 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::equalizer::{self, FREQUENCIES};
-use crate::audio::{Engine, Event};
+use crate::audio::{Engine, Event, Next};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
 use crate::playlist::metadata::{Metadata, Reader};
-use crate::playlist::{Playlist, Step};
+use crate::playlist::{Entry, Playlist, Step};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -126,7 +126,7 @@ struct App {
     /// Position chosen on the slide, until it is released.
     seeking: Option<f32>,
     /// What `Engine::follow` was last told, if anything.
-    following: Option<Option<u64>>,
+    following: Option<Option<(u64, Duration)>>,
     /// First line of the playlist on the screen.
     scroll: usize,
     /// Open menu at the bottom of the playlist.
@@ -325,12 +325,29 @@ impl App {
         }
         let (random, repeat) = (self.config.shuffle, self.config.repeat);
         let next = self.playlist.neighbor(Step::Next, random, repeat);
+        let entry = next.and_then(|id| self.playlist.entry(id));
+        let next = entry.map(|entry| (entry.id, self.crossfade(entry)));
         if self.following != Some(next) {
             self.following = Some(next);
-            let entry = next.and_then(|id| self.playlist.entry(id));
             self.engine
-                .follow(entry.map(|entry| (entry.id, entry.path.as_path())));
+                .follow(entry.zip(next).map(|(entry, (id, fade))| Next {
+                    id,
+                    path: entry.path.clone(),
+                    fade,
+                }));
         }
+    }
+
+    /// Between the current entry and `next`.
+    fn crossfade(&self, next: &Entry) -> Duration {
+        let album = self
+            .playlist
+            .current()
+            .is_some_and(|current| current.same_album(next));
+        if album && !self.config.crossfade_albums {
+            return Duration::ZERO;
+        }
+        Duration::from_secs(self.config.crossfade.into())
     }
 
     fn stop(&mut self) {

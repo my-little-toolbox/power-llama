@@ -20,10 +20,10 @@ use rodio::{Decoder, MixerDeviceSink, Player, Source as _};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
-use queue::{Progress, Queue};
+use queue::{Following, Progress, Queue};
 use trim::{Range, Trimmed};
 
-/// Time left in a file when the next one is opened.
+/// Time left in a file, before a crossfade, when the next one is opened.
 const AHEAD: Duration = Duration::from_secs(10);
 
 /// Extensions of the files that can be played, in lower case.
@@ -42,7 +42,7 @@ enum Command {
     /// The first number is the session, the second one comes back in the events.
     Play(u64, u64, PathBuf),
     /// What follows the current file.
-    Follow(Option<(u64, PathBuf)>),
+    Follow(Option<Next>),
     Pause(bool),
     Stop,
     /// In this file, if it still plays.
@@ -50,11 +50,20 @@ enum Command {
     Quit,
 }
 
+/// What plays after the current file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Next {
+    pub id: u64,
+    pub path: PathBuf,
+    /// Duration of the crossfade. Zero: without a gap.
+    pub fade: Duration,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// The file plays. Its duration, if the decoder knows it.
     Started(u64, Option<Duration>),
-    /// The file given to `Engine::follow` plays now, right after the one before.
+    /// The file given to `Engine::follow` plays now. The one before may still fade out.
     Followed(u64, Option<Duration>),
     /// The file was played to its end.
     Finished(u64),
@@ -119,11 +128,9 @@ impl Engine {
         self.send(Command::Play(self.session.get(), id, path.to_owned()));
     }
 
-    /// Tells what plays after the current file, without a gap. It is opened shortly before.
-    pub fn follow(&self, next: Option<(u64, &Path)>) {
-        self.send(Command::Follow(
-            next.map(|(id, path)| (id, path.to_owned())),
-        ));
+    /// Tells what plays after the current file. It is opened shortly before.
+    pub fn follow(&self, next: Option<Next>) {
+        self.send(Command::Follow(next));
     }
 
     pub fn pause(&self, paused: bool) {
@@ -195,9 +202,9 @@ struct Playing {
     player: Player,
     progress: Arc<Progress>,
     /// To `Queue`.
-    following: Sender<Option<(u64, Track)>>,
+    following: Sender<Option<Following<Track>>>,
     /// What to open before the end.
-    next: Option<(u64, PathBuf)>,
+    next: Option<Next>,
     /// Sent to `Queue`: the numbers there, the ids and the durations.
     sent: Vec<(u64, u64, Option<Duration>)>,
     /// The last number used in `sent`.
@@ -322,7 +329,7 @@ impl Worker {
 }
 
 impl Playing {
-    fn follow(&mut self, next: Option<(u64, PathBuf)>) {
+    fn follow(&mut self, next: Option<Next>) {
         // What was sent before must not play.
         if !self.sent.is_empty() {
             let _ = self.following.send(None);
@@ -332,16 +339,27 @@ impl Playing {
 
     /// Opens the next file when the end is near, or when it is not known.
     fn prepare(&mut self, position: Duration) {
-        if self.duration.is_some_and(|end| position + AHEAD < end) {
+        let fade = self.next.as_ref().map_or(Duration::ZERO, |next| next.fade);
+        if self
+            .duration
+            .is_some_and(|end| position + fade + AHEAD < end)
+        {
             return;
         }
         // When it does not open, the current file just ends: playing the next one tells why.
-        if let Some((id, path)) = self.next.take()
-            && let Ok(track) = open(&path)
+        if let Some(next) = self.next.take()
+            && let Ok(source) = open(&next.path)
         {
             self.last += 1;
-            self.sent.push((self.last, id, track.total_duration()));
-            let _ = self.following.send(Some((self.last, track)));
+            let duration = source.total_duration();
+            self.sent.push((self.last, next.id, duration));
+            // Most of a short file must be heard alone.
+            let shortest = self.duration.into_iter().chain(duration).min();
+            let _ = self.following.send(Some(Following {
+                number: self.last,
+                source,
+                fade: next.fade.min(shortest.unwrap_or_default() / 3),
+            }));
         }
     }
 
@@ -460,7 +478,12 @@ mod tests {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
             let path = folder.join(name);
             let (queue, following, _) = Queue::new(open(&path).unwrap());
-            following.send(Some((1, open(&path).unwrap()))).unwrap();
+            let next = Following {
+                number: 1,
+                source: open(&path).unwrap(),
+                fade: Duration::ZERO,
+            };
+            following.send(Some(next)).unwrap();
             let left: Vec<f32> = queue.step_by(2).collect();
             assert_eq!(left.len(), 2 * 44100, "{name}");
             // Each sample of a sine wave comes from the two before.
