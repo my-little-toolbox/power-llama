@@ -128,12 +128,29 @@ impl App {
         format!("{number}. {}{}", entry.title, duration.unwrap_or_default())
     }
 
+    /// What the letter under the mouse does, while the button is down.
+    fn letter_message(&self) -> Option<String> {
+        let config = &self.config;
+        let key = match self.pressed_in(Panel::Main)? {
+            Widget::ClutterO => "display-letter-options",
+            Widget::ClutterA if config.always_on_top => "display-letter-not-on-top",
+            Widget::ClutterA => "display-letter-on-top",
+            Widget::ClutterI => "display-letter-info",
+            Widget::ClutterD if config.double_size => "display-letter-normal-size",
+            Widget::ClutterD => "display-letter-double-size",
+            Widget::ClutterV => "display-letter-visualizer",
+            _ => return None,
+        };
+        Some(self.i18n.text(key))
+    }
+
     fn main_view(&self, focused: bool) -> MainView {
         let playing = self.playback != Playback::Stopped;
         let position = || {
             let duration = self.duration()? as f32;
             Some((self.engine.position().as_secs_f32() / duration).min(1.0))
         };
+        let letter = self.letter_message();
         let message = self.message.as_ref().map(|(text, _)| text.clone());
         let scrolled = self.started.elapsed().as_millis() / TITLE_STEP.as_millis();
         let blink =
@@ -145,15 +162,16 @@ impl App {
             pressed: self.pressed_in(Panel::Main),
             playback: self.playback,
             time: self.time().filter(|_| !blink),
-            title_offset: match (&message, &self.message) {
-                (Some(_), Some((_, since))) => {
+            title_offset: match &self.message {
+                _ if letter.is_some() => 0,
+                Some((_, since)) => {
                     // A message starts from its beginning, and waits a little.
                     let steps = since.elapsed().as_millis() / TITLE_STEP.as_millis();
                     steps.saturating_sub(4) as usize
                 }
                 _ => scrolled as usize,
             },
-            title: message.unwrap_or_else(|| self.title()),
+            title: letter.or(message).unwrap_or_else(|| self.title()),
             kbps: known(self.metadata.kbps),
             khz: known(self.metadata.hertz).map(|hertz| hertz / 1000),
             channels: self.metadata.channels.filter(|_| playing),

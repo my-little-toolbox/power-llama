@@ -51,6 +51,13 @@ dialog-skins = Winamp skins
 dialog-presets = Equalizer presets
 
 # Display of the main window
+display-letter-options = Options menu
+display-letter-on-top = Enable always on top
+display-letter-not-on-top = Disable always on top
+display-letter-info = File info
+display-letter-double-size = Enable double size
+display-letter-normal-size = Disable double size
+display-letter-visualizer = Visualization menu
 display-volume = Volume: { $percent }%
 display-balance-center = Balance: center
 display-balance-left = Balance: { $percent }% left

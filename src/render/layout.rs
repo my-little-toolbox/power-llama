@@ -79,6 +79,14 @@ pub enum Widget {
     Menu(usize),
 }
 
+impl Widget {
+    /// The letters on the left of the main window: the mouse slides from one to another.
+    pub fn is_letter(self) -> bool {
+        use Widget::*;
+        matches!(self, ClutterO | ClutterA | ClutterI | ClutterD | ClutterV)
+    }
+}
+
 fn find(places: &[(Rect, Widget)], x: i32, y: i32) -> Option<Widget> {
     places
         .iter()
@@ -284,6 +292,10 @@ mod tests {
         assert_eq!(main_widget(40, 95, false), Widget::Play);
         assert_eq!(main_widget(2, 100, false), Widget::Title);
         assert_eq!(main_widget(178, 7, true), Widget::Play);
+        // The letters touch each other: nothing goes out while the mouse slides.
+        assert!((24..63).all(|y| main_widget(13, y, false).is_letter()));
+        assert!(!main_widget(13, 63, false).is_letter());
+        assert!(!main_widget(18, 40, false).is_letter());
         assert_eq!(eq_widget(80, 60, false), Widget::EqSlider(1));
         assert_eq!(eq_widget(80, 7, true), Widget::Volume);
     }
