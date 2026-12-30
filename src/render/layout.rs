@@ -79,6 +79,14 @@ pub enum Widget {
     Menu(usize),
 }
 
+impl Widget {
+    /// The letters on the left of the main window: the mouse slides from one to another.
+    pub fn is_letter(self) -> bool {
+        use Widget::*;
+        matches!(self, ClutterO | ClutterA | ClutterI | ClutterD | ClutterV)
+    }
+}
+
 fn find(places: &[(Rect, Widget)], x: i32, y: i32) -> Option<Widget> {
     places
         .iter()
@@ -244,7 +252,9 @@ impl PlaylistSize {
             return widget;
         }
         if self.shade {
-            return Title;
+            // Skins draw an arrow there.
+            let resize = Rect::new(w - 29, 0, 9, h);
+            return if resize.contains(x, y) { Resize } else { Title };
         }
         let corner = Rect::new(w - 150, h - BOTTOM, 150, BOTTOM);
         let places = [
@@ -282,6 +292,10 @@ mod tests {
         assert_eq!(main_widget(40, 95, false), Widget::Play);
         assert_eq!(main_widget(2, 100, false), Widget::Title);
         assert_eq!(main_widget(178, 7, true), Widget::Play);
+        // The letters touch each other: nothing goes out while the mouse slides.
+        assert!((24..63).all(|y| main_widget(13, y, false).is_letter()));
+        assert!(!main_widget(13, 63, false).is_letter());
+        assert!(!main_widget(18, 40, false).is_letter());
         assert_eq!(eq_widget(80, 60, false), Widget::EqSlider(1));
         assert_eq!(eq_widget(80, 7, true), Widget::Volume);
     }
@@ -297,5 +311,10 @@ mod tests {
         assert_eq!(size.widget(50, 23), Widget::Row(0));
         assert_eq!(size.widget(299, 231), Widget::Resize);
         assert_eq!(size.widget(20, 210), Widget::Menu(0));
+        let shade = PlaylistSize::new(1, 4, true);
+        assert_eq!(shade.widget(270, 7), Widget::Title);
+        assert_eq!(shade.widget(271, 7), Widget::Resize);
+        assert_eq!(shade.widget(279, 13), Widget::Resize);
+        assert_eq!(shade.widget(280, 7), Widget::Shade);
     }
 }

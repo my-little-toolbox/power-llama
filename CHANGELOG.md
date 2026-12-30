@@ -4,6 +4,25 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+- The equalizer and the playlist have their own windows, which stay where they are put, also at the
+  next launch. The taskbar only has the main one. The menu attaches the three in a single window, as
+  before. This is the default on Wayland, where a program cannot place its windows.
+- Windows snap to each other and to the edges of the screens, from 10 pixels (not on Wayland).
+- The main window takes along the windows that touch it, directly or through another one. They still
+  touch in double size and windowshade mode. Moving another window undocks it.
+- `Alt+W` and the menu hide the main window, and bring it back. It comes back by itself when the
+  equalizer and the playlist are both closed, and stays in the taskbar.
+- In windowshade mode, the arrow on the right of the playlist changes its width. A click on the corner
+  of the playlist no longer changes its size.
+- The title tells what the letter under the mouse does, on the left of the main window. With the button
+  down, the mouse slides from one to another. They act when it is released, also the one of the menu.
+- A window whose title bar is out of the screens comes back, at launch and when a screen goes or
+  changes, with those docked to it (not on Wayland).
+- Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
+  project.
+
 ## [0.2.0] - 2026-12-30
 
 - The mouse cursors of skins, animated ones too.
@@ -15,7 +34,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   skin, once or for each file.
 - Reads more old skins: archives made by the first versions of PKZIP, damaged or unusual bitmaps.
   What small bitmaps do not cover is black, no longer transparent.
-- Compared with screenshots of Winamp from the time: place and background of the sliders of the
+- Compared with screenshots from the time: place and background of the sliders of the
   equalizer, shape of its graph, and blank before the time with `nums_ex.bmp`.
 
 ## [0.1.3] - 2026-12-30
@@ -35,8 +54,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 Compared with 22 classic skins:
 
 - The time of the playlist and of the windowshade mode no longer hides the colon of the skin.
-- The buttons of the title bar are only drawn when pressed, as in Winamp.
-- The graph of the equalizer: same curve as Winamp, preamp line, and no graph in skins without one.
+- The buttons of the title bar are only drawn when pressed.
+- The graph of the equalizer: shape of its curve, preamp line, and no graph in skins without one.
 - Tiles of the title bar of the playlist, light beside the play sign, dot of the bitmap font, last
   character of the title, and blanks.
 - The colors of skins whose text files are in UTF-16.
@@ -59,6 +78,6 @@ First version.
 - 10-band equalizer with preamp, presets and `.eqf` files.
 - Spectrum analyzer and oscilloscope.
 - Playlists: M3U, M3U8 and PLS, folders, drag and drop, sorting, shuffle and repeat.
-- The keys of Winamp.
+- Keyboard shortcuts.
 - English and French.
 - Updates itself from the GitHub releases (AppImage).

@@ -1,11 +1,11 @@
 //! Mouse and keyboard.
 
-use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2, ViewportCommand};
+use eframe::egui::{self, Key, Modifiers, PointerButton, Pos2};
 
 use super::command::Command;
 use super::files::Request;
 use super::menu::Page;
-use super::view::Scale;
+use super::surface::Surface;
 use super::{App, Panel};
 use crate::render::equalizer::slider_to_gain;
 use crate::render::layout::{self, PlaylistSize, Widget};
@@ -18,7 +18,7 @@ const WHEEL_ROWS: f32 = 3.0;
 const DRAG: f32 = 3.0;
 
 impl App {
-    pub(super) fn handle_input(&mut self, ctx: &egui::Context, scale: Scale) {
+    pub(super) fn handle_input(&mut self, ctx: &egui::Context, surface: &Surface) {
         let dropped: Vec<_> = ctx.input(|input| {
             let files = input.raw.dropped_files.iter();
             files.map(|file| file.path().to_owned()).collect()
@@ -30,7 +30,7 @@ impl App {
         });
         if !dropped.is_empty() {
             let on_playlist = pointer
-                .and_then(|pos| self.locate(scale, pos))
+                .and_then(|pos| surface.locate(pos))
                 .is_some_and(|(panel, ..)| panel == Panel::Playlist);
             let is_skin = |path: &std::path::PathBuf| crate::config::is_skin(path);
             if let Some(skin) = dropped.iter().find(|path| is_skin(path)) {
@@ -42,18 +42,10 @@ impl App {
             }
         }
         if let Some(pos) = pointer {
-            self.handle_pointer(ctx, scale, pos);
+            self.handle_pointer(ctx, surface, pos);
         }
+        self.follow_mouse(ctx, surface);
         self.handle_keys(ctx);
-    }
-
-    /// Part under a point, and the point in this part, in pixels of the skin.
-    pub(super) fn locate(&self, scale: Scale, pos: Pos2) -> Option<(Panel, i32, i32)> {
-        let (x, y) = scale.pixel(pos);
-        self.panels().into_iter().find_map(|(panel, rect)| {
-            rect.contains(x, y)
-                .then_some((panel, x - rect.x, y - rect.y))
-        })
     }
 
     pub(super) fn widget(&self, panel: Panel, x: i32, y: i32) -> Widget {
@@ -64,8 +56,8 @@ impl App {
         }
     }
 
-    fn handle_pointer(&mut self, ctx: &egui::Context, scale: Scale, pos: Pos2) {
-        let under = self.locate(scale, pos);
+    fn handle_pointer(&mut self, ctx: &egui::Context, surface: &Surface, pos: Pos2) {
+        let under = surface.locate(pos);
         let (pressed, released, double, secondary, moved, wheel, modifiers) = ctx.input(|input| {
             let pointer = &input.pointer;
             let origin = pointer.press_origin().unwrap_or(pos);
@@ -99,24 +91,26 @@ impl App {
             } else if let Some((panel, x, y)) = under {
                 self.active = panel;
                 let widget = self.widget(panel, x, y);
+                let size = self.playlist_size();
+                self.corner = (size.width - x, size.height - y);
                 self.pressed = Some((panel, widget));
                 self.press(ctx, panel, widget, modifiers);
             }
         }
 
+        self.slide_between_letters(surface, pos);
         if let Some((panel, widget)) = self.pressed {
-            let origin = self.panels().into_iter().find(|(p, _)| *p == panel);
-            if let Some((_, rect)) = origin {
-                let (x, y) = scale.pixel(pos);
+            if let Some(rect) = surface.place(panel) {
+                let (x, y) = surface.scale.pixel(pos);
                 let (x, y) = (x - rect.x, y - rect.y);
                 self.hovered =
                     rect.contains(x + rect.x, y + rect.y) && self.widget(panel, x, y) == widget;
                 self.drag(panel, widget, x, y);
             }
             if widget == Widget::Title && moved && !released {
-                // From here on, the system moves the window and keeps the mouse.
                 self.pressed = None;
-                ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+                let held = ctx.input(|input| input.pointer.press_origin());
+                self.start_drag(ctx, surface, held.unwrap_or(pos));
             }
         }
 
@@ -128,7 +122,9 @@ impl App {
                 self.seek(position * duration as f32);
             }
             if self.hovered {
-                self.release(ctx, panel, widget, double);
+                let top = surface.place(panel).map_or(0, |place| place.y);
+                let y = surface.scale.pixel(pos).1 - top;
+                self.release(ctx, panel, (widget, y), double);
             }
         }
 
@@ -141,6 +137,18 @@ impl App {
                 Some(_) => self.execute(ctx, Command::ChangeVolume(wheel / 40.0 * 0.04)),
                 None => {}
             }
+        }
+    }
+
+    /// The letter under the mouse is the one that is pressed, wherever the button went down.
+    fn slide_between_letters(&mut self, surface: &Surface, pos: Pos2) {
+        if let Some((Panel::Main, widget)) = self.pressed
+            && widget.is_letter()
+            && let Some((Panel::Main, x, y)) = surface.locate(pos)
+            && let under = self.widget(Panel::Main, x, y)
+            && under.is_letter()
+        {
+            self.pressed = Some((Panel::Main, under));
         }
     }
 
@@ -196,7 +204,7 @@ impl App {
                 self.playlist_menu = Some(menu);
                 self.pressed = None;
             }
-            Widget::Options | Widget::ClutterO => self.open_menu(ctx, Page::Main),
+            Widget::Options => self.open_menu(ctx, Page::Main),
             _ => {}
         }
     }
@@ -260,33 +268,35 @@ impl App {
                 self.scroll = (at * self.scroll_max() as f32).round() as usize;
             }
             Widget::Resize => {
-                let (steps_x, steps_y) = PlaylistSize::steps_at(x, y);
-                self.config.playlist.steps_x = steps_x;
-                self.config.playlist.steps_y = steps_y;
+                let (right, bottom) = self.corner;
+                let (steps_x, steps_y) = PlaylistSize::steps_at(x + right, y + bottom);
+                let playlist = &mut self.config.playlist;
+                playlist.steps_x = steps_x;
+                // The height of the whole window is for when it comes back.
+                if !playlist.shade {
+                    playlist.steps_y = steps_y;
+                }
             }
             _ => {}
         }
     }
 
-    /// A button is released where it was pressed.
-    fn release(&mut self, ctx: &egui::Context, panel: Panel, widget: Widget, double: bool) {
+    /// A button is released where it was pressed, at a height in its part.
+    fn release(
+        &mut self,
+        ctx: &egui::Context,
+        panel: Panel,
+        (widget, y): (Widget, i32),
+        double: bool,
+    ) {
         let shade = match panel {
             Panel::Main => Command::ToggleMainShade,
             Panel::Equalizer => Command::ToggleEqualizerShade,
             Panel::Playlist => Command::TogglePlaylistShade,
         };
         let command = match widget {
-            Widget::Title if double => {
-                // Only on the title bar.
-                let y = ctx.input(|input| input.pointer.latest_pos().map_or(0.0, |p| p.y));
-                let scale = Scale::new(ctx, self.config.double_size);
-                let top = self.panels().into_iter().find(|(p, _)| *p == panel);
-                let top = top.map_or(0, |(_, rect)| rect.y);
-                if scale.pixel(Pos2::new(0.0, y)).1 - top >= layout::SHADE_HEIGHT {
-                    return;
-                }
-                shade
-            }
+            // Only on the title bar.
+            Widget::Title if double && y < layout::SHADE_HEIGHT => shade,
             Widget::Shade => shade,
             Widget::Minimize => Command::Minimize,
             Widget::Close => match panel {
@@ -294,6 +304,7 @@ impl App {
                 Panel::Equalizer => Command::ToggleEqualizer,
                 Panel::Playlist => Command::TogglePlaylist,
             },
+            Widget::ClutterO => Command::OpenMenu(Page::Main),
             Widget::ClutterA => Command::ToggleOnTop,
             Widget::ClutterI => Command::ShowInfo,
             Widget::ClutterD => Command::ToggleDoubleSize,
@@ -320,7 +331,7 @@ impl App {
         self.execute(ctx, command);
     }
 
-    /// The keys of Winamp.
+    /// The keyboard shortcuts.
     fn handle_keys(&mut self, ctx: &egui::Context) {
         let keys: Vec<(Key, Modifiers)> = ctx.input(|input| {
             let events = input.events.iter();
@@ -366,6 +377,7 @@ impl App {
         }
         if modifiers.alt {
             return Some(match key {
+                Key::W => Command::ToggleMain,
                 Key::E => Command::TogglePlaylist,
                 Key::G => Command::ToggleEqualizer,
                 Key::S => Command::ShowSkins,

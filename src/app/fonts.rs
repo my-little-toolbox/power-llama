@@ -8,7 +8,7 @@ use fontique::{
     Collection, CollectionOptions, QueryFamily, QueryStatus, SourceCache, SourceCacheOptions,
 };
 
-/// Winamp uses the first one. The others have the same widths, or nearly.
+/// Classic skins are made for the first one. The others have the same widths, or nearly.
 const FALLBACKS: [&str; 5] = [
     "Arial",
     "Liberation Sans",

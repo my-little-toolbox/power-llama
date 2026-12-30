@@ -29,7 +29,7 @@ pub fn slider_to_gain(value: f32) -> f32 {
 }
 
 /// The sliders have 64 steps, from 0 (top) to `STEPS`. The rounding of what follows was measured on
-/// screenshots of Winamp: at 0 dB, the thumb is 25 pixels from the top of its 51.
+/// screenshots of classic skins: at 0 dB, the thumb is 25 pixels from the top of its 51.
 const STEPS: i32 = 63;
 
 fn step(gain: f32) -> i32 {
@@ -139,13 +139,13 @@ fn draw_graph(canvas: &mut Canvas, skin: &Skin, view: &EqualizerView) {
     }
 }
 
-/// Line of the preamp in the graph. Upside down, as in Winamp: a higher preamp lowers the line.
+/// Line of the preamp in the graph. Upside down, as skins expect: a higher preamp lowers the line.
 fn preamp_line(step: i32) -> i32 {
     let bottom = layout::EQ_GRAPH.h - 1;
     bottom - step * bottom / STEPS
 }
 
-/// Catmull-Rom spline through the points: the closest to the screenshots of Winamp.
+/// Catmull-Rom spline through the points: the closest to the screenshots of classic skins.
 fn curve(points: &[f32; BANDS], at: f32) -> f32 {
     let i = (at as usize).min(BANDS - 2);
     let t = at - i as f32;
@@ -171,9 +171,9 @@ mod tests {
         assert_eq!(slider_to_gain(0.0), -12.0);
     }
 
-    /// Thumb and background seen together on screenshots of Winamp.
+    /// Thumb and background seen together on screenshots of classic skins.
     #[test]
-    fn sliders_are_where_winamp_draws_them() {
+    fn sliders_are_where_skins_expect_them() {
         let seen: Vec<_> = (0..=STEPS)
             .map(|step| (thumb_offset(step), slider_level(step)))
             .collect();

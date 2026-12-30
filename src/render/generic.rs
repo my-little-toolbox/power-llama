@@ -1,4 +1,4 @@
-//! The frame of the windows that have no bitmap of their own: gen.bmp, as in Winamp 2.9.
+//! The frame of the windows that have no bitmap of their own: gen.bmp.
 
 use super::window;
 use crate::skin::Skin;

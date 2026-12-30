@@ -7,8 +7,8 @@ use eframe::egui::{
     ViewportCommand,
 };
 
+use super::surface::{Surface, playlist_size};
 use super::{App, MESSAGE, NAME, Panel, fonts};
-use crate::config::Config;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
 use crate::render::layout::{self, PlaylistSize, Widget};
@@ -60,54 +60,6 @@ impl Scale {
 #[derive(Default)]
 pub struct Textures([Option<TextureHandle>; 3]);
 
-fn playlist_size(config: &Config) -> PlaylistSize {
-    let playlist = &config.playlist;
-    PlaylistSize::new(playlist.steps_x, playlist.steps_y, playlist.shade)
-}
-
-/// Places of the visible parts, one under the other.
-fn panels(config: &Config) -> Vec<(Panel, PixelRect)> {
-    let height = |shade: bool| {
-        if shade {
-            layout::SHADE_HEIGHT
-        } else {
-            layout::HEIGHT
-        }
-    };
-    let mut panels = Vec::new();
-    let mut y = 0;
-    let mut add = |panel, width, height| {
-        panels.push((panel, PixelRect::new(0, y, width, height)));
-        y += height;
-    };
-    add(Panel::Main, layout::WIDTH, height(config.main_shade));
-    if config.equalizer.visible {
-        add(
-            Panel::Equalizer,
-            layout::WIDTH,
-            height(config.equalizer.shade),
-        );
-    }
-    if config.playlist.visible {
-        let size = playlist_size(config);
-        add(Panel::Playlist, size.width, size.height);
-    }
-    panels
-}
-
-fn window_size(config: &Config) -> (i32, i32) {
-    let panels = panels(config);
-    let width = panels.iter().map(|(_, rect)| rect.w).max().unwrap_or(0);
-    (width, panels.iter().map(|(_, rect)| rect.h).sum())
-}
-
-/// Size of the window in points.
-pub fn size(ctx: &egui::Context, config: &Config) -> Vec2 {
-    let (width, height) = window_size(config);
-    let scale = Scale::new(ctx, config.double_size);
-    scale.rect(PixelRect::new(0, 0, width, height)).size()
-}
-
 pub fn image(canvas: &Canvas) -> ColorImage {
     let size = [canvas.width as usize, canvas.height as usize];
     ColorImage::from_rgba_unmultiplied(size, canvas.as_bytes())
@@ -120,10 +72,6 @@ pub fn color(color: Color) -> Color32 {
 impl App {
     pub(super) fn playlist_size(&self) -> PlaylistSize {
         playlist_size(&self.config)
-    }
-
-    pub(super) fn panels(&self) -> Vec<(Panel, PixelRect)> {
-        panels(&self.config)
     }
 
     pub(super) fn update_visualizer(&mut self, ctx: &egui::Context) {
@@ -180,12 +128,40 @@ impl App {
         format!("{number}. {}{}", entry.title, duration.unwrap_or_default())
     }
 
-    fn main_view(&self, focused: bool) -> MainView {
+    /// What the letter under the mouse does: before the click, and while the button is down.
+    fn letter_message(&self, under: Option<(Panel, i32, i32)>) -> Option<String> {
+        let (Panel::Main, x, y) = under? else {
+            return None;
+        };
+        // Something else keeps the mouse, such as a slide.
+        if self
+            .pressed
+            .is_some_and(|(_, pressed)| !pressed.is_letter())
+        {
+            return None;
+        }
+        let config = &self.config;
+        let key = match self.widget(Panel::Main, x, y) {
+            Widget::ClutterO => "display-letter-options",
+            Widget::ClutterA if config.always_on_top => "display-letter-not-on-top",
+            Widget::ClutterA => "display-letter-on-top",
+            Widget::ClutterI => "display-letter-info",
+            Widget::ClutterD if config.double_size => "display-letter-normal-size",
+            Widget::ClutterD => "display-letter-double-size",
+            Widget::ClutterV => "display-letter-visualizer",
+            _ => return None,
+        };
+        Some(self.i18n.text(key))
+    }
+
+    /// `under`: what the mouse is on.
+    fn main_view(&self, focused: bool, under: Option<(Panel, i32, i32)>) -> MainView {
         let playing = self.playback != Playback::Stopped;
         let position = || {
             let duration = self.duration()? as f32;
             Some((self.engine.position().as_secs_f32() / duration).min(1.0))
         };
+        let letter = self.letter_message(under);
         let message = self.message.as_ref().map(|(text, _)| text.clone());
         let scrolled = self.started.elapsed().as_millis() / TITLE_STEP.as_millis();
         let blink =
@@ -197,15 +173,16 @@ impl App {
             pressed: self.pressed_in(Panel::Main),
             playback: self.playback,
             time: self.time().filter(|_| !blink),
-            title_offset: match (&message, &self.message) {
-                (Some(_), Some((_, since))) => {
+            title_offset: match &self.message {
+                _ if letter.is_some() => 0,
+                Some((_, since)) => {
                     // A message starts from its beginning, and waits a little.
                     let steps = since.elapsed().as_millis() / TITLE_STEP.as_millis();
                     steps.saturating_sub(4) as usize
                 }
                 _ => scrolled as usize,
             },
-            title: message.unwrap_or_else(|| self.title()),
+            title: letter.or(message).unwrap_or_else(|| self.title()),
             kbps: known(self.metadata.kbps),
             khz: known(self.metadata.hertz).map(|hertz| hertz / 1000),
             channels: self.metadata.channels.filter(|_| playing),
@@ -270,8 +247,9 @@ impl App {
         }
     }
 
-    pub(super) fn paint(&mut self, ui: &mut egui::Ui, scale: Scale) {
+    pub(super) fn paint(&mut self, ui: &mut egui::Ui, surface: &Surface) {
         let ctx = ui.ctx().clone();
+        let scale = surface.scale;
         if self
             .message
             .as_ref()
@@ -285,7 +263,7 @@ impl App {
         }
         self.scroll = self.scroll.min(self.scroll_max());
 
-        let wanted = size(&ctx, &self.config);
+        let wanted = surface.size();
         let current = ctx.content_rect().size();
         if (wanted - current).abs().max_elem() > 0.5 {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(wanted));
@@ -293,12 +271,14 @@ impl App {
 
         let has_focus = ctx.input(|input| input.focused);
         let pointer = ctx.input(|input| input.pointer.latest_pos());
-        for (panel, place) in self.panels() {
+        for (panel, place) in surface.panels.iter().copied() {
             let focused = has_focus && self.active == panel;
             let canvas = match panel {
-                Panel::Main => {
-                    main_window::draw(&self.skin, &self.main_view(focused), &self.visualizer)
-                }
+                Panel::Main => main_window::draw(
+                    &self.skin,
+                    &self.main_view(focused, pointer.and_then(|pos| surface.locate(pos))),
+                    &self.visualizer,
+                ),
                 Panel::Equalizer => equalizer::draw(&self.skin, &self.equalizer_view(focused)),
                 Panel::Playlist => {
                     let pointer = pointer.map(|pos| {
@@ -399,15 +379,5 @@ mod tests {
                 assert!(pixels >= 1.0);
             }
         }
-    }
-
-    #[test]
-    fn hidden_parts_take_no_room() {
-        let mut config = Config::default();
-        assert_eq!(window_size(&config), (275, 116 + 116 + 232));
-        config.equalizer.visible = false;
-        config.playlist.shade = true;
-        config.playlist.steps_x = 2;
-        assert_eq!(window_size(&config), (325, 116 + 14));
     }
 }

@@ -1,4 +1,4 @@
-//! Power Llama: an audio player that works like Winamp and loads its classic skins.
+//! Power Llama: an audio player that loads classic Winamp skins.
 
 pub mod app;
 pub mod audio;

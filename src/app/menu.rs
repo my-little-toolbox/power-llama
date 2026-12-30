@@ -102,6 +102,11 @@ impl App {
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
                     Check(
+                        text("menu-main-window"),
+                        config.main_visible,
+                        Command::ToggleMain,
+                    ),
+                    Check(
                         text("menu-equalizer"),
                         config.equalizer.visible,
                         Command::ToggleEqualizer,
@@ -120,6 +125,11 @@ impl App {
                         text("menu-double-size"),
                         config.double_size,
                         Command::ToggleDoubleSize,
+                    ),
+                    Check(
+                        text("menu-attached"),
+                        config.is_attached(),
+                        Command::ToggleAttached,
                     ),
                     Check(
                         text("menu-always-on-top"),

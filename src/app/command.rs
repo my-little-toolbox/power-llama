@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{self, ViewportCommand};
+use eframe::egui::{self, ViewportCommand, ViewportId};
 
 use super::App;
 use super::files::Request;
@@ -57,11 +57,14 @@ pub enum Command {
 
     ToggleEqualizer,
     TogglePlaylist,
+    ToggleMain,
     ToggleMainShade,
     ToggleEqualizerShade,
     TogglePlaylistShade,
     ToggleDoubleSize,
     ToggleOnTop,
+    /// The three parts in a single window, or not.
+    ToggleAttached,
     Minimize,
     /// `None`: the skin of Power Llama.
     SetSkin(Option<PathBuf>),
@@ -158,10 +161,23 @@ impl App {
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,
-            Command::ToggleMainShade => self.config.main_shade ^= true,
-            Command::ToggleEqualizerShade => self.config.equalizer.shade ^= true,
-            Command::TogglePlaylistShade => self.config.playlist.shade ^= true,
-            Command::ToggleDoubleSize => self.config.double_size ^= true,
+            // Alone, it stays: nothing would be left to bring it back.
+            Command::ToggleMain => {
+                let others = self.config.equalizer.visible || self.config.playlist.visible;
+                self.config.main_visible = !(self.config.main_visible && others);
+            }
+            Command::ToggleMainShade => {
+                self.resize_docked(ctx, |app| app.config.main_shade ^= true)
+            }
+            Command::ToggleEqualizerShade => {
+                self.resize_docked(ctx, |app| app.config.equalizer.shade ^= true)
+            }
+            Command::TogglePlaylistShade => {
+                self.resize_docked(ctx, |app| app.config.playlist.shade ^= true)
+            }
+            Command::ToggleDoubleSize => {
+                self.resize_docked(ctx, |app| app.config.double_size ^= true)
+            }
             Command::ToggleOnTop => {
                 self.config.always_on_top ^= true;
                 let level = if self.config.always_on_top {
@@ -169,9 +185,12 @@ impl App {
                 } else {
                     egui::WindowLevel::Normal
                 };
-                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
-            Command::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+            Command::ToggleAttached => self.toggle_attached(),
+            Command::Minimize => {
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(true))
+            }
             Command::SetSkin(None) => {
                 self.config.skin = None;
                 self.set_skin(Skin::builtin());
@@ -209,12 +228,14 @@ impl App {
                     // Before the new one reads them.
                     self.save();
                     match install::restart(&program, &[]) {
-                        Ok(()) => ctx.send_viewport_cmd(ViewportCommand::Close),
+                        Ok(()) => {
+                            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close)
+                        }
                         Err(e) => self.report(Err(e)),
                     }
                 }
             }
-            Command::Exit => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Command::Exit => ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close),
         }
     }
 

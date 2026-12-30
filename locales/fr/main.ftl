@@ -5,10 +5,12 @@ menu-back = Retour
 menu-open-files = Lire des fichiers...
 menu-open-folder = Lire un dossier...
 menu-file-info = Informations sur le fichier...
+menu-main-window = Fenêtre principale
 menu-equalizer = Égaliseur
 menu-playlist = Liste de lecture
 menu-shade = Mode réduit
 menu-double-size = Taille double
+menu-attached = Fenêtres attachées
 menu-always-on-top = Toujours visible
 menu-time-remaining = Afficher le temps restant
 menu-skins = Thèmes
@@ -49,6 +51,13 @@ dialog-skins = Thèmes Winamp
 dialog-presets = Préréglages de l'égaliseur
 
 # Display of the main window
+display-letter-options = Menu des options
+display-letter-on-top = Activer toujours visible
+display-letter-not-on-top = Désactiver toujours visible
+display-letter-info = Informations sur le fichier
+display-letter-double-size = Activer la taille double
+display-letter-normal-size = Désactiver la taille double
+display-letter-visualizer = Menu de visualisation
 display-volume = Volume : { $percent } %
 display-balance-center = Balance : centre
 display-balance-left = Balance : { $percent } % à gauche
@@ -93,7 +102,7 @@ info-none = Aucun fichier
 
 # About and updates
 about-title = À propos de Power Llama
-about-description = Un lecteur audio qui fonctionne comme Winamp.
+about-description = Un lecteur audio aux thèmes classiques.
 about-disclaimer = Sans lien avec Winamp ni ses propriétaires.
 splash-up-to-date = À jour
 update-check = Rechercher des mises à jour

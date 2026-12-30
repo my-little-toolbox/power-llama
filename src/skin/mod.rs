@@ -59,7 +59,7 @@ pub struct Skin {
     pub extended_numbers: bool,
     pub vis_colors: VisColors,
     pub playlist: PlaylistColors,
-    /// `None`: Arial, as Winamp.
+    /// `None`: Arial.
     pub playlist_font: Option<String>,
     pub regions: Regions,
     /// By the name of their file. Where there is none, the cursor is that of the system.

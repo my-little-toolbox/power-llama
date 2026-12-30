@@ -3,40 +3,52 @@
 //! No toolkit does this, so each system is asked directly. It happens only when the shape changes:
 //! nothing is kept open for it.
 
-use eframe::egui;
-use raw_window_handle::{HasDisplayHandle as _, HasWindowHandle as _};
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle as _};
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
-use super::view::Scale;
 use super::{App, Panel};
 use crate::skin::canvas::Rect;
 
-/// What decides of the shape, with the skin.
-pub type Key = (Vec<(Panel, Rect)>, Scale);
+/// A window as the system knows it.
+#[derive(Clone, Copy)]
+pub struct Handles {
+    pub window: RawWindowHandle,
+    display: RawDisplayHandle,
+}
 
-impl App {
-    pub(super) fn update_shape(
-        &mut self,
-        ctx: &egui::Context,
-        frame: &eframe::Frame,
-        scale: Scale,
-    ) {
-        let key = (self.panels(), scale);
-        if self.shape.as_ref() == Some(&key) {
-            return;
-        }
-        let zoom = (scale.points() * ctx.pixels_per_point()).round() as i32;
-        let rects = self.visible_parts(&key.0).map(|rects| {
-            let zoomed = |r: Rect| Rect::new(r.x * zoom, r.y * zoom, r.w * zoom, r.h * zoom);
-            rects.into_iter().map(zoomed).collect::<Vec<_>>()
-        });
-        set(frame, rects.as_deref(), ctx.pixels_per_point());
-        self.shape = Some(key);
+/// Whether programs cannot choose where their windows are.
+pub fn system_places(display: &impl HasDisplayHandle) -> bool {
+    let display = display.display_handle().map(|display| display.as_raw());
+    matches!(display, Ok(RawDisplayHandle::Wayland(_)))
+}
+
+impl Handles {
+    pub fn of(frame: &eframe::Frame) -> Option<Self> {
+        Some(Self {
+            window: frame.window_handle().ok()?.as_raw(),
+            display: frame.display_handle().ok()?.as_raw(),
+        })
     }
 
-    /// `None`: the whole window.
-    fn visible_parts(&self, panels: &[(Panel, Rect)]) -> Option<Vec<Rect>> {
-        let width = panels.iter().map(|(_, place)| place.w).max()?;
+    /// Another window of this program, by its title: eframe only gives the main one.
+    pub fn find(self, title: &str) -> Option<Self> {
+        let window = find(self.window, title)?;
+        Some(Self { window, ..self })
+    }
+
+    /// The window stays above its owner, and out of the taskbar.
+    pub fn set_owner(self, owner: Self) {
+        _ = set_owner(self.window, owner.window);
+    }
+}
+
+impl App {
+    /// `None`: the whole window. Nothing for a hidden one.
+    pub(super) fn visible_parts(&self, panels: &[(Panel, Rect)]) -> Option<Vec<Rect>> {
+        let width = panels.iter().map(|(_, place)| place.w).max();
+        let Some(width) = width else {
+            return Some(Vec::new());
+        };
         let mut rects = Vec::new();
         for (panel, place) in panels {
             let regions = &self.skin.regions;
@@ -58,13 +70,9 @@ impl App {
 }
 
 /// `rects`: in pixels of the screen.
-fn set(frame: &eframe::Frame, rects: Option<&[Rect]>, density: f32) {
-    let handles = frame.window_handle().ok().zip(frame.display_handle().ok());
-    let Some((window, display)) = handles else {
-        return;
-    };
+pub fn set(handles: Handles, rects: Option<&[Rect]>, density: f32) {
     // Without it, the transparent parts only keep the clicks.
-    _ = set_for(window.as_raw(), display.as_raw(), rects, density);
+    _ = set_for(handles.window, handles.display, rects, density);
 }
 
 #[cfg(target_os = "linux")]
@@ -86,12 +94,112 @@ fn set_for(
 }
 
 #[cfg(target_os = "linux")]
+pub fn x11_id(window: RawWindowHandle) -> Option<u32> {
+    match window {
+        RawWindowHandle::Xlib(window) => Some(window.window as u32),
+        RawWindowHandle::Xcb(window) => Some(window.window.get()),
+        // Wayland does not tell programs about their windows.
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn find(main: RawWindowHandle, title: &str) -> Option<RawWindowHandle> {
+    let id = x11_find(x11_id(main)?, title).ok()??;
+    let window = raw_window_handle::XcbWindowHandle::new(id.try_into().ok()?);
+    Some(RawWindowHandle::Xcb(window))
+}
+
+/// Among the windows that the window manager knows.
+#[cfg(target_os = "linux")]
+fn x11_find(main: u32, title: &str) -> Result<Option<u32>, Box<dyn std::error::Error>> {
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+
+    let (connection, _) = x11rb::connect(None)?;
+    let atom = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
+        Ok(connection
+            .intern_atom(false, name.as_bytes())?
+            .reply()?
+            .atom)
+    };
+    let read = |window, name| -> Result<_, Box<dyn std::error::Error>> {
+        let any = AtomEnum::ANY;
+        let property = connection.get_property(false, window, name, any, 0, 4096)?;
+        Ok(property.reply()?)
+    };
+    let (pid, name) = (atom("_NET_WM_PID")?, atom("_NET_WM_NAME")?);
+    let root = connection.get_geometry(main)?.reply()?.root;
+    let windows = read(root, atom("_NET_CLIENT_LIST")?)?;
+    let ours = read(main, pid)?.value;
+    for window in windows.value32().into_iter().flatten() {
+        // One may close meanwhile.
+        let is_ours = read(window, pid).is_ok_and(|found| found.value == ours);
+        if is_ours && read(window, name).is_ok_and(|found| found.value == title.as_bytes()) {
+            return Ok(Some(window));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(target_os = "linux")]
+fn set_owner(
+    window: RawWindowHandle,
+    owner: RawWindowHandle,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{
+        AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, PropMode,
+    };
+    use x11rb::wrapper::ConnectionExt as _;
+
+    let Some((window, owner)) = x11_id(window).zip(x11_id(owner)) else {
+        return Ok(());
+    };
+    let (connection, _) = x11rb::connect(None)?;
+    let (property, kind) = (AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW);
+    connection
+        .change_property32(PropMode::REPLACE, window, property, kind, &[owner])?
+        .check()?;
+
+    // Some taskbars, such as that of Xfce, still show a window that has an owner. Its state belongs
+    // to the window manager, which is asked to change it.
+    let atom = |name: &str| connection.intern_atom(false, name.as_bytes());
+    let (state, skip) = (atom("_NET_WM_STATE")?, atom("_NET_WM_STATE_SKIP_TASKBAR")?);
+    let (add, from_program) = (1, 1);
+    let data = [add, skip.reply()?.atom, 0, from_program, 0];
+    let message = ClientMessageEvent::new(32, window, state.reply()?.atom, data);
+    let root = connection.get_geometry(window)?.reply()?.root;
+    let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+    connection.send_event(false, root, mask, message)?.check()?;
+    connection.flush()?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
 fn x11(window: u32, rects: Option<&[Rect]>) -> Result<(), Box<dyn std::error::Error>> {
     use x11rb::connection::Connection as _;
     use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
     use x11rb::protocol::xproto::{ClipOrdering, Rectangle};
 
     let (connection, _) = x11rb::connect(None)?;
+    // Without a compositor, a transparent window is black: a hidden one is cut too. A pixel stays, or
+    // the system would say that the window is covered, and eframe would no longer draw it.
+    if rects.is_some_and(<[Rect]>::is_empty) {
+        let pixel = Rectangle {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let order = ClipOrdering::UNSORTED;
+        connection
+            .shape_rectangles(SO::SET, SK::BOUNDING, order, window, 0, 0, &[pixel])?
+            .check()?;
+    } else {
+        connection
+            .shape_mask(SO::SET, SK::BOUNDING, window, 0, 0, x11rb::NONE)?
+            .check()?;
+    }
     if let Some(rects) = rects {
         let rects: Vec<_> = rects
             .iter()
@@ -208,6 +316,68 @@ fn set_for(
             DeleteObject(shape);
         }
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn find(_: RawWindowHandle, title: &str) -> Option<RawWindowHandle> {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumThreadWindows, GetWindowTextW};
+    use windows_sys::core::BOOL;
+
+    struct Search {
+        title: Vec<u16>,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn check(window: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: `search` is the one below, which lives until the end of the enumeration.
+        let search = unsafe { &mut *(search as *mut Search) };
+        let mut text = [0; 256];
+        // SAFETY: the length is that of the buffer.
+        let length = unsafe { GetWindowTextW(window, text.as_mut_ptr(), text.len() as i32) };
+        if text[..length.max(0) as usize] == search.title[..] {
+            search.found = window;
+        }
+        BOOL::from(search.found.is_null())
+    }
+
+    let mut search = Search {
+        title: title.encode_utf16().collect(),
+        found: std::ptr::null_mut(),
+    };
+    // SAFETY: all the windows of the program are made by this thread, that of the event loop.
+    unsafe {
+        EnumThreadWindows(GetCurrentThreadId(), Some(check), &raw mut search as LPARAM);
+    }
+    let window = std::num::NonZeroIsize::new(search.found as isize)?;
+    Some(raw_window_handle::Win32WindowHandle::new(window).into())
+}
+
+#[cfg(windows)]
+fn set_owner(
+    window: RawWindowHandle,
+    owner: RawWindowHandle,
+) -> Result<(), Box<dyn std::error::Error>> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GWLP_HWNDPARENT, SetWindowLongPtrW};
+
+    if let (RawWindowHandle::Win32(window), RawWindowHandle::Win32(owner)) = (window, owner) {
+        // SAFETY: both windows are open.
+        unsafe { SetWindowLongPtrW(window.hwnd.get() as _, GWLP_HWNDPARENT, owner.hwnd.get()) };
+    }
+    Ok(())
+}
+
+/// Nothing to do with it there: macOS cuts nothing (see `set_for`), and gathers the windows of a
+/// program by itself.
+#[cfg(not(any(target_os = "linux", windows)))]
+fn find(_: RawWindowHandle, _: &str) -> Option<RawWindowHandle> {
+    None
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn set_owner(_: RawWindowHandle, _: RawWindowHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 

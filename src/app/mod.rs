@@ -4,12 +4,17 @@ mod browser;
 mod command;
 mod cursors;
 mod dialogs;
+mod dock;
 mod files;
 mod fonts;
 mod input;
 mod menu;
+mod pointer;
+mod screens;
 mod shape;
+mod snap;
 mod splash;
+mod surface;
 mod title;
 mod view;
 mod window;
@@ -44,7 +49,7 @@ const MESSAGE: Duration = Duration::from_secs(4);
 
 pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     let folders = Folders::new();
-    let config = Config::load(&folders.config_file());
+    let mut config = Config::load(&folders.config_file());
     let icon = eframe::icon_data::from_png_bytes(ICON);
     let level = if config.always_on_top {
         egui::WindowLevel::AlwaysOnTop
@@ -66,18 +71,31 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         ..Default::default()
     };
     let create = move |context: &eframe::CreationContext<'_>| {
+        config.system_places = shape::system_places(context);
         let app = splash::Program::new(&context.egui_ctx, folders, config, files);
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     eframe::run_native(APP_ID, options, Box::new(create))
 }
 
-/// The three parts of the window, from top to bottom.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The three parts of the player, from top to bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Panel {
     Main,
     Equalizer,
     Playlist,
+}
+
+impl Panel {
+    const ALL: [Self; 3] = [Self::Main, Self::Equalizer, Self::Playlist];
+
+    /// That of its window.
+    fn viewport(self) -> egui::ViewportId {
+        match self {
+            Self::Main => egui::ViewportId::ROOT,
+            _ => egui::ViewportId::from_hash_of(self),
+        }
+    }
 }
 
 struct App {
@@ -116,8 +134,17 @@ struct App {
     textures: view::Textures,
     cursors: cursors::Cursors,
     fonts: fonts::Fonts,
-    /// Of the window, as the system knows it.
-    shape: Option<shape::Key>,
+    /// By part. When they are attached, only the main one has a window.
+    windows: [Option<surface::State>; 3],
+    /// From the mouse to the corner of the playlist that it drags.
+    corner: (i32, i32),
+    /// On the desktop, in the units of `pointer.rs`.
+    screens: Vec<egui::Rect>,
+    watch: screens::Watch,
+    /// The window being moved.
+    drag: Option<snap::Drag>,
+    /// Of the main window.
+    handles: Option<shape::Handles>,
     window_title: title::WindowTitle,
 
     menu: Option<Menu>,
@@ -169,7 +196,12 @@ impl App {
             textures: view::Textures::default(),
             cursors: cursors::Cursors::default(),
             fonts: fonts::Fonts::new(wake()),
-            shape: None,
+            windows: Default::default(),
+            corner: (0, 0),
+            screens: Vec::new(),
+            watch: screens::Watch::default(),
+            drag: None,
+            handles: None,
             window_title: title::WindowTitle::new(),
             menu: None,
             controls: None,
@@ -416,7 +448,9 @@ impl App {
         }
         self.skin = skin;
         self.cursors.reset();
-        self.shape = None;
+        for window in self.windows.iter_mut().flatten() {
+            window.shaped = None;
+        }
         self.controls = None;
     }
 
@@ -559,13 +593,9 @@ impl App {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let scale = view::Scale::new(&ctx, self.config.double_size);
         self.fonts.update(&ctx);
-        self.handle_input(&ctx, scale);
         self.update_visualizer(&ctx);
-        self.update_cursor(&ctx, scale);
-        self.update_shape(&ctx, frame, scale);
-        self.paint(ui, scale);
+        self.show_windows(ui, frame);
         self.show_menu(&ctx);
         self.show_dialogs(&ctx);
     }

@@ -1,7 +1,7 @@
 //! The skin of Power Llama, drawn by this file in the format of Winamp skins.
 //!
-//! The one of Winamp belongs to its owners: it is not included, nor imitated. Only the places of
-//! the elements are the same, as the format demands.
+//! It is an original work: no other skin is included, nor imitated. Only the places of the elements
+//! are the same, as the format demands.
 
 use std::collections::{HashMap, HashSet};
 
@@ -647,7 +647,11 @@ fn pledit() -> Canvas {
     c.fill(Rect::new(72, 42, 1, 14), LIGHT);
     c.fill(Rect::new(73, 45, 3, 9), FACE);
     for y in [42, 57] {
-        c.fill(Rect::new(99 + 26, y + 1, 23, 12), FACE_LOW);
+        c.fill(Rect::new(99 + 20, y + 1, 29, 12), FACE_LOW);
+        // Changes the width.
+        for i in 0..4 {
+            c.fill(Rect::new(99 + 23 + i, y + 4 + i, 1, 7 - 2 * i), LIGHT);
+        }
         c.fill(Rect::new(148, y, 1, 14), DARK);
         icon_button(&mut c, 99 + 29, y + 3, UNSHADE, false);
         icon_button(&mut c, 99 + 39, y + 3, CLOSE, false);

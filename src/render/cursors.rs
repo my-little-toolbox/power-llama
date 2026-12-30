@@ -61,6 +61,8 @@ mod tests {
         assert_eq!(equalizer(eq_widget(80, 7, true), 7), "eqtitle");
         let size = PlaylistSize::new(0, 0, false);
         assert_eq!(playlist(size.widget(270, 110), 110, false), "psize");
+        let size = PlaylistSize::new(0, 0, true);
+        assert_eq!(playlist(size.widget(250, 7), 7, true), "pwssize");
     }
 
     #[test]

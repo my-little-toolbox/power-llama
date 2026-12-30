@@ -5,10 +5,12 @@ menu-back = Back
 menu-open-files = Play files...
 menu-open-folder = Play folder...
 menu-file-info = File info...
+menu-main-window = Main window
 menu-equalizer = Equalizer
 menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
+menu-attached = Attached windows
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
 menu-skins = Skins
@@ -49,6 +51,13 @@ dialog-skins = Winamp skins
 dialog-presets = Equalizer presets
 
 # Display of the main window
+display-letter-options = Options menu
+display-letter-on-top = Enable always on top
+display-letter-not-on-top = Disable always on top
+display-letter-info = File info
+display-letter-double-size = Enable double size
+display-letter-normal-size = Disable double size
+display-letter-visualizer = Visualization menu
 display-volume = Volume: { $percent }%
 display-balance-center = Balance: center
 display-balance-left = Balance: { $percent }% left
@@ -93,7 +102,7 @@ info-none = No file
 
 # About and updates
 about-title = About Power Llama
-about-description = An audio player that works like Winamp.
+about-description = An audio player with classic skins.
 about-disclaimer = Not affiliated with Winamp or its owners.
 splash-up-to-date = Up to date
 update-check = Check for updates
