@@ -102,6 +102,11 @@ impl App {
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
                     Check(
+                        text("menu-main-window"),
+                        config.main_visible,
+                        Command::ToggleMain,
+                    ),
+                    Check(
                         text("menu-equalizer"),
                         config.equalizer.visible,
                         Command::ToggleEqualizer,

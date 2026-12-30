@@ -356,6 +356,7 @@ impl App {
         }
         if modifiers.alt {
             return Some(match key {
+                Key::W => Command::ToggleMain,
                 Key::E => Command::TogglePlaylist,
                 Key::G => Command::ToggleEqualizer,
                 Key::S => Command::ShowSkins,

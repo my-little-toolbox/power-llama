@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Windows snap to each other and to the edges of the screens, from 10 pixels (not on Wayland).
 - The main window takes along the windows that touch it, directly or through another one. They still
   touch in double size and windowshade mode. Moving another window undocks it.
+- `Alt+W` and the menu hide the main window, and bring it back. It comes back by itself when the
+  equalizer and the playlist are both closed, and stays in the taskbar.
 - Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
   project.
 
