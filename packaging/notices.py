@@ -35,6 +35,7 @@ SUPPLEMENTS = {
     "https://github.com/madsmtm/objc2": "objc2",
     "https://github.com/aclysma/profiling": "profiling",
     "https://github.com/pdeljanov/Symphonia": "symphonia",
+    "https://github.com/sinshu/rustysynth": "rustysynth",
     # They leave the choice between the MIT license and this one, whose text is always the same.
     "https://github.com/projectfluent/fluent-langneg-rs": "apache-2.0",
     "https://github.com/rustaudio/sample": "apache-2.0",
