@@ -1,18 +1,31 @@
 //! The windows about the program, its updates, and the current file.
 
+use std::time::Duration;
+
 use eframe::egui::{self, RichText, Vec2};
 
 use super::command::Command;
 use super::window::{self, Look};
 use super::{App, NAME, splash};
-use crate::render::duration_text;
+use crate::render::main_window::Playback;
+use crate::render::{duration_text, read_duration};
 use crate::update::State;
 use crate::update::release::REPOSITORY;
+
+/// The window that asks for a time in the current file.
+#[derive(Default)]
+pub struct Jump {
+    window: window::Window,
+    text: String,
+    /// The text was selected: typing replaces it.
+    ready: bool,
+}
 
 impl App {
     pub(super) fn show_dialogs(&mut self, ctx: &egui::Context) {
         self.show_about(ctx);
         self.show_info(ctx);
+        self.show_jump(ctx);
         self.show_browser(ctx);
     }
 
@@ -107,6 +120,77 @@ impl App {
             }
         }
         None
+    }
+
+    pub(super) fn open_jump(&mut self) {
+        if self.playback != Playback::Stopped {
+            self.jump = Some(Jump {
+                text: duration_text(self.engine.position().as_secs()),
+                ..Jump::default()
+            });
+        }
+    }
+
+    fn show_jump(&mut self, ctx: &egui::Context) {
+        let Some(mut jump) = self.jump.take() else {
+            return;
+        };
+        if self.playback == Playback::Stopped {
+            return;
+        }
+        let look = self.look(ctx);
+        let title = self.i18n.text("jump-title");
+        let frame = ("jump", title.as_str(), Vec2::new(250.0, 60.0));
+        let duration = self.duration();
+        let (mut go, mut cancel) = (false, false);
+        let is_paste = |event: &&egui::Event| matches!(event, egui::Event::Paste(_));
+        let mut pasted: Vec<_> =
+            ctx.input(|input| input.events.iter().filter(is_paste).cloned().collect());
+        // It comes a few pictures after the key, also when nothing plays.
+        ctx.request_repaint_after(Duration::from_millis(50));
+        let Jump {
+            window,
+            text,
+            ready,
+        } = &mut jump;
+        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+            // See `input::ClipboardKeys`. eframe only pastes in the main window.
+            let paste = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V);
+            if ui.input_mut(|input| input.consume_shortcut(&paste)) {
+                let paste = egui::ViewportCommand::RequestPaste;
+                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, paste);
+            }
+            ui.input_mut(|input| input.events.append(&mut pasted));
+            go = ui.input(|input| input.key_pressed(egui::Key::Enter));
+            ui.horizontal(|ui| {
+                ui.label(self.i18n.text("jump-time"));
+                let mut field = egui::TextEdit::singleline(text)
+                    .desired_width(70.0)
+                    .show(ui);
+                if !*ready {
+                    let all = egui::text::CCursorRange::select_all(&field.galley);
+                    field.state.cursor.set_char_range(Some(all));
+                    field.state.store(ui.ctx(), field.response.id);
+                    *ready = true;
+                }
+                field.response.request_focus();
+                if let Some(duration) = duration {
+                    ui.label(format!("/ {}", duration_text(duration)));
+                }
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                go |= look.button(ui, &self.i18n.text("jump-go"));
+                cancel = look.button(ui, &self.i18n.text("jump-cancel"));
+            });
+        });
+        // Stays open when there is no such time.
+        let time = read_duration(text).filter(|time| duration.is_none_or(|end| *time <= end));
+        if go && let Some(time) = time {
+            self.seek(time as f32);
+        } else if open && !cancel {
+            self.jump = Some(jump);
+        }
     }
 
     fn show_info(&mut self, ctx: &egui::Context) {

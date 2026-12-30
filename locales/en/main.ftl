@@ -21,6 +21,7 @@ menu-stop = Stop
 menu-next = Next
 menu-fade-out = Stop with a fade out
 menu-stop-after = Stop after the current track
+menu-jump = Jump to time...
 menu-first = Start of the playlist
 menu-last = End of the playlist
 menu-skins = Skins
@@ -112,6 +113,12 @@ skins-title = Skin browser
 skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
+
+# Jump to time
+jump-title = Jump to time
+jump-time = Time:
+jump-go = Go
+jump-cancel = Cancel
 
 # File info
 info-title = File info

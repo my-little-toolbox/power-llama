@@ -17,24 +17,32 @@ const WHEEL_ROWS: f32 = 3.0;
 /// Movement, in points, that turns a click into a drag of the window.
 const DRAG: f32 = 3.0;
 
-/// Copies the text selected in a dialog. egui does it for all keys of the clipboard or for none, and
-/// Ctrl+V is a shortcut here.
-pub(super) struct CopyKeys;
+/// Copies and cuts the text selected in a dialog. egui does it for all keys of the clipboard or for
+/// none, and Ctrl+V is a shortcut here: fields for a text ask for it themselves.
+pub(super) struct ClipboardKeys;
 
-impl egui::Plugin for CopyKeys {
+impl egui::Plugin for ClipboardKeys {
     fn debug_name(&self) -> &'static str {
-        "copy keys"
+        "clipboard keys"
     }
 
     /// Called for all windows, unlike `eframe::App::raw_input_hook`.
     fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
-        let copies = input.events.iter().any(|event| {
-            matches!(event, egui::Event::Key { key: Key::C, pressed: true, modifiers, .. }
-                if modifiers.command_only())
+        let events = input.events.iter().filter_map(|event| match event {
+            egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.command_only() => match key {
+                Key::C => Some(egui::Event::Copy),
+                Key::X => Some(egui::Event::Cut),
+                _ => None,
+            },
+            _ => None,
         });
-        if copies {
-            input.events.push(egui::Event::Copy);
-        }
+        let events: Vec<_> = events.collect();
+        input.events.extend(events);
     }
 }
 
@@ -387,6 +395,7 @@ impl App {
                 Key::T => Command::ToggleTime,
                 Key::W => Command::ToggleMainShade,
                 Key::Q => Command::Exit,
+                Key::J => Command::ShowJump,
                 Key::V => Command::ToggleStopAfter,
                 Key::Z => Command::First,
                 Key::B => Command::Last,

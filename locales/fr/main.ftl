@@ -21,6 +21,7 @@ menu-stop = Arrêter
 menu-next = Suivant
 menu-fade-out = Arrêter en fondu
 menu-stop-after = Arrêter après ce morceau
+menu-jump = Aller à un temps...
 menu-first = Début de la liste
 menu-last = Fin de la liste
 menu-skins = Thèmes
@@ -112,6 +113,12 @@ skins-title = Navigateur de thèmes
 skins-remove = Supprimer
 skins-remove-sure = Vraiment supprimer ?
 skins-random-on-play = Un thème au hasard pour chaque fichier lu
+
+# Jump to time
+jump-title = Aller à un temps
+jump-time = Temps :
+jump-go = Aller
+jump-cancel = Annuler
 
 # File info
 info-title = Informations sur le fichier

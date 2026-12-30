@@ -94,6 +94,8 @@ pub enum Command {
     SetLanguage(Option<&'static str>),
     OpenMenu(Page),
     ShowInfo,
+    /// Asks for a time in the current file.
+    ShowJump,
     ShowAbout,
 
     ToggleAutoUpdate,
@@ -257,6 +259,7 @@ impl App {
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
             Command::ShowInfo => self.info = Some(Window::default()),
+            Command::ShowJump => self.open_jump(),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
