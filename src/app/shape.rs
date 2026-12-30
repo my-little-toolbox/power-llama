@@ -147,23 +147,31 @@ fn set_owner(
     owner: RawWindowHandle,
 ) -> Result<(), Box<dyn std::error::Error>> {
     use x11rb::connection::Connection as _;
-    use x11rb::protocol::xproto::{AtomEnum, PropMode};
+    use x11rb::protocol::xproto::{
+        AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, PropMode,
+    };
     use x11rb::wrapper::ConnectionExt as _;
 
-    if let Some((window, owner)) = x11_id(window).zip(x11_id(owner)) {
-        let (connection, _) = x11rb::connect(None)?;
-        let property = AtomEnum::WM_TRANSIENT_FOR;
-        connection
-            .change_property32(
-                PropMode::REPLACE,
-                window,
-                property,
-                AtomEnum::WINDOW,
-                &[owner],
-            )?
-            .check()?;
-        connection.flush()?;
-    }
+    let Some((window, owner)) = x11_id(window).zip(x11_id(owner)) else {
+        return Ok(());
+    };
+    let (connection, _) = x11rb::connect(None)?;
+    let (property, kind) = (AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW);
+    connection
+        .change_property32(PropMode::REPLACE, window, property, kind, &[owner])?
+        .check()?;
+
+    // Some taskbars, such as that of Xfce, still show a window that has an owner. Its state belongs
+    // to the window manager, which is asked to change it.
+    let atom = |name: &str| connection.intern_atom(false, name.as_bytes());
+    let (state, skip) = (atom("_NET_WM_STATE")?, atom("_NET_WM_STATE_SKIP_TASKBAR")?);
+    let (add, from_program) = (1, 1);
+    let data = [add, skip.reply()?.atom, 0, from_program, 0];
+    let message = ClientMessageEvent::new(32, window, state.reply()?.atom, data);
+    let root = connection.get_geometry(window)?.reply()?.root;
+    let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+    connection.send_event(false, root, mask, message)?.check()?;
+    connection.flush()?;
     Ok(())
 }
 
