@@ -8,6 +8,8 @@ An audio player that works like Winamp and loads its classic skins (`.wsz`). Wri
 Not affiliated with Winamp or its owners. No file of Winamp is included: the default skin was drawn
 for this program.
 
+<p align="center"><img src="docs/screenshot.png" alt="The main window, the equalizer and the playlist" width="275"></p>
+
 ## Status
 
 The main window, the equalizer and the playlist work. What is left to be like Winamp is in the
