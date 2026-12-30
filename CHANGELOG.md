@@ -13,6 +13,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   instruments, where authors often leave messages.
 - Plays MIDI files (`.mid`, `.midi`, `.kar`, `.rmi`), with the sound bank of the system, or a `.sf2`
   file chosen in the menu.
+- The menu chooses the sound output. When it is unplugged, the music goes on in the default one, and
+  comes back once it is plugged again.
 - Messages longer than the place of the title stay until their end was shown.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 

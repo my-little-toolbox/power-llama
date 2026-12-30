@@ -9,6 +9,7 @@ use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
+use crate::audio::output::Device;
 use crate::visualizer::Mode;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -30,6 +31,8 @@ pub struct Config {
     pub crossfade_albums: bool,
     /// A .sf2 file, for MIDI. `None`: that of the system.
     pub sound_bank: Option<PathBuf>,
+    /// `None`: the default one of the system.
+    pub output: Option<Device>,
     pub time_remaining: bool,
     pub visualizer: Mode,
     pub title_scroll: TitleScroll,
@@ -102,6 +105,7 @@ impl Default for Config {
             crossfade: 0,
             crossfade_albums: false,
             sound_bank: None,
+            output: None,
             time_remaining: false,
             visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),

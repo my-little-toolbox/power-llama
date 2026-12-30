@@ -39,6 +39,8 @@ zip = { version = "9", default-features = false, features = ["deflate", "deflate
 # What eframe does not do with windows, such as giving the clicks on their transparent parts to what
 # is behind: src/app/shape.rs.
 [target.'cfg(target_os = "linux")'.dependencies]
+# The list of the outputs of PulseAudio and PipeWire. The version is that of rodio.
+cpal = { version = "0.18", features = ["pulseaudio"] }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 x11rb = { version = "0.13", default-features = false, features = ["shape"] }
