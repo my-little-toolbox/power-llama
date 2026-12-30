@@ -16,6 +16,9 @@ fluent-bundle = "0.16"
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 lofty = "0.26"
+opus-pure = "0.2"
+# Every version of a 0.0 may break: only changed by hand.
+oxideav-speex = "=0.0.14"
 pollster = "0.4"
 raw-window-handle = "0.6"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland", "pollster"] }
@@ -60,6 +63,10 @@ opt-level = 3
 [profile.dev.package.symphonia-codec-alac]
 opt-level = 3
 [profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.dev.package.opus-pure]
+opt-level = 3
+[profile.dev.package.oxideav-speex]
 opt-level = 3
 [profile.dev.package.rodio]
 opt-level = 3

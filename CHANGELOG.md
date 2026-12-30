@@ -8,6 +8,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   encoders add is removed (MP3, AAC in MP4 files, Ogg Vorbis).
 - Crossfade between files, from 2 to 12 seconds, chosen in the menu. The files of an album still follow
   each other without a gap, unless the menu says otherwise.
+- Plays Opus (`.opus`, `.ogg`) and Speex (`.spx`) files.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 
 ## [0.3.0] - 2026-12-30
