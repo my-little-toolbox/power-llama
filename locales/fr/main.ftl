@@ -73,6 +73,7 @@ menu-undo = Annuler la dernière modification
 menu-remove-duplicates = Retirer les doublons
 menu-remove-missing = Retirer les fichiers introuvables
 menu-edit-entry = Modifier l'entrée...
+menu-font-size = Taille de police { $size }
 
 # File dialogs
 dialog-audio = Fichiers audio et listes de lecture

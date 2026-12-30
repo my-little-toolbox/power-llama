@@ -69,6 +69,7 @@ pub enum Command {
     SortByPath,
     Reverse,
     Randomize,
+    SetFontSize(u32),
     /// By a number of lines.
     MoveSelected(isize),
     /// The last change of the playlist.
@@ -208,6 +209,7 @@ impl App {
             Command::SortByPath => self.edit_playlist(|list| list.sort_by_path()),
             Command::Reverse => self.edit_playlist(|list| list.reverse()),
             Command::Randomize => self.edit_playlist(|list| list.randomize()),
+            Command::SetFontSize(size) => self.config.playlist.font_size = size,
             Command::MoveSelected(by) => {
                 self.edit_playlist(|list| _ = list.move_selected(by));
                 self.reveal_selection(by < 0);

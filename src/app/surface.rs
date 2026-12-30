@@ -97,6 +97,7 @@ fn size(config: &Config, panel: Panel) -> (i32, i32) {
 pub fn playlist_size(config: &Config) -> PlaylistSize {
     let playlist = &config.playlist;
     PlaylistSize::new(playlist.steps_x, playlist.steps_y, playlist.shade)
+        .with_font(playlist.font_size)
 }
 
 fn is_visible(config: &Config, panel: Panel) -> bool {

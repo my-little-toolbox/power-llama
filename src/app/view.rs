@@ -21,8 +21,8 @@ use crate::skin::text::CHAR_WIDTH;
 pub(super) const TITLE_STEP: Duration = Duration::from_millis(220);
 /// Of the visualizer.
 const FRAME: Duration = Duration::from_millis(33);
-/// Height of the titles of the playlist, in pixels of the skin.
-const FONT_SIZE: f32 = 9.5;
+/// Height of the titles of the playlist, in pixels of the skin, for a size of font.
+const FONT_HEIGHT: f32 = 0.95;
 
 /// Points of egui for a pixel of the skin.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -315,7 +315,8 @@ impl App {
     fn paint_titles(&self, ui: &egui::Ui, scale: Scale, place: PixelRect) {
         let size = self.playlist_size();
         let colors = &self.skin.playlist;
-        let font = FontId::new(FONT_SIZE * scale.0, fonts::family(ui.ctx()));
+        let height = self.config.playlist.font_size as f32 * FONT_HEIGHT;
+        let font = FontId::new(height * scale.0, fonts::family(ui.ctx()));
         let current = self.playlist.current().map(|entry| entry.id);
         // An open menu covers the titles.
         let menu = self.playlist_menu.map(|menu| {
@@ -342,12 +343,13 @@ impl App {
             if let Some(seconds) = entry.seconds {
                 let at = Pos2::new(room.right(), middle);
                 let text = duration_text(seconds);
+                let text = ui.painter().layout_no_wrap(text, font.clone(), color);
+                let place = Align2::RIGHT_CENTER.anchor_size(at, text.size());
                 let covered_time =
-                    covered.is_some_and(|menu| menu.x + menu.w > line.x + line.w - 24);
+                    covered.is_some_and(|menu| scale.rect(menu).right() > place.left());
                 if !covered_time {
-                    let drawn =
-                        clip(room).text(at, Align2::RIGHT_CENTER, text, font.clone(), color);
-                    room.max.x = drawn.left() - 4.0 * scale.0;
+                    clip(room).galley(place.min, text, color);
+                    room.max.x = place.left() - 4.0 * scale.0;
                 }
             }
             let title = format!("{}. {}", index + 1, entry.title);

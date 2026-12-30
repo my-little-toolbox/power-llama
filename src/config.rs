@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::audio::equalizer::{self, BANDS, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
+use crate::render::layout::PLAYLIST_FONT;
 use crate::visualizer::Mode;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +93,8 @@ pub struct Playlist {
     /// Size, in steps beyond the smallest.
     pub steps_x: i32,
     pub steps_y: i32,
+    /// Of the titles.
+    pub font_size: u32,
 }
 
 impl Default for Config {
@@ -159,6 +162,7 @@ impl Default for Playlist {
             shade: false,
             steps_x: 0,
             steps_y: 4,
+            font_size: PLAYLIST_FONT,
         }
     }
 }
@@ -182,6 +186,7 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
         let equalizer = &mut self.equalizer;
@@ -313,9 +318,14 @@ mod tests {
         config.equalizer.bands[2] = 3.0;
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
-        fs::write(&path, "volume = 7.0\n[playlist]\nshade = true\n").unwrap();
+        fs::write(
+            &path,
+            "volume = 7.0\n[playlist]\nshade = true\nfont_size = 900\n",
+        )
+        .unwrap();
         let loaded = Config::load(&path);
         assert_eq!(loaded.volume, 1.0);
+        assert_eq!(loaded.playlist.font_size, 32);
         assert!(loaded.playlist.shade && loaded.playlist.visible);
         fs::write(&path, "nonsense").unwrap();
         assert_eq!(Config::load(&path), Config::default());

@@ -20,6 +20,9 @@ use crate::visualizer::Mode;
 /// Durations to choose from, in seconds.
 const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
 
+/// Of the font of the playlist.
+const FONT_SIZES: [u32; 8] = [8, 10, 12, 14, 16, 18, 20, 24];
+
 /// Of ReplayGain, in decibels.
 const PREAMPS: [i8; 9] = [12, 9, 6, 3, 0, -3, -6, -9, -12];
 
@@ -394,7 +397,19 @@ impl App {
                     Action(text("menu-undo"), Command::Undo),
                 ];
             }
-            Page::Entries => vec![Action(text("menu-edit-entry"), Command::EditEntry)],
+            Page::Entries => {
+                let mut items = vec![
+                    Action(text("menu-edit-entry"), Command::EditEntry),
+                    Separator,
+                ];
+                items.extend(FONT_SIZES.map(|size| {
+                    let number = size.to_string();
+                    let name = self.i18n.format("menu-font-size", &[("size", &number)]);
+                    let chosen = config.playlist.font_size == size;
+                    Check(name, chosen, Command::SetFontSize(size))
+                }));
+                items
+            }
             Page::Sort => {
                 return vec![
                     Action(text("menu-sort-title"), Command::SortByTitle),
