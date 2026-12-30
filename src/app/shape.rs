@@ -12,7 +12,7 @@ use crate::skin::canvas::Rect;
 /// A window as the system knows it.
 #[derive(Clone, Copy)]
 pub struct Handles {
-    window: RawWindowHandle,
+    pub window: RawWindowHandle,
     display: RawDisplayHandle,
 }
 
@@ -91,7 +91,7 @@ fn set_for(
 }
 
 #[cfg(target_os = "linux")]
-fn x11_id(window: RawWindowHandle) -> Option<u32> {
+pub fn x11_id(window: RawWindowHandle) -> Option<u32> {
     match window {
         RawWindowHandle::Xlib(window) => Some(window.window as u32),
         RawWindowHandle::Xcb(window) => Some(window.window.get()),
