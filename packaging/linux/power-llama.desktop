@@ -4,14 +4,14 @@ Version=1.0
 Name=Power Llama
 GenericName=Audio player
 GenericName[fr]=Lecteur audio
-Comment=Plays music like Winamp, with its classic skins
-Comment[fr]=Lit la musique comme Winamp, avec ses thèmes classiques
+Comment=Plays music, with classic skins
+Comment[fr]=Lit la musique, avec des thèmes classiques
 Exec=power-llama %F
 Icon=power-llama
 Terminal=false
 Categories=AudioVideo;Audio;Player;
-Keywords=music;mp3;winamp;skin;playlist;
-Keywords[fr]=musique;mp3;winamp;thème;liste de lecture;
+Keywords=music;mp3;skin;playlist;
+Keywords[fr]=musique;mp3;thème;liste de lecture;
 # Only what it plays (EXTENSIONS, src/audio/mod.rs). No folders: it would open them instead of the
 # file manager on desktops without a chosen one.
 MimeType=audio/mpeg;audio/mp2;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;audio/vnd.wave;audio/wav;audio/x-wav;audio/mp4;audio/x-m4a;audio/x-m4b;audio/aac;audio/x-aiff;audio/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;

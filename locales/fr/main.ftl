@@ -93,7 +93,7 @@ info-none = Aucun fichier
 
 # About and updates
 about-title = À propos de Power Llama
-about-description = Un lecteur audio qui fonctionne comme Winamp.
+about-description = Un lecteur audio aux thèmes classiques.
 about-disclaimer = Sans lien avec Winamp ni ses propriétaires.
 splash-up-to-date = À jour
 update-check = Rechercher des mises à jour

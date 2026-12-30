@@ -1,4 +1,4 @@
-//! The 10-band equalizer: its settings, its filters, and the .eqf files of Winamp.
+//! The 10-band equalizer: its settings, its filters, and the .eqf files.
 
 use std::f32::consts::PI;
 
@@ -90,7 +90,7 @@ impl Equalizer {
     }
 }
 
-/// Presets known by their name in Winamp.
+/// Presets, by their usual names.
 pub const PRESETS: [(&str, [f32; BANDS]); 16] = [
     ("Flat", [0.0; BANDS]),
     (
@@ -143,6 +143,7 @@ pub const PRESETS: [(&str, [f32; BANDS]); 16] = [
     ),
 ];
 
+/// The format demands these exact bytes.
 const EQF_HEADER: &[u8] = b"Winamp EQ library file v1.1\x1a!--";
 const EQF_NAME: usize = 257;
 const EQF_ENTRY: usize = EQF_NAME + BANDS + 1;

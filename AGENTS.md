@@ -1,15 +1,18 @@
 # AGENTS.md - Power Llama
 
-An audio player in Rust + egui (eframe) that reproduces Winamp 2.x: same layout to the pixel, same
-keys, same skins. `README.md` describes the features, GitHub milestones what is left to do.
+An audio player in Rust + egui (eframe) that loads classic Winamp skins (`.wsz`) and draws them to
+the pixel. It is an independent project, unrelated to Winamp. `README.md` describes the features,
+GitHub milestones what is left to do.
 
 ## Expectations
 
 - Answer the owner **in French**. Code, comments, documentation, commits and issues are **in
   English**. The interface is in English and translated, French first.
-- Faithful to Winamp: when in doubt, do what Winamp 2.x does.
+- Faithful to classic skins: when in doubt, draw them as their authors saw them.
+- Name Winamp only to say which skins are supported, or that the project is not affiliated with it: in
+  the code, the interface, the documentation, commits, issues and releases.
 - Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.
-- Never include a file of Winamp or someone's skin: not even in tests.
+- Never include someone else's skin, or a file of another player: not even in tests.
 - `cargo run` works at once. `Cargo.lock` is versioned.
 
 ## Code

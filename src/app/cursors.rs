@@ -91,7 +91,7 @@ impl App {
         if let Some(next) = next {
             ctx.request_repaint_after(next);
         }
-        // Not twice as large in double size, as in Winamp: only dense screens need more pixels.
+        // Not twice as large in double size: only dense screens need more pixels.
         let zoom = ctx.pixels_per_point().round().max(1.0) as usize;
         let image = self
             .cursors

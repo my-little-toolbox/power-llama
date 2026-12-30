@@ -105,7 +105,7 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Vis
     draw_title_text(canvas, skin, view);
     let right_aligned = |canvas: &mut Canvas, value: Option<u32>, width: usize, x| {
         if let Some(value) = value {
-            // Beyond the room of the display: "14H" for 1411 kbps, as Winamp does.
+            // Beyond the room of the display: "14H" for 1411 kbps.
             let text = if value >= 1000 && width == 3 {
                 format!("{}H", value / 100)
             } else {
@@ -207,7 +207,7 @@ fn draw_time(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
     let (minutes, seconds) = minutes_seconds(seconds);
     match (skin.extended_numbers, remaining) {
         (true, true) => skin.draw(canvas, sprites::MINUS_EX, 36, 26),
-        // Winamp draws the blank digit where the minus sign would be.
+        // Skins expect the blank digit where the minus sign would be.
         (true, false) => skin.draw(canvas, sprites::digit(10), 36, 26),
         (false, true) => skin.draw(canvas, sprites::MINUS, 40, 32),
         (false, false) => {}

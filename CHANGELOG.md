@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
+  project.
+
 ## [0.2.0] - 2026-12-30
 
 - The mouse cursors of skins, animated ones too.
@@ -15,7 +18,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   skin, once or for each file.
 - Reads more old skins: archives made by the first versions of PKZIP, damaged or unusual bitmaps.
   What small bitmaps do not cover is black, no longer transparent.
-- Compared with screenshots of Winamp from the time: place and background of the sliders of the
+- Compared with screenshots from the time: place and background of the sliders of the
   equalizer, shape of its graph, and blank before the time with `nums_ex.bmp`.
 
 ## [0.1.3] - 2026-12-30
@@ -35,8 +38,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 Compared with 22 classic skins:
 
 - The time of the playlist and of the windowshade mode no longer hides the colon of the skin.
-- The buttons of the title bar are only drawn when pressed, as in Winamp.
-- The graph of the equalizer: same curve as Winamp, preamp line, and no graph in skins without one.
+- The buttons of the title bar are only drawn when pressed.
+- The graph of the equalizer: shape of its curve, preamp line, and no graph in skins without one.
 - Tiles of the title bar of the playlist, light beside the play sign, dot of the bitmap font, last
   character of the title, and blanks.
 - The colors of skins whose text files are in UTF-16.
@@ -59,6 +62,6 @@ First version.
 - 10-band equalizer with preamp, presets and `.eqf` files.
 - Spectrum analyzer and oscilloscope.
 - Playlists: M3U, M3U8 and PLS, folders, drag and drop, sorting, shuffle and repeat.
-- The keys of Winamp.
+- Keyboard shortcuts.
 - English and French.
 - Updates itself from the GitHub releases (AppImage).

@@ -8,7 +8,7 @@ pub const CHAR_HEIGHT: i32 = 6;
 /// Characters of the font, in the order of the bitmap. `\0`: nothing there.
 pub const LINES: [&str; 3] = [
     "abcdefghijklmnopqrstuvwxyz\"@\0\0 ",
-    // Winamp writes both the dot and the comma with the 28th cell, not with the 12th.
+    // Both the dot and the comma are written with the 28th cell, not with the 12th.
     "0123456789\u{2026}\0:()-'!_+\\/[]^&%.=$#",
     "\u{e5}\u{f6}\u{e4}?*",
 ];

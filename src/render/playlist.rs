@@ -105,7 +105,7 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
     for x in (125..width - 150).step_by(25) {
         skin.draw(canvas, sprites::BOTTOM_TILE, x, bottom);
     }
-    // Like Winamp, room for a small visualizer as soon as it fits.
+    // Room for a small visualizer as soon as it fits.
     if width >= layout::WIDTH + 75 {
         skin.draw(canvas, sprites::BOTTOM_VISUALIZER, width - 150 - 75, bottom);
     }

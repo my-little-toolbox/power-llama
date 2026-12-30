@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::bitmap;
 use super::canvas::Canvas;
 
-/// Those that Winamp reads, without their extension. `render::cursors` tells where they are used.
+/// Those of the format, without their extension. `render::cursors` tells where they are used.
 pub const FILES: [&str; 24] = [
     "close", "eqclose", "eqnormal", "eqslid", "eqtitle", "mainmenu", "min", "mmenu", "normal",
     "pclose", "pnormal", "posbar", "psize", "ptbar", "pvscroll", "pwinbut", "pwsnorm", "pwssize",

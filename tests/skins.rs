@@ -86,7 +86,7 @@ fn loads_a_folder() {
 }
 
 #[test]
-fn follows_the_rules_of_winamp() {
+fn follows_the_rules_of_the_format() {
     let numbers = archive(&[("numbers.bmp", &bmp(99, 13))]);
     assert!(!Skin::from_bytes(&numbers).unwrap().extended_numbers);
     let both = archive(&[
