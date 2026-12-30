@@ -3,7 +3,7 @@
 //! The one of Winamp belongs to its owners: it is not included, nor imitated. Only the places of
 //! the elements are the same, as the format demands.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::canvas::{Canvas, Color, Rect, rgb};
 use super::sprites::Sheet;
@@ -719,6 +719,90 @@ fn pledit() -> Canvas {
     c
 }
 
+/// The frame of generic windows, and the letters of their titles.
+fn generic() -> Canvas {
+    let mut c = Canvas::new(194, 109);
+    c.fill(Rect::new(0, 0, 194, 109), LCD);
+    for (y, focused, letters_y) in [(0, true, 88), (21, false, 96)] {
+        let color = if focused { AMBER } else { TEXT_DIM };
+        let face = if focused {
+            mix(FACE, LIGHT, 1, 4)
+        } else {
+            FACE
+        };
+        for x in [0, 26, 52, 78, 104, 130] {
+            c.fill(Rect::new(x, y, 25, 20), face);
+            c.fill(Rect::new(x, y, 25, 1), LIGHT);
+            c.fill(Rect::new(x, y + 19, 25, 1), DARK);
+        }
+        for dy in [4, 6, 8] {
+            for (x, w) in [(8, 17), (26, 25), (78, 25), (104, 25), (130, 10)] {
+                c.fill(Rect::new(x, y + dy, w, 1), color);
+            }
+        }
+        c.fill(Rect::new(0, y, 1, 20), LIGHT);
+        c.fill(Rect::new(154, y, 1, 20), DARK);
+        icon_button(&mut c, 130 + 14, y + 3, CLOSE, false);
+        for (i, letter) in ('a'..='z').enumerate() {
+            let x = 1 + i as i32 * 6;
+            c.fill(Rect::new(x, letters_y, 5, 7), face);
+            write(&mut c, letter.encode_utf8(&mut [0; 4]), x, letters_y, color);
+        }
+    }
+    icon_button(&mut c, 148, 42, CLOSE, true);
+    for (x, y, w) in [(0, 42, 125), (0, 57, 125), (127, 72, 25)] {
+        c.fill(Rect::new(x, y, w, 14), FACE_LOW);
+        c.fill(Rect::new(x, y, w, 1), DARK);
+        c.fill(Rect::new(x, y + 13, w, 1), DARK);
+    }
+    // The sides go on along the bottom.
+    for (x, y, w, h) in [(127, 42, 11, 29), (158, 42, 11, 24)] {
+        c.fill(Rect::new(x, y, w, h), FACE_LOW);
+        c.fill(Rect::new(x, y, 1, h), LIGHT);
+        c.fill(Rect::new(x + w - 1, y, 1, h), DARK);
+    }
+    for (x, y, w, h) in [(139, 42, 8, 29), (170, 42, 8, 24)] {
+        c.fill(Rect::new(x, y, w, h), FACE_LOW);
+        c.fill(Rect::new(x + w - 1, y, 1, h), DARK);
+    }
+    c.fill(Rect::new(0, 42, 1, 14), LIGHT);
+    c.fill(Rect::new(124, 57, 1, 14), DARK);
+    c
+}
+
+/// Buttons, scroll bars and colors of generic windows.
+fn generic_controls() -> Canvas {
+    let mut c = Canvas::new(112, 59);
+    c.fill(Rect::new(0, 0, 112, 59), FACE_LOW);
+    for (y, pressed) in [(0, false), (15, true)] {
+        raised(&mut c, Rect::new(0, y, 47, 15), pressed);
+    }
+    for (x, pressed) in [(0, false), (14, false), (28, true), (42, true)] {
+        for y in [31, 45] {
+            raised(&mut c, Rect::new(x, y, 14, 14), pressed);
+        }
+    }
+    raised(&mut c, Rect::new(56, 31, 14, 28), false);
+    raised(&mut c, Rect::new(70, 31, 14, 28), true);
+    raised(&mut c, Rect::new(84, 31, 28, 14), false);
+    raised(&mut c, Rect::new(84, 45, 28, 14), true);
+    let list = rgb(44, 40, 54);
+    let text = rgb(226, 220, 238);
+    let selected = rgb(84, 62, 104);
+    let colors = [
+        // Items, window, button, text and dividers.
+        list, text, FACE_LOW, TEXT, text, LIGHT, selected, // Headers of lists.
+        FACE, TEXT, LIGHT, DARK, AMBER, FACE_LOW, // Scroll bars, at rest then pressed.
+        LIGHT, FACE, AMBER, FACE_LOW, DARK,
+        // The chosen item, in a window that has the focus or not.
+        list, AMBER, text, selected,
+    ];
+    for (i, color) in colors.into_iter().enumerate() {
+        c.set(48 + i as i32 * 2, 0, color);
+    }
+    c
+}
+
 fn menu_button(c: &mut Canvas, x: i32, y: i32, label: &str, lit: bool) {
     let rect = Rect::new(x, y, 22, 18);
     raised(c, rect, lit);
@@ -754,7 +838,10 @@ pub fn skin() -> Skin {
             (Sheet::EqMain, eqmain()),
             (Sheet::EqEx, eq_ex()),
             (Sheet::PlEdit, pledit()),
+            (Sheet::Gen, generic()),
+            (Sheet::GenEx, generic_controls()),
         ]),
+        own: HashSet::from(Sheet::ALL),
         extended_numbers: true,
         vis_colors,
         playlist: PlaylistColors {
@@ -763,6 +850,8 @@ pub fn skin() -> Skin {
             normal_bg: LCD,
             selected_bg: rgb(84, 62, 104),
         },
+        playlist_font: None,
         regions: Regions::default(),
+        cursors: HashMap::new(),
     }
 }

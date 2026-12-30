@@ -271,7 +271,7 @@ fn files_in(folder: &Path) -> Vec<PathBuf> {
 }
 
 /// Fisher-Yates, with a small generator (xorshift): nothing here has to be unpredictable.
-fn shuffle<T>(items: &mut [T]) {
+pub(crate) fn shuffle<T>(items: &mut [T]) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let mut state = now.map_or(1, |d| d.as_nanos() as u64) | 1;
     for i in (1..items.len()).rev() {

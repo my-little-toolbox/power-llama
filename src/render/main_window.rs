@@ -1,5 +1,5 @@
 use super::layout::{self, Widget};
-use super::{level, minutes_seconds, offset};
+use super::{level, minutes_seconds, offset, window};
 use crate::skin::Skin;
 use crate::skin::canvas::Canvas;
 use crate::skin::sprites::{Sheet, main as sprites};
@@ -54,7 +54,7 @@ pub fn draw(skin: &Skin, view: &MainView, visualizer: &Visualizer) -> Canvas {
     } else {
         layout::HEIGHT
     };
-    let mut canvas = Canvas::new(layout::WIDTH, height);
+    let mut canvas = window(layout::WIDTH, height);
     if view.shade {
         draw_shade(&mut canvas, skin, view, visualizer);
         skin.regions.main_shade.apply(&mut canvas);
@@ -205,12 +205,12 @@ fn draw_time(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
         return;
     };
     let (minutes, seconds) = minutes_seconds(seconds);
-    if remaining {
-        if skin.extended_numbers {
-            skin.draw(canvas, sprites::MINUS_EX, 36, 26);
-        } else {
-            skin.draw(canvas, sprites::MINUS, 40, 32);
-        }
+    match (skin.extended_numbers, remaining) {
+        (true, true) => skin.draw(canvas, sprites::MINUS_EX, 36, 26),
+        // Winamp draws the blank digit where the minus sign would be.
+        (true, false) => skin.draw(canvas, sprites::digit(10), 36, 26),
+        (false, true) => skin.draw(canvas, sprites::MINUS, 40, 32),
+        (false, false) => {}
     }
     let digits = [minutes / 10, minutes % 10, seconds / 10, seconds % 10];
     for (digit, x) in digits.into_iter().zip([48, 60, 78, 90]) {

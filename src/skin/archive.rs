@@ -65,7 +65,11 @@ impl Archive {
 
     fn add(&mut self, name: &str, file: impl Read, total: &mut u64) -> Result<(), SkinError> {
         let mut bytes = Vec::new();
-        file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+        let read = file.take(MAX_FILE + 1).read_to_end(&mut bytes);
+        // The start of a damaged file is better than nothing.
+        if bytes.is_empty() {
+            read?;
+        }
         *total += bytes.len() as u64;
         if bytes.len() as u64 > MAX_FILE || *total > MAX_TOTAL {
             return Err(SkinError::TooLarge);
@@ -95,5 +99,7 @@ impl Archive {
 
 fn is_wanted(name: &str) -> bool {
     let name = name.to_lowercase();
-    [".bmp", ".png", ".txt"].iter().any(|e| name.ends_with(e))
+    [".bmp", ".cur", ".png", ".txt"]
+        .iter()
+        .any(|e| name.ends_with(e))
 }

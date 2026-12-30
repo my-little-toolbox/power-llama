@@ -14,6 +14,8 @@ menu-time-remaining = Show time remaining
 menu-skins = Skins
 menu-skin-default = Default skin
 menu-skin-load = Load skin...
+menu-skin-browser = Skin browser...
+menu-skin-random = Random skin
 menu-skins-folder = Open the skins folder
 menu-visualizer = Visualization
 menu-visualizer-spectrum = Spectrum analyzer
@@ -67,6 +69,12 @@ display-cannot-read = Cannot read the file
 display-no-stream = Internet addresses are not supported yet
 display-no-auto = Automatic presets are not supported yet
 display-updated = Power Llama { $version } is installed: restart to use it
+
+# Skin browser
+skins-title = Skin browser
+skins-remove = Remove
+skins-remove-sure = Really remove?
+skins-random-on-play = Random skin for each file played
 
 # File info
 info-title = File info

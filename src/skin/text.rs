@@ -33,7 +33,8 @@ const fn at(column: i32, row: i32) -> Rect {
     )
 }
 
-fn simplify(c: char) -> char {
+/// The closest character that the fonts of skins have, in lower case.
+pub fn simplify(c: char) -> char {
     let c = c.to_lowercase().next().unwrap_or(c);
     match c {
         'à' | 'á' | 'â' | 'ã' => 'a',

@@ -7,9 +7,11 @@ use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, V
 use super::App;
 use super::command::Command;
 use super::files::Request;
+use super::view::color;
 use crate::audio::equalizer::PRESETS;
 use crate::config::TitleScroll;
 use crate::i18n::languages;
+use crate::skin::GenericColors;
 use crate::visualizer::Mode;
 
 const WIDTH: f32 = 250.0;
@@ -20,10 +22,32 @@ const MAX_HEIGHT: f32 = 480.0;
 /// The pointer must not be on an item when the menu opens on its other side.
 const GAP: f32 = 4.0;
 
-const FACE: Color32 = Color32::from_rgb(44, 40, 54);
-const EDGE: Color32 = Color32::from_rgb(128, 120, 146);
-const TEXT: Color32 = Color32::from_rgb(226, 220, 238);
-const LIT: Color32 = Color32::from_rgb(255, 180, 50);
+struct Colors {
+    face: Color32,
+    edge: Color32,
+    text: Color32,
+    /// Under the pointer.
+    lit_face: Color32,
+    lit_text: Color32,
+}
+
+impl Colors {
+    fn new(skin: &GenericColors) -> Self {
+        let (face, text) = (color(skin.item_bg), color(skin.item_fg));
+        let (mut lit_face, mut lit_text) = (color(skin.selected_bg), color(skin.selected_fg));
+        // Skins may give both the same color.
+        if lit_face == face || lit_face == lit_text {
+            (lit_face, lit_text) = (text, face);
+        }
+        Self {
+            face,
+            edge: color(skin.divider),
+            text,
+            lit_face,
+            lit_text,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -127,6 +151,8 @@ impl App {
             Page::Skins => {
                 let mut items = vec![
                     Action(text("menu-skin-load"), Command::Ask(Request::LoadSkin)),
+                    Action(text("menu-skin-browser"), Command::ShowSkins),
+                    Action(text("menu-skin-random"), Command::RandomSkin),
                     Action(text("menu-skins-folder"), Command::OpenSkinsFolder),
                     Separator,
                     Check(
@@ -206,6 +232,7 @@ impl App {
             return;
         };
         let items = self.menu_items(&menu);
+        let colors = Colors::new(&self.skin.menu_colors());
         let height = |item: &Item| match item {
             Item::Separator => SEPARATOR,
             _ => ITEM,
@@ -229,8 +256,9 @@ impl App {
         let id = egui::ViewportId::from_hash_of("menu");
         let open = ctx.show_viewport_immediate(id, builder, |ui, _| {
             let area = ui.max_rect();
-            ui.painter().rect_filled(area, CornerRadius::ZERO, FACE);
-            let edge = Stroke::new(1.0, EDGE);
+            ui.painter()
+                .rect_filled(area, CornerRadius::ZERO, colors.face);
+            let edge = Stroke::new(1.0, colors.edge);
             ui.painter()
                 .rect_stroke(area, CornerRadius::ZERO, edge, egui::StrokeKind::Inside);
             let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(BORDER)));
@@ -239,7 +267,7 @@ impl App {
                 .auto_shrink(false)
                 .show(&mut inner, |ui| {
                     for item in &items {
-                        if show_item(ui, item) {
+                        if show_item(ui, item, &colors) {
                             clicked = Some(item);
                         }
                     }
@@ -289,12 +317,12 @@ fn inside(ctx: &egui::Context, position: Pos2, size: Vec2) -> Pos2 {
     )
 }
 
-fn show_item(ui: &mut egui::Ui, item: &Item) -> bool {
+fn show_item(ui: &mut egui::Ui, item: &Item, colors: &Colors) -> bool {
     let (label, mark) = match item {
         Item::Separator => {
             let size = Vec2::new(ui.available_width(), SEPARATOR);
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
-            let line = Stroke::new(1.0, EDGE.gamma_multiply(0.6));
+            let line = Stroke::new(1.0, colors.edge.gamma_multiply(0.6));
             ui.painter()
                 .hline(rect.x_range().shrink(4.0), rect.center().y.round(), line);
             return false;
@@ -304,14 +332,18 @@ fn show_item(ui: &mut egui::Ui, item: &Item) -> bool {
     };
     let size = Vec2::new(ui.available_width(), ITEM);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let color = if response.hovered() { FACE } else { TEXT };
+    let color = if response.hovered() {
+        colors.lit_text
+    } else {
+        colors.text
+    };
     if response.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, LIT);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::ZERO, colors.lit_face);
     }
     if mark {
         let center = Pos2::new(rect.left() + 11.0, rect.center().y);
-        let dot = if response.hovered() { FACE } else { LIT };
-        ui.painter().circle_filled(center, 3.0, dot);
+        ui.painter().circle_filled(center, 3.0, color);
     }
     if let Item::Submenu(_, page) = item {
         // Towards the page: forward, or back to the main one.

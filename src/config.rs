@@ -18,6 +18,8 @@ pub struct Config {
     pub language: Option<String>,
     /// A .wsz file or a folder. `None`: the skin of Power Llama.
     pub skin: Option<PathBuf>,
+    /// Another one for each file that is played.
+    pub random_skin: bool,
     pub volume: f32,
     pub balance: f32,
     pub shuffle: bool,
@@ -73,6 +75,7 @@ impl Default for Config {
         Self {
             language: None,
             skin: None,
+            random_skin: false,
             volume: 0.8,
             balance: 0.0,
             shuffle: false,

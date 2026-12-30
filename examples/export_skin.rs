@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let hex = |[r, g, b, _]: [u8; 4]| format!("#{r:02X}{g:02X}{b:02X}");
     let colors = &skin.playlist;
     let text = format!(
-        "[Text]\nNormal={}\nCurrent={}\nNormalBG={}\nSelectedBG={}\n",
+        "[Text]\nNormal={}\nCurrent={}\nNormalBG={}\nSelectedBG={}\nFont=Arial\n",
         hex(colors.normal),
         hex(colors.current),
         hex(colors.normal_bg),

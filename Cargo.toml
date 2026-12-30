@@ -12,9 +12,12 @@ default-run = "power-llama"
 directories = "6"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 fluent-bundle = "0.16"
+# The same as the fonts of egui.
+fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 lofty = "0.26"
 pollster = "0.4"
+raw-window-handle = "0.6"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland", "pollster"] }
 rodio = { version = "0.23", default-features = false, features = ["playback", "symphonia-aac", "symphonia-adpcm", "symphonia-aiff", "symphonia-alac", "symphonia-flac", "symphonia-isomp4", "symphonia-mp1", "symphonia-mp2", "symphonia-mp3", "symphonia-ogg", "symphonia-pcm", "symphonia-vorbis", "symphonia-wav"] }
 rustfft = "6.4"
@@ -26,7 +29,15 @@ sys-locale = "0.3"
 toml = "1"
 unic-langid = "0.9"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-zip = { version = "9", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate", "deflate64", "legacy-zip"] }
+
+# Gives the clicks on the transparent parts of the window to what is behind: src/app/shape.rs.
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+x11rb = { version = "0.13", default-features = false, features = ["shape"] }
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi"] }
 
 # Replaces a running .exe or Mach-O binary. An AppImage is a plain file: see src/update/install.rs.
 [target.'cfg(not(target_os = "linux"))'.dependencies]

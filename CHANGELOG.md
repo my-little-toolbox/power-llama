@@ -4,6 +4,18 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The mouse cursors of skins, animated ones too.
+- Clicks go through the parts of the window that skins cut.
+- The playlist uses the font that the skin asks for, or else one with the widths of Arial.
+- The windows about the file and the program have the frame of the skin (`gen.bmp`, `genex.bmp`), and
+  the menu has its colors.
+- A skin browser (`Alt+S`), which applies skins as the selection moves, and removes them. A random
+  skin, once or for each file.
+- Reads more old skins: archives made by the first versions of PKZIP, damaged or unusual bitmaps.
+  What small bitmaps do not cover is black, no longer transparent.
+- Compared with screenshots of Winamp from the time: place and background of the sliders of the
+  equalizer, shape of its graph, and blank before the time with `nums_ex.bmp`.
+
 ## [0.1.3] - 2026-12-30
 
 - A splash screen for two seconds at startup, with the logo and the version.

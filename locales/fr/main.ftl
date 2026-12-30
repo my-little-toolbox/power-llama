@@ -14,6 +14,8 @@ menu-time-remaining = Afficher le temps restant
 menu-skins = Thèmes
 menu-skin-default = Thème par défaut
 menu-skin-load = Charger un thème...
+menu-skin-browser = Navigateur de thèmes...
+menu-skin-random = Thème au hasard
 menu-skins-folder = Ouvrir le dossier des thèmes
 menu-visualizer = Visualisation
 menu-visualizer-spectrum = Analyseur de spectre
@@ -67,6 +69,12 @@ display-cannot-read = Fichier illisible
 display-no-stream = Les adresses Internet ne sont pas encore prises en charge
 display-no-auto = Les préréglages automatiques ne sont pas encore pris en charge
 display-updated = Power Llama { $version } est installé : redémarrez pour l'utiliser
+
+# Skin browser
+skins-title = Navigateur de thèmes
+skins-remove = Supprimer
+skins-remove-sure = Vraiment supprimer ?
+skins-random-on-play = Un thème au hasard pour chaque fichier lu
 
 # File info
 info-title = Informations sur le fichier
