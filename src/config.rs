@@ -13,7 +13,7 @@ use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
-use crate::visualizer::Mode;
+use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -53,6 +53,7 @@ pub struct Config {
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
     #[serde(skip)]
     pub system_places: bool,
+    pub visualizer_options: visualizer::Options,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -126,6 +127,7 @@ impl Default for Config {
             attached: None,
             position: None,
             system_places: false,
+            visualizer_options: visualizer::Options::default(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),

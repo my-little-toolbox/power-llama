@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - PRESETS can change the bands to the ISO frequencies, one for each octave from 31.5 Hz to 16 kHz. The
   labels are part of the skin and stay the same: the display has the right ones.
 - A click on the +12, 0 and -12 dB labels of the equalizer sets all the bands.
+- Options of the visualizer, with a right click on it: thin bars, fire and single color styles, peaks or
+  not, speeds of the fall, and an oscilloscope made of dots, lines or solid.
 
 ## [0.5.0] - 2026-12-30
 
