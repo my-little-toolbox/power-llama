@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 - `J` finds a file of the playlist as you type: a few words, in any order, without accents. `Enter` plays
   it.
 - Queue: `Ctrl+Enter` in this window, or `Q` in the playlist, chooses what plays next, before the rest.
