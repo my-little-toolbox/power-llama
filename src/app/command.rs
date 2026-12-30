@@ -35,6 +35,8 @@ pub enum Command {
     /// In seconds.
     SetCrossfade(u32),
     ToggleCrossfadeAlbums,
+    /// `None`: that of the system.
+    SetBank(Option<PathBuf>),
     ToggleTime,
     SetVisualizer(Mode),
     SetTitleScroll(TitleScroll),
@@ -129,6 +131,7 @@ impl App {
             }
             Command::SetCrossfade(seconds) => self.config.crossfade = seconds,
             Command::ToggleCrossfadeAlbums => self.config.crossfade_albums ^= true,
+            Command::SetBank(path) => self.set_bank(path),
             Command::ToggleTime => self.config.time_remaining ^= true,
             Command::SetVisualizer(mode) => {
                 self.config.visualizer = mode;

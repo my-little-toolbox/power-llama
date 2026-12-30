@@ -28,6 +28,8 @@ pub struct Config {
     pub crossfade: u32,
     /// Also between two files of the same album.
     pub crossfade_albums: bool,
+    /// A .sf2 file, for MIDI. `None`: that of the system.
+    pub sound_bank: Option<PathBuf>,
     pub time_remaining: bool,
     pub visualizer: Mode,
     pub title_scroll: TitleScroll,
@@ -99,6 +101,7 @@ impl Default for Config {
             repeat: false,
             crossfade: 0,
             crossfade_albums: false,
+            sound_bank: None,
             time_remaining: false,
             visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),

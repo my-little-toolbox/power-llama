@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::equalizer::{self, FREQUENCIES};
-use crate::audio::{Engine, Event, Next};
+use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
@@ -44,7 +44,7 @@ const NAME: &str = "Power Llama";
 /// Also the name of the launcher, for the icon of the window.
 const APP_ID: &str = "power-llama";
 const ICON: &[u8] = include_bytes!("../../assets/power-llama.png");
-/// How long a message replaces the title.
+/// How long a message replaces the title, when it fits there.
 const MESSAGE: Duration = Duration::from_secs(4);
 
 pub fn run(files: Vec<PathBuf>) -> eframe::Result {
@@ -173,6 +173,7 @@ impl App {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
+        midi::choose_bank(config.sound_bank.clone());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -449,7 +450,27 @@ impl App {
         }
     }
 
+    /// The song that plays goes on with this sound bank.
+    fn set_bank(&mut self, path: Option<PathBuf>) {
+        midi::choose_bank(path.clone());
+        self.config.sound_bank = path;
+        if self.playback == Playback::Playing
+            && let Some(entry) = self.playlist.current()
+            && midi::is_midi(&entry.path)
+        {
+            let position = self.engine.position();
+            self.engine.play(entry.id, &entry.path);
+            self.engine.seek(position);
+            self.following = None;
+        }
+    }
+
     fn failed(&mut self, error: &str) {
+        let no_bank = self.i18n.text("display-no-bank");
+        let error = match error {
+            midi::NO_BANK => &no_bank,
+            _ => error,
+        };
         let file = self.playlist.current().map(|entry| entry.title.clone());
         let values = [("file", file.as_deref().unwrap_or("")), ("error", error)];
         self.show(self.i18n.format("display-cannot-play", &values));
@@ -467,6 +488,7 @@ impl App {
         let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
             return match choice {
                 Choice::Skin(path) => self.load_skin(&path),
+                Choice::Bank(path) => self.set_bank(Some(path)),
                 Choice::SavePlaylist(path) => {
                     let result = formats::write(&path, self.playlist.entries());
                     self.report(result);

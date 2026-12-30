@@ -18,6 +18,7 @@ pub enum Request {
     LoadPlaylist,
     SavePlaylist,
     LoadSkin,
+    LoadBank,
     LoadPreset,
     SavePreset,
 }
@@ -28,6 +29,7 @@ pub enum Choice {
     Add(Vec<PathBuf>),
     SavePlaylist(PathBuf),
     Skin(PathBuf),
+    Bank(PathBuf),
     LoadPreset(PathBuf),
     SavePreset(PathBuf),
 }
@@ -69,6 +71,7 @@ impl Dialogs {
                 of("dialog-playlists", &playlists).set_file_name("playlist.m3u8")
             }
             Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
+            Request::LoadBank => of("dialog-banks", &["sf2"]),
             Request::LoadPreset => of("dialog-presets", &["eqf"]),
             Request::SavePreset => of("dialog-presets", &["eqf"]).set_file_name("preset.eqf"),
         };
@@ -89,6 +92,7 @@ impl Dialogs {
                 self.wait(dialog.save_file(), |f| Choice::SavePlaylist(f.into()))
             }
             Request::LoadSkin => self.wait(dialog.pick_file(), |f| Choice::Skin(f.into())),
+            Request::LoadBank => self.wait(dialog.pick_file(), |f| Choice::Bank(f.into())),
             Request::LoadPreset => self.wait(dialog.pick_file(), |f| Choice::LoadPreset(f.into())),
             Request::SavePreset => self.wait(dialog.save_file(), |f| Choice::SavePreset(f.into())),
         }

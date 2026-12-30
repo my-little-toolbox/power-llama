@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Plays Opus (`.opus`, `.ogg`) and Speex (`.spx`) files.
 - Plays modules (`.mod`, `.s3m`, `.xm`, `.it`). The file info shows the names of their samples and
   instruments, where authors often leave messages.
+- Plays MIDI files (`.mid`, `.midi`, `.kar`, `.rmi`), with the sound bank of the system, or a `.sf2`
+  file chosen in the menu.
+- Messages longer than the place of the title stay until their end was shown.
 - With shuffle and repeat, the last file of a round is no longer the first one of the next.
 
 ## [0.3.0] - 2026-12-30
