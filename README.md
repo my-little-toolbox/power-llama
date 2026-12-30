@@ -16,7 +16,7 @@ The main window, the equalizer and the playlist work. What is left to be like Wi
 [milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main differences:
 
 - the three windows are attached, one under the other: they cannot be moved apart yet;
-- cursors and generic windows of skins are ignored, and modern skins (`.wal`) are not supported;
+- modern skins (`.wal`) are not supported;
 - no Internet radio, media library, nor plugins;
 - only Linux is built and tested. The code targets Windows and macOS, but was never run there.
 
@@ -49,7 +49,8 @@ The menu follows it when it is moved, once it is started from its new place. It 
 ## Skins
 
 Load one from the menu (button at the top left, or right click), drop it on the window, or give it
-on the command line. It is copied to `~/.local/share/power-llama/skins`, and listed in the menu.
+on the command line. It is copied to `~/.local/share/power-llama/skins`, and listed in the menu and in
+the skin browser (`Alt+S`), which applies skins as you go through them.
 [The Winamp Skin Museum](https://skins.webamp.org) has thousands of them.
 
 To make one, start from the bitmaps of the default skin:
@@ -67,7 +68,7 @@ cargo run --example export_skin -- my-skin
 | `←` `→` | 5 seconds back, forward | `Ctrl+T` | elapsed or remaining time |
 | `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |
-| `Delete` | remove from the playlist | `Alt+S`, `Alt+F` | skins, menu |
+| `Delete` | remove from the playlist | `Alt+S`, `Alt+F` | skin browser, menu |
 
 ## Development
 

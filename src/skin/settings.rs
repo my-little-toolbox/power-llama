@@ -1,6 +1,6 @@
 //! Text files of skins: viscolor.txt, pledit.txt and region.txt.
 
-use super::canvas::{Canvas, Color, rgb};
+use super::canvas::{Canvas, Color, Rect, rgb};
 
 /// Background, dots, 16 lines of the analyzer from top to bottom, 5 of the oscilloscope, peaks.
 pub type VisColors = [Color; 24];
@@ -68,6 +68,13 @@ pub fn playlist_colors(text: &str, default: &PlaylistColors) -> PlaylistColors {
     colors
 }
 
+/// Name of the font of the playlist.
+pub fn playlist_font(text: &str) -> Option<String> {
+    let (.., name) = ini(text).find(|(_, key, _)| key == "font")?;
+    let name = name.trim_matches(|c: char| c == '"' || c.is_whitespace());
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
 type Polygon = Vec<(f32, f32)>;
 
 /// Shape of a window: what lies outside of its polygons is transparent.
@@ -88,6 +95,43 @@ impl Region {
             }
             inside
         })
+    }
+
+    /// The visible part of a window of this size.
+    pub fn rects(&self, width: i32, height: i32) -> Vec<Rect> {
+        if self.0.is_empty() {
+            return vec![Rect::new(0, 0, width, height)];
+        }
+        let mut rects: Vec<Rect> = Vec::new();
+        // Those of the line above, which grow as long as the lines are alike.
+        let mut above = 0..0;
+        for y in 0..height {
+            let mut line = Vec::new();
+            let mut start = None;
+            for x in 0..=width {
+                let inside = x < width && self.contains(x as f32 + 0.5, y as f32 + 0.5);
+                match start {
+                    None if inside => start = Some(x),
+                    Some(from) if !inside => {
+                        line.push(Rect::new(from, y, x - from, 1));
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            let same = line.len() == above.len()
+                && line
+                    .iter()
+                    .zip(&rects[above.clone()])
+                    .all(|(a, b)| (a.x, a.w) == (b.x, b.w));
+            if same {
+                rects[above.clone()].iter_mut().for_each(|rect| rect.h += 1);
+            } else {
+                above = rects.len()..rects.len() + line.len();
+                rects.extend(line);
+            }
+        }
+        rects
     }
 
     pub fn apply(&self, canvas: &mut Canvas) {
@@ -153,7 +197,6 @@ pub fn regions(text: &str) -> Regions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::skin::canvas::Rect;
 
     #[test]
     fn reads_vis_colors() {
@@ -183,6 +226,12 @@ mod tests {
         assert_eq!(colors.normal, rgb(0, 255, 0));
         assert_eq!(colors.current, rgb(255, 255, 255));
         assert_eq!(colors.selected_bg, rgb(1, 1, 1));
+        let font = |text| playlist_font(text);
+        assert_eq!(
+            font("[Text]\nfont = \"Comic Sans MS\"").unwrap(),
+            "Comic Sans MS"
+        );
+        assert_eq!(font("[Text]\nFont=\nNormal=#1"), None);
     }
 
     #[test]
@@ -195,6 +244,10 @@ mod tests {
         assert_eq!(canvas.get(1, 1), Some(rgb(5, 5, 5)));
         assert_eq!(canvas.get(2, 1), Some([0; 4]));
         assert_eq!(canvas.get(3, 3), Some(rgb(5, 5, 5)));
+        let rects = [Rect::new(0, 0, 2, 2), Rect::new(3, 3, 1, 1)];
+        assert_eq!(regions.main.rects(4, 4), rects);
+        let whole = [Rect::new(0, 0, 4, 4)];
+        assert_eq!(regions.equalizer.rects(4, 4), whole);
         // No region: nothing is cut.
         canvas.fill(Rect::new(0, 0, 4, 4), rgb(5, 5, 5));
         regions.equalizer.apply(&mut canvas);

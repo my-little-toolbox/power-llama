@@ -1,13 +1,18 @@
 //! The application: its state, and what each command does.
 
+mod browser;
 mod command;
+mod cursors;
 mod dialogs;
 mod files;
+mod fonts;
 mod input;
 mod menu;
+mod shape;
 mod splash;
 mod title;
 mod view;
+mod window;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -109,12 +114,19 @@ struct App {
     message: Option<(String, Instant)>,
     started: Instant,
     textures: view::Textures,
+    cursors: cursors::Cursors,
+    fonts: fonts::Fonts,
+    /// Of the window, as the system knows it.
+    shape: Option<shape::Key>,
     window_title: title::WindowTitle,
 
     menu: Option<Menu>,
-    about: bool,
+    /// Pictures of the controls of the skin.
+    controls: Option<egui::TextureHandle>,
+    about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
-    info: bool,
+    info: Option<window::Window>,
+    browser: Option<browser::Browser>,
     dialogs: Dialogs,
     updater: Updater,
     seen_update: update::State,
@@ -155,17 +167,23 @@ impl App {
             message: None,
             started: Instant::now(),
             textures: view::Textures::default(),
+            cursors: cursors::Cursors::default(),
+            fonts: fonts::Fonts::new(wake()),
+            shape: None,
             window_title: title::WindowTitle::new(),
             menu: None,
-            about: false,
+            controls: None,
+            about: None,
             about_picture: None,
-            info: false,
+            info: None,
+            browser: None,
             dialogs: Dialogs::new(wake()),
             updater,
             seen_update: update::State::Idle,
             config,
         };
         app.visualizer.mode = app.config.visualizer;
+        app.fonts.request(None);
         app.apply_sound();
         // The other systems have no AppImage: there, an installer does this.
         #[cfg(target_os = "linux")]
@@ -179,7 +197,7 @@ impl App {
             );
         }
         if let Some(path) = app.config.skin.clone()
-            && let Err(e) = Skin::load(&path).map(|skin| app.skin = skin)
+            && let Err(e) = Skin::load(&path).map(|skin| app.set_skin(skin))
         {
             app.show(
                 app.i18n
@@ -251,6 +269,9 @@ impl App {
         self.seeking = None;
         self.started = Instant::now();
         self.reveal_current();
+        if self.config.random_skin {
+            self.load_random_skin();
+        }
     }
 
     fn stop(&mut self) {
@@ -389,10 +410,20 @@ impl App {
 
     // Skins and presets
 
+    fn set_skin(&mut self, skin: Skin) {
+        if self.skin.playlist_font != skin.playlist_font {
+            self.fonts.request(skin.playlist_font.clone());
+        }
+        self.skin = skin;
+        self.cursors.reset();
+        self.shape = None;
+        self.controls = None;
+    }
+
     fn load_skin(&mut self, path: &Path) {
         match Skin::load(path) {
             Ok(skin) => {
-                self.skin = skin;
+                self.set_skin(skin);
                 let installed = self.folders.install_skin(path);
                 self.config.skin = Some(installed.unwrap_or_else(|_| path.to_owned()));
                 let name = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -526,11 +557,14 @@ impl App {
         self.save_later(ctx);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         let scale = view::Scale::new(&ctx, self.config.double_size);
+        self.fonts.update(&ctx);
         self.handle_input(&ctx, scale);
         self.update_visualizer(&ctx);
+        self.update_cursor(&ctx, scale);
+        self.update_shape(&ctx, frame, scale);
         self.paint(ui, scale);
         self.show_menu(&ctx);
         self.show_dialogs(&ctx);
