@@ -101,6 +101,8 @@ struct App {
     saved: Config,
     changed: Option<Instant>,
     playlist_changed: bool,
+    /// Titles or durations were read. Saved once no more are.
+    titles_changed: bool,
     folders: Folders,
     i18n: I18n,
     skin: Skin,
@@ -183,6 +185,7 @@ impl App {
             saved: config.clone(),
             changed: None,
             playlist_changed: false,
+            titles_changed: false,
             folders,
             i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
@@ -305,17 +308,15 @@ impl App {
         at: Option<usize>,
     ) -> usize {
         let paths = paths.iter().filter(|path| path.exists());
-        let (first, count) = self.playlist.edit(|list| {
+        let count = self.playlist.edit(|list| {
             prepare(list);
             let end = list.entries().len();
             let count = paths.map(|path| list.add(path)).sum();
             let first = at.map_or(end, |at| at.min(end));
             list.move_last(count, first);
-            (first, count)
+            count
         });
-        for entry in &self.playlist.entries()[first..first + count] {
-            self.reader.request(entry.id, &entry.path);
-        }
+        self.reader.read_later(self.playlist.unknown());
         self.playlist_changed = true;
         count
     }
@@ -365,6 +366,10 @@ impl App {
         let next = entry.map(|entry| (entry.id, self.crossfade(entry)));
         if self.following != Some(next) {
             self.following = Some(next);
+            // Its album decides how it follows.
+            if let Some(entry) = entry.filter(|entry| !entry.read) {
+                self.reader.request(entry.id, &entry.path);
+            }
             self.engine
                 .follow(entry.zip(next).map(|(entry, (id, fade))| Next {
                     id,
@@ -489,8 +494,16 @@ impl App {
             }
         }
         self.follow();
-        while let Some((id, metadata)) = self.reader.next_result() {
-            self.playlist.set_metadata(id, &metadata);
+        while let Some(((id, path), metadata)) = self.reader.next_result() {
+            // Another file may have taken its place.
+            if self
+                .playlist
+                .entry(id)
+                .is_none_or(|entry| entry.path != path)
+            {
+                continue;
+            }
+            self.titles_changed |= self.playlist.set_metadata(id, &metadata);
             if self.playlist.current().is_some_and(|entry| entry.id == id) {
                 let seconds = metadata.seconds.or(self.metadata.seconds);
                 self.metadata = Metadata {
@@ -713,7 +726,8 @@ impl App {
     // Saving
 
     fn save_later(&mut self, ctx: &egui::Context) {
-        if self.config == self.saved && !self.playlist_changed {
+        let titles = self.titles_changed && self.reader.is_idle();
+        if self.config == self.saved && !self.playlist_changed && !titles {
             self.changed = None;
             return;
         }
@@ -733,7 +747,8 @@ impl App {
             // Even after a failure: not again until the next change.
             self.saved = self.config.clone();
         }
-        if std::mem::take(&mut self.playlist_changed) {
+        let titles = std::mem::take(&mut self.titles_changed);
+        if std::mem::take(&mut self.playlist_changed) || titles {
             let path = self.folders.playlist_file();
             let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
             let result = folder.and_then(|()| formats::write(&path, self.playlist.entries()));

@@ -9,6 +9,7 @@ use eframe::egui::{
 
 use super::surface::{Surface, playlist_size};
 use super::{App, MESSAGE, NAME, Panel, fonts};
+use crate::playlist::Entry;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
 use crate::render::layout::{self, PlaylistSize, Widget};
@@ -293,6 +294,7 @@ impl App {
             ui.painter()
                 .image(texture, scale.rect(place), whole, Color32::WHITE);
             if panel == Panel::Playlist && !self.config.playlist.shade {
+                self.read_shown();
                 self.paint_titles(ui, scale, place);
             }
         }
@@ -310,6 +312,14 @@ impl App {
                 .insert(ctx.load_texture(format!("{panel:?}"), image, TextureOptions::NEAREST))
                 .id(),
         }
+    }
+
+    /// The lines on the screen are read before the others.
+    fn read_shown(&self) {
+        let entries = self.playlist.entries().iter().skip(self.scroll);
+        let shown = entries.take(self.playlist_size().rows());
+        self.reader
+            .show(shown.filter(|entry| !entry.read).map(Entry::job).collect());
     }
 
     fn paint_titles(&self, ui: &egui::Ui, scale: Scale, place: PixelRect) {
