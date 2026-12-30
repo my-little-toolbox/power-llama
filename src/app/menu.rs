@@ -388,6 +388,22 @@ impl App {
                     Action(text("menu-preset-save"), Command::Ask(Request::SavePreset)),
                     Separator,
                 ];
+                if let Some(file) = self.current_file() {
+                    items.push(Action(text("menu-preset-file"), Command::SaveFilePreset));
+                    if self.presets.for_file(&file).is_some() {
+                        let name = text("menu-preset-file-remove");
+                        items.push(Action(name, Command::RemoveFilePreset));
+                    }
+                }
+                items.push(Action(
+                    text("menu-preset-default"),
+                    Command::SaveDefaultPreset,
+                ));
+                if self.presets.default.is_some() {
+                    let name = text("menu-preset-default-remove");
+                    items.push(Action(name, Command::RemoveDefaultPreset));
+                }
+                items.push(Separator);
                 items.extend(self.presets.presets().iter().cloned().map(item));
                 if !self.presets.presets().is_empty() {
                     items.push(Separator);

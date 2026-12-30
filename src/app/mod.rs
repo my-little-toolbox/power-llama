@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::audio::equalizer::FREQUENCIES;
-use crate::audio::presets::Library;
+use crate::audio::presets::{Library, Preset};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
@@ -110,6 +110,8 @@ struct App {
     folders: Folders,
     /// Those of the user.
     presets: Library,
+    /// Those of the equalizer when the current file started.
+    first_gains: Preset,
     i18n: I18n,
     skin: Skin,
 
@@ -195,6 +197,7 @@ impl App {
             playlist_changed: false,
             titles_changed: false,
             presets: Library::default(),
+            first_gains: Preset::default(),
             folders,
             i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
@@ -354,6 +357,7 @@ impl App {
             ..Metadata::default()
         };
         self.playlist.set_current(id);
+        self.apply_auto_preset();
         self.following = None;
         self.seeking = None;
         self.started = Instant::now();

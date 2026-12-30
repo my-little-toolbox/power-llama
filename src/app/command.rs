@@ -85,6 +85,12 @@ pub enum Command {
     SavePreset(String),
     RemovePreset(String),
     ShowPresets,
+    /// For the current file.
+    SaveFilePreset,
+    RemoveFilePreset,
+    /// For the files that have none.
+    SaveDefaultPreset,
+    RemoveDefaultPreset,
 
     ToggleEqualizer,
     TogglePlaylist,
@@ -233,11 +239,15 @@ impl App {
                 self.config.equalizer.on ^= true;
                 self.apply_sound();
             }
-            Command::ToggleEqualizerAuto => self.show(self.i18n.text("display-no-auto")),
+            Command::ToggleEqualizerAuto => self.toggle_auto(),
             Command::SetPreset(preset) => self.set_preset(&preset),
             Command::SavePreset(name) => self.save_preset(name),
             Command::RemovePreset(name) => self.remove_preset(&name),
             Command::ShowPresets => self.open_presets(),
+            Command::SaveFilePreset => self.save_file_preset(),
+            Command::RemoveFilePreset => self.remove_file_preset(),
+            Command::SaveDefaultPreset => self.set_default_preset(true),
+            Command::RemoveDefaultPreset => self.set_default_preset(false),
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,
