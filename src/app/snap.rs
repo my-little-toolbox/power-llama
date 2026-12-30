@@ -32,7 +32,7 @@ impl App {
             .and_then(|handles| Pointer::new(handles.window));
         match pointer {
             Some(pointer) => {
-                let window = surface.window();
+                let window = surface.window;
                 let places = self.places();
                 // The others leave those that they touch.
                 let docked = match (window, places[window as usize]) {
@@ -58,7 +58,7 @@ impl App {
 
     /// Moves the window if it is the one that follows the mouse.
     pub(super) fn follow_mouse(&mut self, ctx: &egui::Context, surface: &Surface) {
-        let window = surface.window();
+        let window = surface.window;
         let Some(drag) = self.drag.as_ref().filter(|drag| drag.window == window) else {
             return;
         };
@@ -73,6 +73,10 @@ impl App {
                 let Some(place) = places[panel as usize] else {
                     continue;
                 };
+                // Hidden, it is still there.
+                if panel == Panel::Main && !self.config.main_visible {
+                    continue;
+                }
                 match drag.docked.iter().find(|(docked, _)| *docked == panel) {
                     Some((_, from)) => {
                         moving.push(Rect::from_min_size(wanted.min + *from, place.size()));

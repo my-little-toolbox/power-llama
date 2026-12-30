@@ -57,6 +57,7 @@ pub enum Command {
 
     ToggleEqualizer,
     TogglePlaylist,
+    ToggleMain,
     ToggleMainShade,
     ToggleEqualizerShade,
     TogglePlaylistShade,
@@ -160,6 +161,11 @@ impl App {
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,
+            // Alone, it stays: nothing would be left to bring it back.
+            Command::ToggleMain => {
+                let others = self.config.equalizer.visible || self.config.playlist.visible;
+                self.config.main_visible = !(self.config.main_visible && others);
+            }
             Command::ToggleMainShade => {
                 self.resize_docked(ctx, |app| app.config.main_shade ^= true)
             }

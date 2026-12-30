@@ -43,9 +43,12 @@ impl Handles {
 }
 
 impl App {
-    /// `None`: the whole window.
+    /// `None`: the whole window. Nothing for a hidden one.
     pub(super) fn visible_parts(&self, panels: &[(Panel, Rect)]) -> Option<Vec<Rect>> {
-        let width = panels.iter().map(|(_, place)| place.w).max()?;
+        let width = panels.iter().map(|(_, place)| place.w).max();
+        let Some(width) = width else {
+            return Some(Vec::new());
+        };
         let mut rects = Vec::new();
         for (panel, place) in panels {
             let regions = &self.skin.regions;
@@ -171,6 +174,24 @@ fn x11(window: u32, rects: Option<&[Rect]>) -> Result<(), Box<dyn std::error::Er
     use x11rb::protocol::xproto::{ClipOrdering, Rectangle};
 
     let (connection, _) = x11rb::connect(None)?;
+    // Without a compositor, a transparent window is black: a hidden one is cut too. A pixel stays, or
+    // the system would say that the window is covered, and eframe would no longer draw it.
+    if rects.is_some_and(<[Rect]>::is_empty) {
+        let pixel = Rectangle {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let order = ClipOrdering::UNSORTED;
+        connection
+            .shape_rectangles(SO::SET, SK::BOUNDING, order, window, 0, 0, &[pixel])?
+            .check()?;
+    } else {
+        connection
+            .shape_mask(SO::SET, SK::BOUNDING, window, 0, 0, x11rb::NONE)?
+            .check()?;
+    }
     if let Some(rects) = rects {
         let rects: Vec<_> = rects
             .iter()

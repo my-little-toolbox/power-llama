@@ -70,7 +70,8 @@ cargo run --example export_skin -- my-skin
 | `←` `→` | 5 seconds back, forward | `Ctrl+T` | elapsed or remaining time |
 | `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |
-| `Delete` | remove from the playlist | `Alt+S`, `Alt+F` | skin browser, menu |
+| `Delete` | remove from the playlist | `Alt+W` | main window |
+| `Alt+S`, `Alt+F` | skin browser, menu | | |
 
 ## Development
 

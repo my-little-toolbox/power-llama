@@ -21,8 +21,14 @@ const SETTLING: Duration = Duration::from_millis(600);
 /// What a window shows, and where.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Surface {
+    /// The part that gives its name to the window.
+    pub window: Panel,
     pub scale: Scale,
+    /// Empty for the main window when it is hidden: it is still there, for the taskbar and to own
+    /// the others, but shows nothing and lets clicks through.
     pub panels: Vec<(Panel, PixelRect)>,
+    /// In pixels of the skin.
+    size: (i32, i32),
 }
 
 /// What is known of an open window.
@@ -95,7 +101,7 @@ pub fn playlist_size(config: &Config) -> PlaylistSize {
 
 fn is_visible(config: &Config, panel: Panel) -> bool {
     match panel {
-        Panel::Main => true,
+        Panel::Main => config.main_visible,
         Panel::Equalizer => config.equalizer.visible,
         Panel::Playlist => config.playlist.visible,
     }
@@ -113,33 +119,45 @@ impl Surface {
     /// `window`: the main one has the three parts when they are attached.
     pub fn new(ctx: &egui::Context, config: &Config, window: Panel) -> Self {
         let attached = config.is_attached();
-        Self {
-            scale: Scale::new(ctx, config.double_size),
-            panels: stack(config, |panel| {
-                panel == window || attached && is_visible(config, panel)
-            }),
-        }
+        let panels = stack(config, |panel| {
+            (panel == window || attached) && is_visible(config, panel)
+        });
+        Self::of(ctx, config, window, panels)
     }
 
     /// The visible parts one under the other, attached or not.
     fn stacked(ctx: &egui::Context, config: &Config) -> Self {
+        // The main window keeps its place when it is hidden.
+        let hidden = |panel| panel == Panel::Main && !config.is_attached();
+        let panels = stack(config, |panel| hidden(panel) || is_visible(config, panel));
+        Self::of(ctx, config, Panel::Main, panels)
+    }
+
+    fn of(
+        ctx: &egui::Context,
+        config: &Config,
+        window: Panel,
+        panels: Vec<(Panel, PixelRect)>,
+    ) -> Self {
+        let places = || panels.iter().map(|(_, place)| place);
+        let width = places().map(|place| place.w).max();
+        let size = match width {
+            Some(width) => (width, places().map(|place| place.h).sum()),
+            // Hidden, it keeps its size.
+            None => size(config, window),
+        };
         Self {
+            window,
             scale: Scale::new(ctx, config.double_size),
-            panels: stack(config, |panel| is_visible(config, panel)),
+            panels,
+            size,
         }
     }
 
     /// In points.
     pub fn size(&self) -> Vec2 {
-        let places = || self.panels.iter().map(|(_, place)| place);
-        let width = places().map(|place| place.w).max().unwrap_or(0);
-        let height = places().map(|place| place.h).sum();
+        let (width, height) = self.size;
         self.scale.rect(PixelRect::new(0, 0, width, height)).size()
-    }
-
-    /// The part that gives its name to the window.
-    pub fn window(&self) -> Panel {
-        self.panels.first().map_or(Panel::Main, |(panel, _)| *panel)
     }
 
     pub fn place(&self, panel: Panel) -> Option<PixelRect> {
@@ -192,6 +210,15 @@ impl App {
                 self.windows[panel as usize] = None;
                 self.drag.take_if(|drag| drag.window == panel);
             }
+        }
+        let shown = |panel| is_visible(&self.config, panel);
+        if !Panel::ALL.into_iter().any(shown) {
+            // The last of the others was closed. The shape changes now: covered by other windows, the
+            // main one would not be drawn again.
+            self.config.main_visible = true;
+            let surface = Surface::new(&ctx, &self.config, Panel::Main);
+            self.update_shape(&ctx, Panel::Main, &surface);
+            ctx.request_repaint();
         }
     }
 
@@ -371,6 +398,45 @@ mod tests {
         config.playlist.shade = true;
         config.playlist.steps_x = 2;
         assert_eq!(size(&config), Vec2::new(325.0, 116.0 + 14.0));
+    }
+
+    #[test]
+    fn without_the_main_window() {
+        let mut config = Config {
+            attached: Some(false),
+            main_visible: false,
+            ..Config::default()
+        };
+        // It shows nothing, but keeps its size.
+        let main = surface(&config, Panel::Main);
+        assert_eq!(main.panels, []);
+        assert_eq!(main.size(), Vec2::new(275.0, 116.0));
+        assert_eq!(main.locate(Pos2::new(3.0, 5.0)), None);
+        assert_eq!(surface(&config, Panel::Playlist).panels.len(), 1);
+        // Attached, the others take its place.
+        config.attached = Some(true);
+        let main = surface(&config, Panel::Main);
+        assert_eq!(main.window, Panel::Main);
+        assert_eq!(main.size(), Vec2::new(275.0, 116.0 + 232.0));
+        assert_eq!(
+            main.locate(Pos2::new(3.0, 5.0)),
+            Some((Panel::Equalizer, 3, 5))
+        );
+    }
+
+    #[test]
+    fn the_hidden_main_window_keeps_its_place() {
+        let mut config = Config {
+            main_visible: false,
+            ..Config::default()
+        };
+        let top = |config: &Config| {
+            let surface = Surface::stacked(&egui::Context::default(), config);
+            surface.place(Panel::Equalizer).unwrap().y
+        };
+        assert_eq!(top(&config), 116);
+        config.attached = Some(true);
+        assert_eq!(top(&config), 0);
     }
 
     #[test]

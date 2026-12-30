@@ -31,6 +31,8 @@ pub struct Config {
     pub always_on_top: bool,
     /// Installs new versions without asking.
     pub auto_update: bool,
+    /// The equalizer and the playlist can stay without the main window.
+    pub main_visible: bool,
     pub main_shade: bool,
     /// The three parts in a single window. `None`: only where programs cannot place their windows.
     pub attached: Option<bool>,
@@ -97,6 +99,7 @@ impl Default for Config {
             double_size: false,
             always_on_top: false,
             auto_update: true,
+            main_visible: true,
             main_shade: false,
             attached: None,
             position: None,
