@@ -21,7 +21,7 @@ GitHub milestones what is left to do.
 | --- | --- |
 | `src/skin/` | reads `.wsz` files; `sprites.rs` has the place of each element in the bitmaps; `builtin.rs` draws the default skin |
 | `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
-| `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
+| `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/desktop.rs` | adds the AppImage to the applications menu, with its icon and file types (Linux) |

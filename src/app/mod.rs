@@ -221,6 +221,9 @@ impl App {
         app.visualizer.mode = app.config.visualizer;
         app.fonts.request(None);
         app.apply_sound();
+        let output = app.config.output.as_ref();
+        app.engine
+            .set_output(output.map(|output| output.id.clone()));
         // The other systems have no AppImage: there, an installer does this.
         #[cfg(target_os = "linux")]
         if let Some(appimage) = &app.updater.program

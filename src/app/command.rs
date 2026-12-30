@@ -9,6 +9,7 @@ use super::files::Request;
 use super::menu::Page;
 use super::window::Window;
 use crate::audio::equalizer::PRESETS;
+use crate::audio::output::Device;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
@@ -37,6 +38,8 @@ pub enum Command {
     ToggleCrossfadeAlbums,
     /// `None`: that of the system.
     SetBank(Option<PathBuf>),
+    /// `None`: the default one of the system.
+    SetOutput(Option<Device>),
     ToggleTime,
     SetVisualizer(Mode),
     SetTitleScroll(TitleScroll),
@@ -132,6 +135,11 @@ impl App {
             Command::SetCrossfade(seconds) => self.config.crossfade = seconds,
             Command::ToggleCrossfadeAlbums => self.config.crossfade_albums ^= true,
             Command::SetBank(path) => self.set_bank(path),
+            Command::SetOutput(device) => {
+                self.engine
+                    .set_output(device.as_ref().map(|d| d.id.clone()));
+                self.config.output = device;
+            }
             Command::ToggleTime => self.config.time_remaining ^= true,
             Command::SetVisualizer(mode) => {
                 self.config.visualizer = mode;

@@ -5,7 +5,7 @@ pub mod equalizer;
 pub mod midi;
 pub mod module;
 mod ogg;
-mod output;
+pub mod output;
 mod queue;
 pub mod replay;
 mod trim;
@@ -20,11 +20,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use rodio::{Decoder, MixerDeviceSink, Player, Source};
+use rodio::{Decoder, Player, Source};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
 use ogg::Ogg;
+use output::Output;
 use queue::{Following, Progress, Queue};
 use trim::{Range, Trimmed};
 
@@ -52,6 +53,8 @@ enum Command {
     Stop,
     /// In this file, if it still plays.
     Seek(u64, Duration),
+    /// Identifier of the output. `None`: the default one.
+    Output(Option<String>),
     Quit,
 }
 
@@ -103,7 +106,7 @@ impl Engine {
                     wake();
                 }
             }),
-            output: None,
+            output: Output::default(),
             current: None,
         };
         let thread = std::thread::Builder::new()
@@ -152,6 +155,10 @@ impl Engine {
         self.send(Command::Seek(self.current.get(), position));
     }
 
+    pub fn set_output(&self, id: Option<String>) {
+        self.send(Command::Output(id));
+    }
+
     pub fn set_volume(&self, volume: f32, balance: f32) {
         self.shared.set_volume(volume, balance);
     }
@@ -194,7 +201,7 @@ struct Worker {
     position: Arc<AtomicU64>,
     send: Box<dyn Fn((u64, Event)) + Send>,
     /// Opened with the first file. It must stay in this thread.
-    output: Option<MixerDeviceSink>,
+    output: Output,
     current: Option<Playing>,
 }
 
@@ -261,9 +268,10 @@ impl Worker {
                         && playing.id == id
                     {
                         // Some files cannot seek: they go on from where they are.
-                        let _ = playing.player.try_seek(position);
+                        self.output.during(|| _ = playing.player.try_seek(position));
                     }
                 }
+                Ok(Command::Output(id)) => self.output.choose(id),
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -285,6 +293,7 @@ impl Worker {
         let Some(playing) = &mut self.current else {
             return;
         };
+        self.output.watch();
         if playing.advance() {
             // Before the event: it is read with it.
             self.position.store(0, Relaxed);
@@ -305,15 +314,7 @@ impl Worker {
     fn play(&mut self, session: u64, id: u64, path: &Path) -> Result<Playing, String> {
         let track = open(path)?;
         let duration = track.total_duration();
-        let output = match &mut self.output {
-            Some(output) => output,
-            none => {
-                let mut output = output::open()?;
-                output.log_on_drop(false);
-                none.insert(output)
-            }
-        };
-        let player = Player::connect_new(output.mixer());
+        let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
         let chain = Chain::new(queue, self.shared.clone());
         let stopping = chain.stopping();
