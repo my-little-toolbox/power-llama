@@ -225,11 +225,7 @@ impl App {
             }
             Command::ToggleOnTop => {
                 self.config.always_on_top ^= true;
-                let level = if self.config.always_on_top {
-                    egui::WindowLevel::AlwaysOnTop
-                } else {
-                    egui::WindowLevel::Normal
-                };
+                let level = super::surface::level(&self.config);
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
             Command::ToggleAttached => self.toggle_attached(),

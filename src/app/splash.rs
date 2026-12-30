@@ -212,6 +212,8 @@ impl Program {
         }
         let size = Surface::new(ctx, &config, Panel::Main).size();
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        // Again: eframe creates the window hidden, and X11 forgets the level of a hidden window.
+        ctx.send_viewport_cmd(ViewportCommand::WindowLevel(surface::level(&config)));
         self.app = Some(App::new(ctx, folders, config, files, updater));
         self.splash = None;
     }

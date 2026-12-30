@@ -51,11 +51,6 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     let folders = Folders::new();
     let mut config = Config::load(&folders.config_file());
     let icon = eframe::icon_data::from_png_bytes(ICON);
-    let level = if config.always_on_top {
-        egui::WindowLevel::AlwaysOnTop
-    } else {
-        egui::WindowLevel::Normal
-    };
     let viewport = egui::ViewportBuilder::default()
         .with_title(NAME)
         .with_app_id(APP_ID)
@@ -63,7 +58,7 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
         .with_decorations(false)
         .with_transparent(true)
         .with_resizable(false)
-        .with_window_level(level)
+        .with_window_level(surface::level(&config))
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
         // Ctrl+V is a shortcut here. See `input::ClipboardKeys` for the others.
