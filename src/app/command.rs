@@ -160,10 +160,18 @@ impl App {
 
             Command::ToggleEqualizer => self.config.equalizer.visible ^= true,
             Command::TogglePlaylist => self.config.playlist.visible ^= true,
-            Command::ToggleMainShade => self.config.main_shade ^= true,
-            Command::ToggleEqualizerShade => self.config.equalizer.shade ^= true,
-            Command::TogglePlaylistShade => self.config.playlist.shade ^= true,
-            Command::ToggleDoubleSize => self.config.double_size ^= true,
+            Command::ToggleMainShade => {
+                self.resize_docked(ctx, |app| app.config.main_shade ^= true)
+            }
+            Command::ToggleEqualizerShade => {
+                self.resize_docked(ctx, |app| app.config.equalizer.shade ^= true)
+            }
+            Command::TogglePlaylistShade => {
+                self.resize_docked(ctx, |app| app.config.playlist.shade ^= true)
+            }
+            Command::ToggleDoubleSize => {
+                self.resize_docked(ctx, |app| app.config.double_size ^= true)
+            }
             Command::ToggleOnTop => {
                 self.config.always_on_top ^= true;
                 let level = if self.config.always_on_top {

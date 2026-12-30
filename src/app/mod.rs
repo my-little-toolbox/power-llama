@@ -4,6 +4,7 @@ mod browser;
 mod command;
 mod cursors;
 mod dialogs;
+mod dock;
 mod files;
 mod fonts;
 mod input;
@@ -86,6 +87,14 @@ enum Panel {
 
 impl Panel {
     const ALL: [Self; 3] = [Self::Main, Self::Equalizer, Self::Playlist];
+
+    /// That of its window.
+    fn viewport(self) -> egui::ViewportId {
+        match self {
+            Self::Main => egui::ViewportId::ROOT,
+            _ => egui::ViewportId::from_hash_of(self),
+        }
+    }
 }
 
 struct App {

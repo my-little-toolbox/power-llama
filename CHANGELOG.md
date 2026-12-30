@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   next launch. The menu attaches the three in a single window, as before. This is the default on
   Wayland, where a program cannot place its windows.
 - Windows snap to each other and to the edges of the screens, from 10 pixels (not on Wayland).
+- The main window takes along the windows that touch it, directly or through another one. They still
+  touch in double size and windowshade mode. Moving another window undocks it.
 - Texts name Winamp only for the skins that can be loaded, and say that Power Llama is an independent
   project.
 
