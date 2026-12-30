@@ -122,6 +122,11 @@ impl App {
                         Command::ToggleDoubleSize,
                     ),
                     Check(
+                        text("menu-attached"),
+                        config.is_attached(),
+                        Command::ToggleAttached,
+                    ),
+                    Check(
                         text("menu-always-on-top"),
                         config.always_on_top,
                         Command::ToggleOnTop,

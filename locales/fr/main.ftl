@@ -9,6 +9,7 @@ menu-equalizer = Égaliseur
 menu-playlist = Liste de lecture
 menu-shade = Mode réduit
 menu-double-size = Taille double
+menu-attached = Fenêtres attachées
 menu-always-on-top = Toujours visible
 menu-time-remaining = Afficher le temps restant
 menu-skins = Thèmes

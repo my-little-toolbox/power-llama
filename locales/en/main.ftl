@@ -9,6 +9,7 @@ menu-equalizer = Equalizer
 menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
+menu-attached = Attached windows
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
 menu-skins = Skins

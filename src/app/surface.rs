@@ -1,0 +1,386 @@
+//! The windows of the system: one for each part of the player, or a single one for the three.
+
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Pos2, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel as Level,
+};
+
+use super::shape::{self, Handles};
+use super::view::Scale;
+use super::{APP_ID, App, NAME, Panel};
+use crate::config::Config;
+use crate::render::layout::{self, PlaylistSize};
+use crate::skin::canvas::Rect as PixelRect;
+
+/// Before that, the system may still be placing a new window, or giving it the keyboard.
+const SETTLING: Duration = Duration::from_millis(600);
+
+/// What a window shows, and where.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Surface {
+    pub scale: Scale,
+    pub panels: Vec<(Panel, PixelRect)>,
+}
+
+/// What is known of an open window.
+pub struct State {
+    opened: Instant,
+    /// Where it opened. Not where it is now: egui would move it back there.
+    at: Option<Pos2>,
+    /// The system gave it the keyboard when it opened, and it was given back.
+    calmed: bool,
+    /// Of what its shape was made.
+    pub shaped: Option<Surface>,
+}
+
+impl State {
+    fn new(at: Option<Pos2>) -> Self {
+        Self {
+            opened: Instant::now(),
+            at,
+            calmed: false,
+            shaped: None,
+        }
+    }
+
+    fn is_settling(&self) -> bool {
+        self.opened.elapsed() < SETTLING
+    }
+}
+
+/// Places of parts, one under the other.
+fn stack(config: &Config, shown: impl Fn(Panel) -> bool) -> Vec<(Panel, PixelRect)> {
+    let mut y = 0;
+    let parts = Panel::ALL.into_iter().filter(|panel| shown(*panel));
+    parts
+        .map(|panel| {
+            let (width, height) = size(config, panel);
+            let place = PixelRect::new(0, y, width, height);
+            y += height;
+            (panel, place)
+        })
+        .collect()
+}
+
+fn size(config: &Config, panel: Panel) -> (i32, i32) {
+    let shade = match panel {
+        Panel::Main => config.main_shade,
+        Panel::Equalizer => config.equalizer.shade,
+        Panel::Playlist => {
+            let size = playlist_size(config);
+            return (size.width, size.height);
+        }
+    };
+    let height = if shade {
+        layout::SHADE_HEIGHT
+    } else {
+        layout::HEIGHT
+    };
+    (layout::WIDTH, height)
+}
+
+pub fn playlist_size(config: &Config) -> PlaylistSize {
+    let playlist = &config.playlist;
+    PlaylistSize::new(playlist.steps_x, playlist.steps_y, playlist.shade)
+}
+
+fn is_visible(config: &Config, panel: Panel) -> bool {
+    match panel {
+        Panel::Main => true,
+        Panel::Equalizer => config.equalizer.visible,
+        Panel::Playlist => config.playlist.visible,
+    }
+}
+
+fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
+    match panel {
+        Panel::Main => &mut config.position,
+        Panel::Equalizer => &mut config.equalizer.position,
+        Panel::Playlist => &mut config.playlist.position,
+    }
+}
+
+impl Surface {
+    /// `window`: the main one has the three parts when they are attached.
+    pub fn new(ctx: &egui::Context, config: &Config, window: Panel) -> Self {
+        let attached = config.is_attached();
+        Self {
+            scale: Scale::new(ctx, config.double_size),
+            panels: stack(config, |panel| {
+                panel == window || attached && is_visible(config, panel)
+            }),
+        }
+    }
+
+    /// The visible parts one under the other, attached or not.
+    fn stacked(ctx: &egui::Context, config: &Config) -> Self {
+        Self {
+            scale: Scale::new(ctx, config.double_size),
+            panels: stack(config, |panel| is_visible(config, panel)),
+        }
+    }
+
+    /// In points.
+    pub fn size(&self) -> Vec2 {
+        let places = || self.panels.iter().map(|(_, place)| place);
+        let width = places().map(|place| place.w).max().unwrap_or(0);
+        let height = places().map(|place| place.h).sum();
+        self.scale.rect(PixelRect::new(0, 0, width, height)).size()
+    }
+
+    pub fn place(&self, panel: Panel) -> Option<PixelRect> {
+        let mut places = self.panels.iter();
+        places.find(|(p, _)| *p == panel).map(|(_, place)| *place)
+    }
+
+    /// Part under a point, and the point in this part, in pixels of the skin.
+    pub fn locate(&self, pos: Pos2) -> Option<(Panel, i32, i32)> {
+        let (x, y) = self.scale.pixel(pos);
+        self.panels.iter().find_map(|(panel, place)| {
+            place
+                .contains(x, y)
+                .then_some((*panel, x - place.x, y - place.y))
+        })
+    }
+}
+
+/// Where the main window goes when the player takes the place of the splash screen. `None`: the
+/// system decides.
+pub fn first_position(ctx: &egui::Context, config: &Config) -> Option<Pos2> {
+    // Without it, the system does not let programs know where they are, nor choose.
+    let splash = ctx.input(|input| input.viewport().outer_rect)?;
+    if let Some(saved) = config.position {
+        return Some(saved.into());
+    }
+    let size = Surface::stacked(ctx, config).size();
+    Some((splash.center() - size / 2.0).max(Pos2::ZERO))
+}
+
+impl App {
+    pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.handles = Handles::of(frame);
+        let main = &mut self.windows[Panel::Main as usize];
+        main.get_or_insert_with(|| State::new(None));
+        self.show_surface(ui, Panel::Main);
+
+        let minimized = ctx.input(|input| input.viewport().minimized == Some(true));
+        for panel in [Panel::Equalizer, Panel::Playlist] {
+            let separate = !self.config.is_attached() && is_visible(&self.config, panel);
+            if separate && !minimized {
+                self.show_window(&ctx, panel);
+            } else {
+                self.windows[panel as usize] = None;
+            }
+        }
+    }
+
+    fn show_window(&mut self, ctx: &egui::Context, panel: Panel) {
+        if self.windows[panel as usize].is_none() {
+            let at = self.opening_position(ctx, panel);
+            self.windows[panel as usize] = Some(State::new(at));
+        }
+        let level = if self.config.always_on_top {
+            Level::AlwaysOnTop
+        } else {
+            Level::Normal
+        };
+        let mut builder = ViewportBuilder::default()
+            .with_title(self.window_name(panel))
+            .with_app_id(APP_ID)
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_resizable(false)
+            .with_taskbar(false)
+            .with_active(false)
+            .with_window_level(level)
+            .with_inner_size(Surface::new(ctx, &self.config, panel).size());
+        if let Some(at) = self.windows[panel as usize].as_ref().and_then(|w| w.at) {
+            builder = builder.with_position(at);
+        }
+        let id = ViewportId::from_hash_of(panel);
+        let closed = ctx.show_viewport_immediate(id, builder, |ui, _| {
+            self.show_surface(ui, panel);
+            ui.input(|input| input.viewport().close_requested())
+        });
+        if closed {
+            match panel {
+                Panel::Equalizer => self.config.equalizer.visible = false,
+                Panel::Playlist => self.config.playlist.visible = false,
+                Panel::Main => {}
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    pub(super) fn window_name(&self, panel: Panel) -> String {
+        let key = match panel {
+            Panel::Main => return NAME.to_owned(),
+            Panel::Equalizer => "menu-equalizer",
+            Panel::Playlist => "menu-playlist",
+        };
+        format!("{} - {NAME}", self.i18n.text(key))
+    }
+
+    /// The saved position, or else the place under the other parts.
+    fn opening_position(&mut self, ctx: &egui::Context, panel: Panel) -> Option<Pos2> {
+        if let Some(saved) = *position(&mut self.config, panel) {
+            return Some(saved.into());
+        }
+        let main = Pos2::from(self.config.position?);
+        let surface = Surface::stacked(ctx, &self.config);
+        let place = surface.scale.rect(surface.place(panel)?);
+        Some(main + place.min.to_vec2())
+    }
+
+    /// Attached windows separate where they are.
+    pub(super) fn toggle_attached(&mut self) {
+        self.config.attached = Some(!self.config.is_attached());
+        self.config.equalizer.position = None;
+        self.config.playlist.position = None;
+        self.pressed = None;
+    }
+
+    fn show_surface(&mut self, ui: &mut egui::Ui, window: Panel) {
+        let ctx = ui.ctx().clone();
+        let surface = Surface::new(&ctx, &self.config, window);
+        self.follow_window(&ctx, window);
+        self.handle_input(&ctx, &surface);
+        // The input may have changed what is shown.
+        let surface = Surface::new(&ctx, &self.config, window);
+        self.update_cursor(&ctx, &surface);
+        self.update_shape(&ctx, window, &surface);
+        self.paint(ui, &surface);
+    }
+
+    /// Remembers where a window is, and that it has the keyboard.
+    fn follow_window(&mut self, ctx: &egui::Context, window: Panel) {
+        let Some(state) = &mut self.windows[window as usize] else {
+            return;
+        };
+        let settling = state.is_settling();
+        let (focused, at, minimized) = ctx.input(|input| {
+            let viewport = input.viewport();
+            let at = viewport.outer_rect.map(|place| place.min);
+            (input.focused, at, viewport.minimized == Some(true))
+        });
+        if settling {
+            // Opened by a click or a key in another window, which keeps the keyboard.
+            if focused && window != Panel::Main && !state.calmed {
+                state.calmed = true;
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+            }
+            ctx.request_repaint_after(SETTLING);
+            return;
+        }
+        if focused && !self.config.is_attached() {
+            self.active = window;
+        }
+        if let Some(at) = at.filter(|_| !minimized) {
+            *position(&mut self.config, window) = Some(at.into());
+        }
+    }
+
+    /// The parts of a window that receive the mouse, and its link with the main one. Only when
+    /// something changed.
+    fn update_shape(&mut self, ctx: &egui::Context, window: Panel, surface: &Surface) {
+        let Some(state) = &self.windows[window as usize] else {
+            return;
+        };
+        if state.shaped.as_ref() == Some(surface) {
+            return;
+        }
+        let (first, settling) = (state.shaped.is_none(), state.is_settling());
+        let handles = match (self.handles, window) {
+            (None, _) => return,
+            (handles, Panel::Main) => handles,
+            (Some(main), _) => main.find(&self.window_name(window)),
+        };
+        match handles {
+            Some(handles) => {
+                if first
+                    && window != Panel::Main
+                    && let Some(main) = self.handles
+                {
+                    handles.set_owner(main);
+                }
+                let density = ctx.pixels_per_point();
+                let zoom = (surface.scale.points() * density).round() as i32;
+                let rects = self.visible_parts(&surface.panels).map(|rects| {
+                    let zoomed = |r: PixelRect| {
+                        PixelRect::new(r.x * zoom, r.y * zoom, r.w * zoom, r.h * zoom)
+                    };
+                    rects.into_iter().map(zoomed).collect::<Vec<_>>()
+                });
+                shape::set(handles, rects.as_deref(), density);
+            }
+            // Not on the screen yet.
+            None if settling => {
+                ctx.request_repaint_after(Duration::from_millis(50));
+                return;
+            }
+            None => {}
+        }
+        if let Some(state) = &mut self.windows[window as usize] {
+            state.shaped = Some(surface.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn surface(config: &Config, window: Panel) -> Surface {
+        Surface::new(&egui::Context::default(), config, window)
+    }
+
+    #[test]
+    fn hidden_parts_take_no_room() {
+        let mut config = Config {
+            attached: Some(true),
+            ..Config::default()
+        };
+        let size = |config: &Config| surface(config, Panel::Main).size();
+        assert_eq!(size(&config), Vec2::new(275.0, 116.0 + 116.0 + 232.0));
+        config.equalizer.visible = false;
+        config.playlist.shade = true;
+        config.playlist.steps_x = 2;
+        assert_eq!(size(&config), Vec2::new(325.0, 116.0 + 14.0));
+    }
+
+    #[test]
+    fn separate_windows_have_one_part_each() {
+        let config = Config {
+            attached: Some(false),
+            ..Config::default()
+        };
+        for window in Panel::ALL {
+            let surface = surface(&config, window);
+            assert_eq!(surface.panels.len(), 1);
+            let place = surface.place(window).unwrap();
+            assert_eq!((place.x, place.y), (0, 0));
+            assert_eq!(surface.locate(Pos2::new(3.0, 5.0)), Some((window, 3, 5)));
+        }
+    }
+
+    #[test]
+    fn attached_by_default_only_where_the_system_places_windows() {
+        let mut config = Config::default();
+        assert!(!config.is_attached());
+        config.system_places = true;
+        assert!(config.is_attached());
+        config.attached = Some(false);
+        assert!(!config.is_attached());
+    }
+
+    #[test]
+    fn positions_are_kept() {
+        let mut config = Config::default();
+        *position(&mut config, Panel::Playlist) = Some([-120.0, 40.5]);
+        let read: Config = toml::from_str(&toml::to_string(&config).unwrap()).unwrap();
+        assert_eq!(read.playlist.position, Some([-120.0, 40.5]));
+        assert_eq!(read.position, None);
+    }
+}
