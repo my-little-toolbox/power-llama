@@ -69,6 +69,7 @@ menu-preset-file = Enregistrer pour ce fichier
 menu-preset-file-remove = Oublier celui de ce fichier
 menu-preset-default = Enregistrer comme défaut
 menu-preset-default-remove = Oublier celui par défaut
+menu-iso = Fréquences ISO (31,5 Hz à 16 kHz)
 
 # Playlist
 menu-sort-title = Trier par titre

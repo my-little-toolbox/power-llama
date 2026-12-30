@@ -27,7 +27,6 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::audio::equalizer::FREQUENCIES;
 use crate::audio::presets::{Library, Preset};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
@@ -699,7 +698,7 @@ impl App {
         let (band, gain) = if slider == 0 {
             (self.i18n.text("display-preamp"), equalizer.preamp)
         } else {
-            let band = match FREQUENCIES[slider - 1] {
+            let band = match equalizer.frequencies.hertz()[slider - 1] {
                 f if f >= 1000.0 => format!("{}KHz", f / 1000.0),
                 f => format!("{f}Hz"),
             };

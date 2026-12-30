@@ -10,6 +10,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Flat presets from files are exactly flat.
 - AUTO works: a file that has its own preset plays with it. PRESETS saves one for the current file, and a
   default one for the others; without it, they play with the gains you had.
+- The equalizer gives what its sliders show. Bands added up before: all at +12 dB, some frequencies
+  got +21 dB. Presets sound milder than they did.
+- PRESETS can change the bands to the ISO frequencies, one for each octave from 31.5 Hz to 16 kHz. The
+  labels are part of the skin and stay the same: the display has the right ones.
 - A click on the +12, 0 and -12 dB labels of the equalizer sets all the bands.
 
 ## [0.5.0] - 2026-12-30

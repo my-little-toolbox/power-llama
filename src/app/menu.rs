@@ -9,6 +9,7 @@ use super::App;
 use super::command::Command;
 use super::files::Request;
 use super::view::color;
+use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
 use crate::audio::presets::{self, Preset};
@@ -403,6 +404,16 @@ impl App {
                     let name = text("menu-preset-default-remove");
                     items.push(Action(name, Command::RemoveDefaultPreset));
                 }
+                items.push(Separator);
+                let (frequencies, chosen) = match gains.frequencies {
+                    Frequencies::Classic => (Frequencies::Iso, false),
+                    Frequencies::Iso => (Frequencies::Classic, true),
+                };
+                items.push(Check(
+                    text("menu-iso"),
+                    chosen,
+                    Command::SetFrequencies(frequencies),
+                ));
                 items.push(Separator);
                 items.extend(self.presets.presets().iter().cloned().map(item));
                 if !self.presets.presets().is_empty() {
