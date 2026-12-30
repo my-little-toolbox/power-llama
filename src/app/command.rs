@@ -70,6 +70,9 @@ pub enum Command {
     Reverse,
     Randomize,
     SetFontSize(u32),
+    /// A line of the playlist joins the queue, or leaves it.
+    ToggleQueued(usize),
+    ToggleSelectedQueued,
     /// By a number of lines.
     MoveSelected(isize),
     /// The last change of the playlist.
@@ -105,6 +108,8 @@ pub enum Command {
     ShowInfo,
     /// Asks for a time in the current file.
     ShowJump,
+    /// Finds a file of the playlist.
+    ShowSearch,
     ShowAbout,
 
     ToggleAutoUpdate,
@@ -207,6 +212,12 @@ impl App {
             Command::Reverse => self.edit_playlist(|list| list.reverse()),
             Command::Randomize => self.edit_playlist(|list| list.randomize()),
             Command::SetFontSize(size) => self.config.playlist.font_size = size,
+            Command::ToggleQueued(index) => {
+                if let Some(entry) = self.playlist.entries().get(index) {
+                    self.playlist.toggle_queued(entry.id);
+                }
+            }
+            Command::ToggleSelectedQueued => self.playlist.toggle_selected_queued(),
             Command::MoveSelected(by) => {
                 self.edit_playlist(|list| _ = list.move_selected(by));
                 self.reveal_selection(by < 0);
@@ -276,6 +287,7 @@ impl App {
             Command::OpenMenu(page) => self.open_menu(ctx, page),
             Command::ShowInfo => self.info = Some(Window::default()),
             Command::ShowJump => self.open_jump(),
+            Command::ShowSearch => self.open_search(),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,

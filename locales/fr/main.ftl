@@ -21,6 +21,7 @@ menu-stop = Arrêter
 menu-next = Suivant
 menu-fade-out = Arrêter en fondu
 menu-stop-after = Arrêter après ce morceau
+menu-search = Aller à un fichier...
 menu-jump = Aller à un temps...
 menu-first = Début de la liste
 menu-last = Fin de la liste
@@ -72,6 +73,7 @@ menu-randomize = Mélanger la liste
 menu-undo = Annuler la dernière modification
 menu-remove-duplicates = Retirer les doublons
 menu-remove-missing = Retirer les fichiers introuvables
+menu-queue = Lire la sélection ensuite, ou non
 menu-edit-entry = Modifier l'entrée...
 menu-html = Enregistrer en page web...
 menu-font-size = Taille de police { $size }
@@ -127,6 +129,15 @@ jump-title = Aller à un temps
 jump-time = Temps :
 jump-go = Aller
 jump-cancel = Annuler
+
+# Jump to file
+search-title = Aller à un fichier
+search-play = Lire
+search-queue = En file d'attente
+search-found = { $count ->
+    [one] { $count } fichier
+   *[other] { $count } fichiers
+}
 
 # Path of an entry of the playlist
 editor-title = Modifier l'entrée

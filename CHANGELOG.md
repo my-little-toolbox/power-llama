@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- `J` finds a file of the playlist as you type: a few words, in any order, without accents. `Enter` plays
+  it.
+- Queue: `Ctrl+Enter` in this window, or `Q` in the playlist, chooses what plays next, before the rest.
+  A number after the title gives the place in the queue.
 - `Ctrl+Z` in the playlist, also in the MISC > SORT menu, takes back the last changes: files that were
   removed, added or sorted, and a list that another one replaced.
 - The mouse moves the selected lines of the playlist, and so do `Alt+Up` and `Alt+Down`.

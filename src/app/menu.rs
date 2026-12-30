@@ -217,6 +217,7 @@ impl App {
                     Command::ToggleStopAfter,
                 ),
                 Separator,
+                Action(text("menu-search"), Command::ShowSearch),
                 Action(text("menu-jump"), Command::ShowJump),
                 Action(text("menu-first"), Command::First),
                 Action(text("menu-last"), Command::Last),
@@ -399,6 +400,7 @@ impl App {
             }
             Page::Entries => {
                 let mut items = vec![
+                    Action(text("menu-queue"), Command::ToggleSelectedQueued),
                     Action(text("menu-edit-entry"), Command::EditEntry),
                     Action(text("menu-html"), Command::Ask(Request::SaveHtml)),
                     Separator,

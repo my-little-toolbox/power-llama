@@ -3078,6 +3078,7 @@ dependencies = [
  "eframe",
  "fluent-bundle",
  "fontique",
+ "icu_normalizer",
  "image",
  "lofty",
  "mpt",

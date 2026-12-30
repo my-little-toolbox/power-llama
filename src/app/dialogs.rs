@@ -34,10 +34,10 @@ pub struct Editor {
 
 /// Lets the fields of a window paste. See `input::ClipboardKeys`: eframe only pastes in the main
 /// window.
-struct Paste(Vec<egui::Event>);
+pub(super) struct Paste(Vec<egui::Event>);
 
 impl Paste {
-    fn new(ctx: &egui::Context) -> Self {
+    pub fn new(ctx: &egui::Context) -> Self {
         let is_paste = |event: &&egui::Event| matches!(event, egui::Event::Paste(_));
         let pasted = ctx.input(|input| input.events.iter().filter(is_paste).cloned().collect());
         // It comes a few pictures after the key, also when nothing plays.
@@ -46,7 +46,7 @@ impl Paste {
     }
 
     /// Before the fields of the window that has the keyboard.
-    fn give(&mut self, ui: &egui::Ui) {
+    pub fn give(&mut self, ui: &egui::Ui) {
         if !ui.input(|input| input.focused) {
             return;
         }
@@ -60,7 +60,7 @@ impl Paste {
 }
 
 /// A field that keeps the keyboard. Its text is selected at first: typing replaces it.
-fn only_field(ui: &mut egui::Ui, text: &mut String, width: f32, ready: &mut bool) {
+pub(super) fn only_field(ui: &mut egui::Ui, text: &mut String, width: f32, ready: &mut bool) {
     let mut field = egui::TextEdit::singleline(text)
         .desired_width(width)
         .show(ui);
@@ -79,6 +79,7 @@ impl App {
         self.show_info(ctx);
         self.show_jump(ctx);
         self.show_editor(ctx);
+        self.show_search(ctx);
         self.show_browser(ctx);
     }
 

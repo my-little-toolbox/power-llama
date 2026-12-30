@@ -314,6 +314,14 @@ impl App {
         }
     }
 
+    /// `3. Artist - Title`, then its place in the queue: `[1]`.
+    pub(super) fn line_text(&self, index: usize, entry: &Entry) -> String {
+        let place = self.playlist.queued(entry.id);
+        let place = place.map(|place| format!(" [{}]", place + 1));
+        let (number, title) = (index + 1, &entry.title);
+        format!("{number}. {title}{}", place.unwrap_or_default())
+    }
+
     /// The lines on the screen are read before the others.
     fn read_shown(&self) {
         let entries = self.playlist.entries().iter().skip(self.scroll);
@@ -362,7 +370,7 @@ impl App {
                     room.max.x = place.left() - 4.0 * scale.0;
                 }
             }
-            let title = format!("{}. {}", index + 1, entry.title);
+            let title = self.line_text(index, entry);
             let at = Pos2::new(room.left(), middle);
             let mut parts = vec![room];
             if let Some(menu) = covered {

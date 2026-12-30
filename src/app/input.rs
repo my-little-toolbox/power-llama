@@ -509,6 +509,7 @@ impl App {
         if self.active == Panel::Playlist {
             match key {
                 Key::Delete => return Some(Command::RemoveSelected),
+                Key::Q => return Some(Command::ToggleSelectedQueued),
                 Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown => {
                     self.move_selection(key, modifiers.shift);
                     return None;
@@ -530,6 +531,7 @@ impl App {
             Key::B => Command::Next,
             Key::L if modifiers.shift => Command::Ask(Request::OpenFolder),
             Key::L => Command::Ask(Request::OpenFiles),
+            Key::J => Command::ShowSearch,
             Key::R => Command::ToggleRepeat,
             Key::S => Command::ToggleShuffle,
             Key::ArrowLeft => Command::SeekBy(-5.0),
