@@ -44,10 +44,17 @@ impl Canvas {
     pub fn from_rgba(width: u32, height: u32, bytes: &[u8]) -> Self {
         let mut canvas = Self::new(width as i32, height as i32);
         for (pixel, chunk) in canvas.pixels.iter_mut().zip(bytes.as_chunks::<4>().0) {
-            // Classic skins are opaque: some 32-bit bitmaps leave garbage in the fourth byte.
-            *pixel = rgb(chunk[0], chunk[1], chunk[2]);
+            *pixel = *chunk;
         }
         canvas
+    }
+
+    /// Classic skins have no transparency in their pictures.
+    pub fn opaque(mut self) -> Self {
+        for pixel in &mut self.pixels {
+            pixel[3] = 255;
+        }
+        self
     }
 
     pub fn as_bytes(&self) -> &[u8] {

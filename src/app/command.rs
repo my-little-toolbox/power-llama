@@ -7,6 +7,7 @@ use eframe::egui::{self, ViewportCommand};
 use super::App;
 use super::files::Request;
 use super::menu::Page;
+use super::window::Window;
 use crate::audio::equalizer::PRESETS;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
@@ -64,6 +65,11 @@ pub enum Command {
     Minimize,
     /// `None`: the skin of Power Llama.
     SetSkin(Option<PathBuf>),
+    RandomSkin,
+    ToggleRandomSkin,
+    /// Deletes its file.
+    RemoveSkin(PathBuf),
+    ShowSkins,
     OpenSkinsFolder,
     /// `None`: that of the system.
     SetLanguage(Option<&'static str>),
@@ -168,9 +174,13 @@ impl App {
             Command::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
             Command::SetSkin(None) => {
                 self.config.skin = None;
-                self.skin = Skin::builtin();
+                self.set_skin(Skin::builtin());
             }
             Command::SetSkin(Some(path)) => self.load_skin(&path),
+            Command::RandomSkin => self.load_random_skin(),
+            Command::ToggleRandomSkin => self.config.random_skin ^= true,
+            Command::RemoveSkin(path) => self.remove_skin(ctx, &path),
+            Command::ShowSkins => self.open_browser(),
             Command::OpenSkinsFolder => {
                 let folder = self.folders.skins();
                 if let Err(e) = std::fs::create_dir_all(&folder) {
@@ -184,12 +194,12 @@ impl App {
                 self.i18n = I18n::new(code);
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
-            Command::ShowInfo => self.info = true,
-            Command::ShowAbout => self.about = true,
+            Command::ShowInfo => self.info = Some(Window::default()),
+            Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
             Command::CheckUpdates => {
-                self.about = true;
+                self.about = Some(Window::default());
                 self.updater.check(false);
             }
             Command::InstallUpdate(release) => self.updater.install(release),

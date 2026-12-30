@@ -1,11 +1,12 @@
 # Checks every change, and builds the AppImage. Only Linux is built for now: the code also targets
 # Windows and macOS, but nothing is packaged for them.
+# It also runs on develop after each merge, to fill the cache of the pull requests.
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +31,11 @@ jobs:
           rustup update stable --no-self-update
           rustup default stable
           rustup component add clippy rustfmt
+      # A pull request reads the caches of its base branch, not those of the others: only develop
+      # saves, or each pull request would fill the 10 GB of the repository.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked --no-fail-fast

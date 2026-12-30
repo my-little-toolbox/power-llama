@@ -48,7 +48,7 @@ impl App {
     }
 
     /// Part under a point, and the point in this part, in pixels of the skin.
-    fn locate(&self, scale: Scale, pos: Pos2) -> Option<(Panel, i32, i32)> {
+    pub(super) fn locate(&self, scale: Scale, pos: Pos2) -> Option<(Panel, i32, i32)> {
         let (x, y) = scale.pixel(pos);
         self.panels().into_iter().find_map(|(panel, rect)| {
             rect.contains(x, y)
@@ -56,7 +56,7 @@ impl App {
         })
     }
 
-    fn widget(&self, panel: Panel, x: i32, y: i32) -> Widget {
+    pub(super) fn widget(&self, panel: Panel, x: i32, y: i32) -> Widget {
         match panel {
             Panel::Main => layout::main_widget(x, y, self.config.main_shade),
             Panel::Equalizer => layout::eq_widget(x, y, self.config.equalizer.shade),
@@ -368,7 +368,7 @@ impl App {
             return Some(match key {
                 Key::E => Command::TogglePlaylist,
                 Key::G => Command::ToggleEqualizer,
-                Key::S => Command::OpenMenu(Page::Skins),
+                Key::S => Command::ShowSkins,
                 Key::F => Command::OpenMenu(Page::Main),
                 Key::Num3 => Command::ShowInfo,
                 _ => return None,

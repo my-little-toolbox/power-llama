@@ -225,9 +225,9 @@ impl eframe::App for Program {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if let Some(app) = &mut self.app {
-            app.ui(ui);
+            app.ui(ui, frame);
         } else if let Some(splash) = &mut self.splash {
             splash.paint(ui);
         }

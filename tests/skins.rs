@@ -178,3 +178,100 @@ fn refuses_other_files() {
         Err(SkinError::NotASkin)
     ));
 }
+
+#[test]
+fn small_bitmaps_leave_no_transparent_spot() {
+    let skin = Skin::from_bytes(&archive(&[("main.bmp", &bmp(200, 90))])).unwrap();
+    assert_eq!(pixel(&skin, 5, 85), [200, 10, 20, 255]);
+    assert_eq!(pixel(&skin, 5, 112), [0, 0, 0, 255]);
+}
+
+#[test]
+fn a_slide_without_thumb_shows_none() {
+    let view = |position| MainView {
+        position,
+        volume: 0.5,
+        ..MainView::default()
+    };
+    let skin = archive(&[("posbar.bmp", &bmp(248, 10)), ("volume.bmp", &bmp(68, 420))]);
+    let skin = Skin::from_bytes(&skin).unwrap();
+    let draw = |view| main_window::draw(&skin, &view, &Visualizer::default());
+    assert_eq!(draw(view(None)), draw(view(Some(0.5))));
+    for x in 107..175 {
+        let color = draw(view(None)).get(x, 63);
+        assert_eq!(color, Some([200, 10, 20, 255]), "{x}");
+    }
+}
+
+/// An archive with a single file, compressed with the method "shrink" of the first PKZIP.
+fn shrunk(name: &str, content: &[u8]) -> Vec<u8> {
+    // Codes of 9 bits, the lowest first: here always plain bytes.
+    let mut data = vec![0; (content.len() * 9).div_ceil(8)];
+    for (i, byte) in content.iter().enumerate() {
+        for bit in (0..8).filter(|bit| byte >> bit & 1 == 1) {
+            data[(i * 9 + bit) / 8] |= 1 << ((i * 9 + bit) % 8);
+        }
+    }
+    let mut crc = !0u32;
+    for byte in content {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = crc >> 1 ^ (0xedb8_8320 * (crc & 1));
+        }
+    }
+    let mut common = Vec::new();
+    for n in [10u16, 0, 1, 0, 0x21] {
+        common.extend(n.to_le_bytes());
+    }
+    for n in [!crc, data.len() as u32, content.len() as u32] {
+        common.extend(n.to_le_bytes());
+    }
+    common.extend((name.len() as u16).to_le_bytes());
+    common.extend([0; 2]);
+    let mut zip = [b"PK\x03\x04", &common[..], name.as_bytes(), &data].concat();
+    let start = zip.len() as u32;
+    zip.extend(b"PK\x01\x02\x0a\x00");
+    zip.extend(common);
+    zip.extend([0; 14]);
+    zip.extend(name.as_bytes());
+    let size = zip.len() as u32 - start;
+    zip.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+    zip.extend(size.to_le_bytes());
+    zip.extend(start.to_le_bytes());
+    zip.extend([0; 2]);
+    zip
+}
+
+#[test]
+fn reads_old_compression_methods() {
+    let skin = Skin::from_bytes(&shrunk("MAIN.BMP", &paletted_bmp(275, 116))).unwrap();
+    assert_eq!(pixel(&skin, 5, 110), [200, 10, 20, 255]);
+}
+
+#[test]
+fn a_damaged_file_shows_what_it_has() {
+    let whole = bmp(275, 116);
+    let cut = &whole[..whole.len() / 2];
+    let skin = Skin::from_bytes(&archive(&[("main.bmp", cut)])).unwrap();
+    assert_eq!(pixel(&skin, 5, 110), [200, 10, 20, 255]);
+    assert_eq!(pixel(&skin, 5, 20), [0, 0, 0, 255]);
+}
+
+#[test]
+fn generic_windows_follow_the_skin() {
+    let list = b"[Text]\nNormal=#010203\nNormalBG=#040506\n";
+    let old = archive(&[("main.bmp", &bmp(275, 116)), ("pledit.txt", list)]);
+    let old = Skin::from_bytes(&old).unwrap();
+    // The frame is that of Power Llama, so is its content.
+    assert_eq!(old.window_colors(), Skin::builtin().window_colors());
+    assert_eq!(old.menu_colors().item_fg, [1, 2, 3, 255]);
+    let framed = archive(&[("gen.bmp", &bmp(194, 109)), ("pledit.txt", list)]);
+    let framed = Skin::from_bytes(&framed).unwrap();
+    assert_eq!(framed.window_colors().window_bg, [4, 5, 6, 255]);
+
+    // Too narrow for the last colors.
+    let genex = archive(&[("genex.bmp", &bmp(60, 59)), ("pledit.txt", list)]);
+    let genex = Skin::from_bytes(&genex).unwrap();
+    assert_eq!(genex.menu_colors().item_bg, [200, 10, 20, 255]);
+    assert_eq!(genex.menu_colors().selected_bg, genex.playlist.selected_bg);
+}

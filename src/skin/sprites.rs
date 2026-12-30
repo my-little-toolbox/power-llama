@@ -19,10 +19,12 @@ pub enum Sheet {
     EqMain,
     EqEx,
     PlEdit,
+    Gen,
+    GenEx,
 }
 
 impl Sheet {
-    pub const ALL: [Sheet; 14] = [
+    pub const ALL: [Sheet; 16] = [
         Sheet::Main,
         Sheet::TitleBar,
         Sheet::CButtons,
@@ -37,6 +39,8 @@ impl Sheet {
         Sheet::EqMain,
         Sheet::EqEx,
         Sheet::PlEdit,
+        Sheet::Gen,
+        Sheet::GenEx,
     ];
 
     /// Files that can provide this sheet, best first, without extension.
@@ -57,6 +61,8 @@ impl Sheet {
             Sheet::EqMain => &["eqmain"],
             Sheet::EqEx => &["eq_ex"],
             Sheet::PlEdit => &["pledit"],
+            Sheet::Gen => &["gen"],
+            Sheet::GenEx => &["genex"],
         }
     }
 }
@@ -286,4 +292,37 @@ pub mod playlist {
     pub const fn menu_bar(menu: usize) -> Sprite {
         s(PlEdit, MENU_BARS[menu], 111, 3, MENUS[menu].2 * 18)
     }
+}
+
+/// The frame of generic windows. "Pressed" is the look of the window that has the focus.
+pub mod generic {
+    use super::*;
+
+    pub const SHEET: Sheet = Sheet::Gen;
+    pub const TOP_LEFT: Button = button(SHEET, (0, 21), (0, 0), 25, 20);
+    pub const TITLE_LEFT: Button = button(SHEET, (26, 21), (26, 0), 25, 20);
+    pub const TITLE_FILL: Button = button(SHEET, (52, 21), (52, 0), 25, 20);
+    pub const TITLE_RIGHT: Button = button(SHEET, (78, 21), (78, 0), 25, 20);
+    pub const TOP_FILL: Button = button(SHEET, (104, 21), (104, 0), 25, 20);
+    pub const TOP_RIGHT: Button = button(SHEET, (130, 21), (130, 0), 25, 20);
+    pub const BOTTOM_LEFT: Sprite = s(SHEET, 0, 42, 125, 14);
+    pub const BOTTOM_RIGHT: Sprite = s(SHEET, 0, 57, 125, 14);
+    pub const BOTTOM: Sprite = s(SHEET, 127, 72, 25, 14);
+    pub const LEFT: Sprite = s(SHEET, 127, 42, 11, 29);
+    pub const RIGHT: Sprite = s(SHEET, 139, 42, 8, 29);
+    /// Just above the bottom.
+    pub const LEFT_END: Sprite = s(SHEET, 158, 42, 11, 24);
+    pub const RIGHT_END: Sprite = s(SHEET, 170, 42, 8, 24);
+    pub const CLOSE_PRESSED: Sprite = s(SHEET, 148, 42, 9, 9);
+
+    /// Lines of the letters of the titles, with the focus and without. Each letter has its own
+    /// width: the color of the first pixel separates them.
+    pub const LETTERS: (i32, i32) = (88, 96);
+    pub const LETTER_HEIGHT: i32 = 7;
+
+    /// Its ends, 4 pixels wide, are fixed; the middle is stretched.
+    pub const BUTTON: super::Button = button(Sheet::GenEx, (0, 0), (0, 15), 47, 15);
+    pub const BUTTON_END: i32 = 4;
+    /// The first color of genex.bmp, on its first line. The others follow, one pixel out of two.
+    pub const COLORS_X: i32 = 48;
 }

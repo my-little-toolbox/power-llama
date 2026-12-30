@@ -2,7 +2,7 @@
 
 use super::layout::{self, PlaylistSize, Widget};
 use super::main_window::draw_small_time;
-use super::offset;
+use super::{offset, window};
 use crate::skin::Skin;
 use crate::skin::canvas::{Canvas, Rect};
 use crate::skin::sprites::playlist as sprites;
@@ -28,7 +28,7 @@ pub struct PlaylistView {
 }
 
 pub fn draw(skin: &Skin, view: &PlaylistView) -> Canvas {
-    let mut canvas = Canvas::new(view.size.width, view.size.height);
+    let mut canvas = window(view.size.width, view.size.height);
     if view.size.shade {
         draw_shade(&mut canvas, skin, view);
     } else {

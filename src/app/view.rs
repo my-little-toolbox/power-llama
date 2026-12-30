@@ -7,7 +7,7 @@ use eframe::egui::{
     ViewportCommand,
 };
 
-use super::{App, MESSAGE, NAME, Panel};
+use super::{App, MESSAGE, NAME, Panel, fonts};
 use crate::config::Config;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
@@ -39,6 +39,11 @@ impl Scale {
         Self(pixels / density)
     }
 
+    /// Size of a pixel of the skin in points.
+    pub fn points(self) -> f32 {
+        self.0
+    }
+
     pub fn pixel(self, pos: Pos2) -> (i32, i32) {
         (
             (pos.x / self.0).floor() as i32,
@@ -46,7 +51,7 @@ impl Scale {
         )
     }
 
-    fn rect(self, rect: PixelRect) -> Rect {
+    pub fn rect(self, rect: PixelRect) -> Rect {
         let min = Pos2::new(rect.x as f32, rect.y as f32) * self.0;
         Rect::from_min_size(min, Vec2::new(rect.w as f32, rect.h as f32) * self.0)
     }
@@ -103,7 +108,12 @@ pub fn size(ctx: &egui::Context, config: &Config) -> Vec2 {
     scale.rect(PixelRect::new(0, 0, width, height)).size()
 }
 
-fn color(color: Color) -> Color32 {
+pub fn image(canvas: &Canvas) -> ColorImage {
+    let size = [canvas.width as usize, canvas.height as usize];
+    ColorImage::from_rgba_unmultiplied(size, canvas.as_bytes())
+}
+
+pub fn color(color: Color) -> Color32 {
     Color32::from_rgb(color[0], color[1], color[2])
 }
 
@@ -309,8 +319,7 @@ impl App {
     }
 
     fn texture(&mut self, ctx: &egui::Context, panel: Panel, canvas: &Canvas) -> egui::TextureId {
-        let size = [canvas.width as usize, canvas.height as usize];
-        let image = ColorImage::from_rgba_unmultiplied(size, canvas.as_bytes());
+        let image = image(canvas);
         let slot = &mut self.textures.0[panel as usize];
         match slot {
             Some(texture) => {
@@ -326,7 +335,7 @@ impl App {
     fn paint_titles(&self, ui: &egui::Ui, scale: Scale, place: PixelRect) {
         let size = self.playlist_size();
         let colors = &self.skin.playlist;
-        let font = FontId::proportional(FONT_SIZE * scale.0);
+        let font = FontId::new(FONT_SIZE * scale.0, fonts::family(ui.ctx()));
         let current = self.playlist.current().map(|entry| entry.id);
         // An open menu covers the titles.
         let menu = self.playlist_menu.map(|menu| {

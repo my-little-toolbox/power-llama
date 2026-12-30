@@ -1,9 +1,21 @@
 //! Draws the windows of the player with a skin, in a picture, without any toolkit.
 
+pub mod cursors;
 pub mod equalizer;
+pub mod generic;
 pub mod layout;
 pub mod main_window;
 pub mod playlist;
+
+use crate::skin::canvas::{Canvas, Rect, rgb};
+
+/// A window before anything is drawn: what the bitmaps of a skin do not cover is black. Only its
+/// region makes parts of it transparent.
+fn window(width: i32, height: i32) -> Canvas {
+    let mut canvas = Canvas::new(width, height);
+    canvas.fill(Rect::new(0, 0, width, height), rgb(0, 0, 0));
+    canvas
+}
 
 /// Minutes and seconds of a time. Beyond 99 minutes the display has no room: hours and minutes.
 pub fn minutes_seconds(seconds: u64) -> (u64, u64) {
