@@ -5,8 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 ## [Unreleased]
 
 - The equalizer and the playlist have their own windows, which stay where they are put, also at the
-  next launch. The menu attaches the three in a single window, as before. This is the default on
-  Wayland, where a program cannot place its windows.
+  next launch. The taskbar only has the main one. The menu attaches the three in a single window, as
+  before. This is the default on Wayland, where a program cannot place its windows.
 - Windows snap to each other and to the edges of the screens, from 10 pixels (not on Wayland).
 - The main window takes along the windows that touch it, directly or through another one. They still
   touch in double size and windowshade mode. Moving another window undocks it.
