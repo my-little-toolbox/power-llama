@@ -10,6 +10,7 @@ use super::command::Command;
 use super::files::Request;
 use super::view::color;
 use crate::audio::equalizer::PRESETS;
+use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
 use crate::config::TitleScroll;
 use crate::i18n::languages;
@@ -18,6 +19,9 @@ use crate::visualizer::Mode;
 
 /// Durations to choose from, in seconds.
 const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
+
+/// Of ReplayGain, in decibels.
+const PREAMPS: [i8; 9] = [12, 9, 6, 3, 0, -3, -6, -9, -12];
 
 const WIDTH: f32 = 250.0;
 const ITEM: f32 = 22.0;
@@ -60,6 +64,7 @@ pub enum Page {
     Skins,
     Visualizer,
     Crossfade,
+    ReplayGain,
     Bank,
     Output,
     TitleScroll,
@@ -174,6 +179,7 @@ impl App {
                     Submenu(text("menu-visualizer"), Page::Visualizer),
                     Submenu(text("menu-output"), Page::Output),
                     Submenu(text("menu-crossfade"), Page::Crossfade),
+                    Submenu(text("menu-replay-gain"), Page::ReplayGain),
                     Submenu(text("menu-bank"), Page::Bank),
                     Submenu(text("menu-title-scroll"), Page::TitleScroll),
                     Submenu(text("menu-language"), Page::Language),
@@ -239,6 +245,45 @@ impl App {
                     text("menu-crossfade-albums"),
                     !config.crossfade_albums,
                     Command::ToggleCrossfadeAlbums,
+                ));
+                items
+            }
+            Page::ReplayGain => {
+                let now = config.replay_gain;
+                let mut items: Vec<_> = [
+                    ("menu-replay-gain-off", gain::Mode::Off),
+                    ("menu-replay-gain-track", gain::Mode::Track),
+                    ("menu-replay-gain-album", gain::Mode::Album),
+                ]
+                .map(|(key, mode)| {
+                    let settings = Settings { mode, ..now };
+                    Check(
+                        text(key),
+                        now.mode == mode,
+                        Command::SetReplayGain(settings),
+                    )
+                })
+                .into();
+                items.push(Separator);
+                items.extend(PREAMPS.map(|decibels| {
+                    let preamp = f32::from(decibels);
+                    let sign = if decibels > 0 { "+" } else { "" };
+                    let decibels = format!("{sign}{decibels}");
+                    let name = self
+                        .i18n
+                        .format("menu-replay-gain-preamp", &[("decibels", &decibels)]);
+                    let settings = Settings { preamp, ..now };
+                    Check(name, now.preamp == preamp, Command::SetReplayGain(settings))
+                }));
+                items.push(Separator);
+                let settings = Settings {
+                    prevent_clipping: !now.prevent_clipping,
+                    ..now
+                };
+                items.push(Check(
+                    text("menu-replay-gain-clipping"),
+                    now.prevent_clipping,
+                    Command::SetReplayGain(settings),
                 ));
                 items
             }

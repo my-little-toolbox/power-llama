@@ -2,6 +2,7 @@
 
 mod chain;
 pub mod equalizer;
+pub mod gain;
 pub mod midi;
 pub mod module;
 mod ogg;
@@ -24,6 +25,7 @@ use rodio::{Decoder, Player, Source};
 
 use chain::{Chain, Shared};
 use equalizer::Settings;
+use gain::{Gains, Levelled};
 use ogg::Ogg;
 use output::Output;
 use queue::{Following, Progress, Queue};
@@ -167,6 +169,10 @@ impl Engine {
         self.shared.set_equalizer(settings);
     }
 
+    pub fn set_replay_gain(&self, settings: gain::Settings) {
+        self.shared.replay_gain.set(settings);
+    }
+
     pub fn position(&self) -> Duration {
         Duration::from_millis(self.position.load(Relaxed))
     }
@@ -206,6 +212,7 @@ struct Worker {
 }
 
 type Track = Trimmed<Box<dyn Source + Send>>;
+type LevelledTrack = Levelled<Track>;
 
 struct Playing {
     session: u64,
@@ -214,7 +221,7 @@ struct Playing {
     player: Player,
     progress: Arc<Progress>,
     /// To `Queue`.
-    following: Sender<Option<Following<Track>>>,
+    following: Sender<Option<Following<LevelledTrack>>>,
     /// What to open before the end.
     next: Option<Next>,
     /// Sent to `Queue`: the numbers there, the ids and the durations.
@@ -223,6 +230,7 @@ struct Playing {
     last: u64,
     /// See `Chain::stopping`.
     stopping: Arc<AtomicBool>,
+    shared: Arc<Shared>,
 }
 
 impl Worker {
@@ -312,7 +320,7 @@ impl Worker {
     }
 
     fn play(&mut self, session: u64, id: u64, path: &Path) -> Result<Playing, String> {
-        let track = open(path)?;
+        let track = open_levelled(path, &self.shared)?;
         let duration = track.total_duration();
         let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
@@ -330,6 +338,7 @@ impl Worker {
             sent: Vec::new(),
             last: 0,
             stopping,
+            shared: self.shared.clone(),
         })
     }
 }
@@ -354,7 +363,7 @@ impl Playing {
         }
         // When it does not open, the current file just ends: playing the next one tells why.
         if let Some(next) = self.next.take()
-            && let Ok(source) = open(&next.path)
+            && let Ok(source) = open_levelled(&next.path, &self.shared)
         {
             self.last += 1;
             let duration = source.total_duration();
@@ -380,6 +389,12 @@ impl Playing {
         self.next = None;
         true
     }
+}
+
+fn open_levelled(path: &Path, shared: &Shared) -> Result<LevelledTrack, String> {
+    let track = open(path)?;
+    let gains = Gains::read(path);
+    Ok(Levelled::new(track, gains, shared.replay_gain.clone()))
 }
 
 /// A file, without the silence added by its encoder.
