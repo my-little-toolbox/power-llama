@@ -68,6 +68,8 @@ pub struct Playlist {
     entries: Vec<Entry>,
     last_id: u64,
     current: Option<u64>,
+    /// What the current entry plays now, when it is a radio.
+    playing: Option<String>,
     selected: HashSet<u64>,
     /// Where a selection with Shift starts.
     anchor: Option<usize>,
@@ -144,6 +146,37 @@ impl Playlist {
             self.shuffled = std::mem::take(&mut self.shuffled_next);
         }
         self.current = Some(id);
+        self.set_playing(None);
+    }
+
+    /// `title`: of what the current entry plays, when it is a radio.
+    pub fn set_playing(&mut self, title: Option<String>) {
+        let title = title.filter(|title| !title.is_empty());
+        self.version += u64::from(self.playing != title);
+        self.playing = title;
+    }
+
+    /// The title of an entry, with that of what a radio plays: `Artist - Title (Radio)`.
+    pub fn title(&self, entry: &Entry) -> String {
+        let playing = self.playing.as_ref();
+        match playing.filter(|_| self.current == Some(entry.id)) {
+            // An address is too long to be with it.
+            Some(playing) if entry.title == metadata::file_title(&entry.path) => playing.clone(),
+            Some(playing) => format!("{playing} ({})", entry.title),
+            None => entry.title.clone(),
+        }
+    }
+
+    /// Gives its name to a radio, unless it already has one. Returns whether its line changes.
+    pub fn name_stream(&mut self, id: u64, name: &str) -> bool {
+        let entry = self.entries.iter_mut().find(|entry| entry.id == id);
+        let entry = entry.filter(|entry| entry.title == metadata::file_title(&entry.path));
+        let Some(entry) = entry else {
+            return false;
+        };
+        entry.title = name.to_owned();
+        self.version += 1;
+        true
     }
 
     /// Puts an entry just after the current one in the order of the shuffle: those that it jumps over
@@ -587,6 +620,23 @@ mod tests {
             list.add(Path::new(&format!("{i}.mp3")));
         }
         list
+    }
+
+    #[test]
+    fn shows_what_radios_play() {
+        let mut list = Playlist::default();
+        list.add(Path::new("http://a/b"));
+        let id = list.entries()[0].id;
+        list.set_current(id);
+        let title = |list: &Playlist| list.title(&list.entries()[0]);
+        list.set_playing(Some("Song".to_owned()));
+        assert_eq!(title(&list), "Song");
+        assert!(list.name_stream(id, "Radio"));
+        assert!(!list.name_stream(id, "Other"));
+        assert_eq!(title(&list), "Song (Radio)");
+        assert_eq!(list.entries()[0].title, "Radio");
+        list.set_playing(Some(String::new()));
+        assert_eq!(title(&list), "Radio");
     }
 
     #[test]

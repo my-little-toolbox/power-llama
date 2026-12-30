@@ -186,6 +186,47 @@ fn understands_old_servers() {
 }
 
 #[test]
+fn tells_titles_when_they_are_heard() {
+    // 16 bytes for each unit of the length.
+    let title = |text: &str| {
+        let mut data = format!("StreamTitle='{text}';").into_bytes();
+        data.resize(data.len().next_multiple_of(16), 0);
+        [vec![(data.len() / 16) as u8], data].concat()
+    };
+    let sound = MP3.repeat(4);
+    let interval = sound.len().div_ceil(4);
+    let mut parts = sound.chunks(interval);
+    let mut next = || parts.next().unwrap().to_vec();
+    let body = [
+        next(),
+        title("A - B"),
+        next(),
+        vec![0],
+        next(),
+        title("C"),
+        next(),
+    ];
+    let interval = format!("icy-metaint: {interval}");
+    let headers = [&interval, "icy-name: Radio"];
+    let (address, requests) = serve(vec![answer("HTTP/1.0 200 OK", &headers, &body.concat())]);
+    let cancel = Cancel::default();
+    let mut opened = open(&address, &cancel).unwrap();
+    assert!(requests.recv().unwrap().contains("icy-metadata: 1"));
+    assert_eq!(opened.about.name.as_deref(), Some("Radio"));
+    // Nothing is heard yet.
+    assert!(opened.titles.try_recv().is_err());
+    let start = Instant::now();
+    while opened.stream.next().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(20));
+    }
+    // No byte of the titles was taken for sound.
+    let seconds = opened.status.position.load(Relaxed) as f32 / 1000.0;
+    assert!((3.8..4.2).contains(&seconds), "{seconds} s");
+    drop(opened.stream);
+    assert_eq!(opened.titles.iter().collect::<Vec<_>>(), ["A - B", "C"]);
+}
+
+#[test]
 fn tells_what_fails() {
     let missing = answer("HTTP/1.1 404 Not Found", &["Content-Length: 0"], b"");
     let (address, _) = serve(vec![missing]);

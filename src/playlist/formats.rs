@@ -39,7 +39,7 @@ pub fn read(path: &Path) -> io::Result<Vec<Item>> {
 }
 
 /// UTF-8, or else the Western encoding of the playlists of the time.
-fn decode(bytes: &[u8]) -> String {
+pub(crate) fn decode(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     match str::from_utf8(bytes) {
         Ok(text) => text.to_owned(),

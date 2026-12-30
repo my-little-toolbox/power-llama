@@ -6,11 +6,12 @@
 mod adts;
 mod http;
 mod link;
+mod titles;
 
 use std::io::Read as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
-use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -60,6 +61,8 @@ pub fn without_password(address: &str) -> String {
 /// What a stream says when it opens.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct About {
+    /// Of the radio.
+    pub name: Option<String>,
     pub kbps: Option<u32>,
     pub hertz: u32,
     pub channels: u8,
@@ -105,6 +108,8 @@ pub struct Opened {
     pub stream: Stream,
     pub status: Arc<Status>,
     pub about: About,
+    /// Each one comes when it is heard. Empty: unknown.
+    pub titles: Receiver<String>,
 }
 
 /// Connects in a thread of its own. `opened` is called there, once.
@@ -155,7 +160,7 @@ impl Shared {
             return self.build(http::Reader(self.clone()));
         }
         let link = Link::open(self.clone()).ok_or("the sound is damaged")?;
-        if Ogg::<Link>::knows(link.first()) {
+        if Ogg::<Link>::knows(link.content()) {
             let ogg = Ogg::live(link).ok_or("no sound comes")??;
             return Ok(Box::new(ogg));
         }
@@ -166,7 +171,12 @@ impl Shared {
         &self,
         data: R,
     ) -> Result<Sound, String> {
-        let decoder = Decoder::builder().with_data(data).with_seekable(false);
+        // A radio may start with a file that tells its length: it goes on after.
+        let gapless = !self.lock().is_live();
+        let decoder = Decoder::builder()
+            .with_data(data)
+            .with_seekable(false)
+            .with_gapless(gapless);
         let decoder = decoder.build().map_err(|e| e.to_string())?;
         Ok(Box::new(decoder))
     }
@@ -174,6 +184,8 @@ impl Shared {
 
 /// Decoded sound, always in the same format.
 struct Block {
+    /// When it changes.
+    title: Option<String>,
     samples: Vec<Sample>,
     channels: ChannelCount,
     rate: SampleRate,
@@ -196,20 +208,24 @@ impl Drop for Feeder {
 impl Feeder {
     fn open(address: String, cancelled: Arc<AtomicBool>) -> Result<(Self, Sound, Opened), String> {
         let connection = Connection::open(address, cancelled.clone())?;
-        let kbps = connection.kbps;
+        let (kbps, name) = (connection.kbps, connection.name.clone());
         let connection = Shared(Arc::new(Mutex::new(connection)));
         let sound = connection.decode()?;
         let (sender, blocks) = sync_channel(MOST);
+        let (tell, titles) = channel();
         let status = Arc::new(Status::default());
         status.waiting.store(true, Relaxed);
         let opened = Opened {
+            titles,
             about: About {
+                name,
                 kbps,
                 hertz: sound.sample_rate().get(),
                 channels: sound.channels().get().try_into().unwrap_or(u8::MAX),
             },
             stream: Stream {
                 blocks,
+                titles: tell,
                 status: status.clone(),
                 channels: sound.channels(),
                 rate: sound.sample_rate(),
@@ -273,6 +289,7 @@ impl Feeder {
                 // A damaged sound may end in the middle of a frame.
                 samples.resize(samples.len().next_multiple_of(channels.get().into()), 0.0);
                 let block = Block {
+                    title: self.connection.lock().title.take(),
                     samples: std::mem::take(&mut samples),
                     channels,
                     rate,
@@ -298,6 +315,7 @@ impl Feeder {
 /// What the audio thread plays. It never waits.
 pub struct Stream {
     blocks: Receiver<Block>,
+    titles: Sender<String>,
     status: Arc<Status>,
     channels: ChannelCount,
     rate: SampleRate,
@@ -322,6 +340,9 @@ impl Stream {
                     status.ready.fetch_sub(1, Relaxed);
                     (self.channels, self.rate) = (block.channels, block.rate);
                     self.samples = block.samples;
+                    if let Some(title) = block.title {
+                        let _ = self.titles.send(title);
+                    }
                     let position = (self.played * 1000.0) as u64;
                     status.position.store(position, Relaxed);
                     let frames = self.samples.len() / usize::from(self.channels.get());

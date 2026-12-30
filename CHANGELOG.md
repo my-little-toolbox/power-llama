@@ -9,6 +9,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   one to add. The command line and playlist files take them too.
 - The title tells how much is ready while the sound waits for the network. When the connection stops, it
   comes back by itself: a radio goes on, and so does a file from where it was. One cannot seek in them.
+- The title and the playlist show what a radio plays now, before its name.
 
 ## [0.6.0] - 2026-12-30
 
