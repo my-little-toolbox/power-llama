@@ -117,12 +117,10 @@ impl Skin {
         }
     }
 
-    /// Color of the line `y` (0 to 18) of the equalizer graph.
-    pub fn graph_color(&self, y: i32) -> Color {
+    /// Color of the line `y` (0 to 18) of the equalizer graph. Skins may have none: no graph then.
+    pub fn graph_color(&self, y: i32) -> Option<Color> {
         let (x, top) = sprites::equalizer::GRAPH_COLORS;
-        self.sheet(Sheet::EqMain)
-            .get(x, top + y)
-            .unwrap_or(self.vis_colors[2])
+        self.sheet(Sheet::EqMain).get(x, top + y)
     }
 }
 

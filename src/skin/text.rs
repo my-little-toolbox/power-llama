@@ -8,7 +8,8 @@ pub const CHAR_HEIGHT: i32 = 6;
 /// Characters of the font, in the order of the bitmap. `\0`: nothing there.
 pub const LINES: [&str; 3] = [
     "abcdefghijklmnopqrstuvwxyz\"@\0\0 ",
-    "0123456789\u{2026}.:()-'!_+\\/[]^&%,=$#",
+    // Winamp writes both the dot and the comma with the 28th cell, not with the 12th.
+    "0123456789\u{2026}\0:()-'!_+\\/[]^&%.=$#",
     "\u{e5}\u{f6}\u{e4}?*",
 ];
 
@@ -55,6 +56,7 @@ fn simplify(c: char) -> char {
         '}' | '>' => ')',
         ';' => ':',
         '|' => '!',
+        ',' => '.',
         c => c,
     }
 }
@@ -70,6 +72,8 @@ mod tests {
         assert_eq!(cell('0'), Rect::new(0, 6, 5, 6));
         assert_eq!(cell('#'), Rect::new(150, 6, 5, 6));
         assert_eq!(cell('?'), Rect::new(15, 12, 5, 6));
+        assert_eq!(cell('.'), Rect::new(135, 6, 5, 6));
+        assert_eq!(cell(','), cell('.'));
         // Unknown characters are blank.
         assert_eq!(cell('漢'), cell(' '));
     }

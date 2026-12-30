@@ -2,8 +2,8 @@ use super::layout::{self, Widget};
 use super::{level, minutes_seconds, offset};
 use crate::skin::Skin;
 use crate::skin::canvas::Canvas;
-use crate::skin::sprites::main as sprites;
-use crate::skin::text::CHAR_WIDTH;
+use crate::skin::sprites::{Sheet, main as sprites};
+use crate::skin::text::{self, CHAR_WIDTH};
 use crate::visualizer::Visualizer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -77,7 +77,10 @@ fn draw_title_buttons(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
         (Widget::Shade, shade, 254),
         (Widget::Close, sprites::CLOSE, 264),
     ] {
-        skin.draw(canvas, button.get(view.is_pressed(widget)), x, 3);
+        // At rest, they are part of the title bar: skins do not always draw them twice alike.
+        if view.is_pressed(widget) {
+            skin.draw(canvas, button.pressed, x, 3);
+        }
     }
 }
 
@@ -87,14 +90,14 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Vis
     draw_title_buttons(canvas, skin, view);
     draw_clutter(canvas, skin, view);
 
-    let (state, work) = match view.playback {
-        Playback::Playing => (sprites::PLAYING, Some(sprites::WORKING)),
+    let (state, light) = match view.playback {
+        Playback::Playing => (sprites::PLAYING, Some(sprites::PLAYING_LIGHT)),
         Playback::Paused => (sprites::PAUSED, None),
         Playback::Stopped => (sprites::STOPPED, None),
     };
     skin.draw(canvas, state, 26, 28);
-    if let Some(work) = work {
-        skin.draw(canvas, work, 24, 28);
+    if let Some(light) = light {
+        skin.draw(canvas, light, 24, 28);
     }
     draw_time(canvas, skin, view);
     visualizer.draw(canvas, skin, layout::VISUALIZER);
@@ -217,25 +220,29 @@ fn draw_time(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
 
 fn draw_title_text(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
     let place = layout::TITLE_TEXT;
-    let room = (place.w / CHAR_WIDTH) as usize;
+    // The last character is cut.
+    let room = (place.w as usize).div_ceil(CHAR_WIDTH as usize);
     let length = view.title.chars().count();
-    let text: String = if length <= room {
+    let text: String = if length as i32 * CHAR_WIDTH <= place.w {
         format!("{:<room$}", view.title)
     } else {
         let looped = format!("{}  ***  ", view.title);
         let start = view.title_offset % looped.chars().count();
         looped.chars().cycle().skip(start).take(room).collect()
     };
-    skin.draw_text(canvas, &text, place.x, place.y);
+    for (i, c) in text.chars().enumerate() {
+        let x = i as i32 * CHAR_WIDTH;
+        let mut cell = text::cell(c);
+        cell.w = cell.w.min(place.w - x);
+        canvas.blit(skin.sheet(Sheet::Text), cell, place.x + x, place.y);
+    }
 }
 
 fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Visualizer) {
     skin.draw(canvas, sprites::SHADE_TITLE.get(view.focused), 0, 0);
     draw_title_buttons(canvas, skin, view);
     visualizer.draw(canvas, skin, layout::SHADE_VISUALIZER);
-    if let Some((seconds, remaining)) = view.time {
-        draw_small_time(canvas, skin, seconds, remaining, layout::SHADE_TIME.x, 4);
-    }
+    draw_small_time(canvas, skin, view.time, layout::SHADE_TIME.x, 4);
     let place = layout::SHADE_POSITION;
     skin.draw(canvas, sprites::SHADE_POSITION, place.x, place.y);
     if let Some(position) = view.position {
@@ -251,19 +258,26 @@ fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Vi
     }
 }
 
-/// `-12 34`: the colon belongs to the background.
+/// `-12 34`: the colon belongs to the background. Without a time, blanks: they have a look in some
+/// skins.
 pub fn draw_small_time(
     canvas: &mut Canvas,
     skin: &Skin,
-    seconds: u64,
-    remaining: bool,
+    time: Option<(u64, bool)>,
     x: i32,
     y: i32,
 ) {
-    let (minutes, seconds) = minutes_seconds(seconds);
-    let sign = if remaining { '-' } else { ' ' };
-    skin.draw_text(canvas, &format!("{sign}{minutes:02}"), x, y);
-    skin.draw_text(canvas, &format!("{seconds:02}"), x + 18, y);
+    let (sign, minutes, seconds) = match time {
+        Some((seconds, remaining)) => {
+            let (minutes, seconds) = minutes_seconds(seconds);
+            let sign = if remaining { "-" } else { " " };
+            (sign, format!("{minutes:02}"), format!("{seconds:02}"))
+        }
+        None => (" ", "  ".to_owned(), "  ".to_owned()),
+    };
+    skin.draw_text(canvas, sign, x - 1, y);
+    skin.draw_text(canvas, &minutes, x + 5, y);
+    skin.draw_text(canvas, &seconds, x + 18, y);
 }
 
 #[cfg(test)]

@@ -288,8 +288,8 @@ fn titlebar() -> Canvas {
         );
         screen(&mut c, Rect::new(27 + 77, y + 3, 42, 9));
         screen(&mut c, Rect::new(27 + 125, y + 3, 33, 9));
-        c.set(27 + 143, y + 6, AMBER);
-        c.set(27 + 143, y + 8, AMBER);
+        c.set(27 + 145, y + 6, AMBER);
+        c.set(27 + 145, y + 8, AMBER);
         let icons = [PREVIOUS, PLAY, PAUSE, STOP, NEXT, EJECT];
         for (icon, x) in icons.iter().zip([169, 177, 187, 196, 205, 216]) {
             stamp(&mut c, icon, 27 + x, y + 3, TEXT);
@@ -442,8 +442,8 @@ fn playpaus() -> Canvas {
     for (i, icon) in [PLAY, PAUSE, STOP].iter().enumerate() {
         stamp(&mut c, icon, i as i32 * 9 + 2, 1, AMBER);
     }
-    c.fill(Rect::new(36, 3, 2, 3), AMBER_DIM);
-    c.fill(Rect::new(39, 3, 2, 3), AMBER);
+    c.fill(Rect::new(36, 3, 2, 3), AMBER);
+    c.fill(Rect::new(39, 3, 2, 3), AMBER_DIM);
     c
 }
 
@@ -668,8 +668,8 @@ fn pledit() -> Canvas {
     menu_button(&mut c, 126 + 150 - 44, 72 + 8, "list", false);
     screen(&mut c, Rect::new(126 + 4, 72 + 8, 96, 10));
     screen(&mut c, Rect::new(126 + 62, 72 + 20, 38, 10));
-    c.set(126 + 79, 72 + 24, AMBER);
-    c.set(126 + 79, 72 + 26, AMBER);
+    c.set(126 + 84, 72 + 24, AMBER);
+    c.set(126 + 84, 72 + 26, AMBER);
     let icons = [PREVIOUS, PLAY, PAUSE, STOP, NEXT, EJECT];
     for (i, icon) in icons.iter().enumerate() {
         stamp(&mut c, icon, 126 + 7 + i as i32 * 9, 72 + 22, TEXT);

@@ -18,7 +18,7 @@ pub const TITLE_TEXT: Rect = Rect::new(111, 27, 154, 6);
 pub const SHADE_POSITION: Rect = Rect::new(226, 4, 17, 7);
 pub const SHADE_POSITION_TRAVEL: i32 = 14;
 pub const SHADE_VISUALIZER: Rect = Rect::new(79, 5, 38, 5);
-pub const SHADE_TIME: Rect = Rect::new(127, 4, 30, 6);
+pub const SHADE_TIME: Rect = Rect::new(129, 4, 28, 6);
 
 pub const EQ_TOP: i32 = 38;
 pub const EQ_TRAVEL: i32 = 51;

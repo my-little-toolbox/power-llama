@@ -4,6 +4,15 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+Compared with 22 classic skins:
+
+- The time of the playlist and of the windowshade mode no longer hides the colon of the skin.
+- The buttons of the title bar are only drawn when pressed, as in Winamp.
+- The graph of the equalizer: same curve as Winamp, preamp line, and no graph in skins without one.
+- Tiles of the title bar of the playlist, light beside the play sign, dot of the bitmap font, last
+  character of the title, and blanks.
+- The colors of skins whose text files are in UTF-16.
+
 ## [0.1.1] - 2026-12-30
 
 - Linux: play through the sound server (PipeWire or PulseAudio), so through the output chosen in the

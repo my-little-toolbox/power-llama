@@ -166,8 +166,8 @@ pub mod main {
     pub const PLAYING: Sprite = s(PlayPaus, 0, 0, 9, 9);
     pub const PAUSED: Sprite = s(PlayPaus, 9, 0, 9, 9);
     pub const STOPPED: Sprite = s(PlayPaus, 18, 0, 9, 9);
-    pub const NOT_WORKING: Sprite = s(PlayPaus, 36, 0, 3, 9);
-    pub const WORKING: Sprite = s(PlayPaus, 39, 0, 3, 9);
+    /// The light beside it. The other one, at 39, is for a stream that is late.
+    pub const PLAYING_LIGHT: Sprite = s(PlayPaus, 36, 0, 3, 9);
 
     pub const POSITION: Sprite = s(PosBar, 0, 0, 248, 10);
     pub const POSITION_THUMB: Button = button(PosBar, (248, 0), (278, 0), 29, 10);

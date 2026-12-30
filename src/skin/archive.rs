@@ -79,10 +79,17 @@ impl Archive {
         self.0.get(name).map(Vec::as_slice)
     }
 
-    /// A text file. Those of the time are not in UTF-8, but what matters in them is ASCII.
+    /// A text file. Those of the time are not in UTF-8, but what matters in them is ASCII. Some are
+    /// in UTF-16, which Windows reads too.
     pub fn text(&self, name: &str) -> Option<String> {
-        self.get(name)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+        let bytes = self.get(name)?;
+        let read: fn([u8; 2]) -> u16 = match bytes {
+            [0xff, 0xfe, ..] => u16::from_le_bytes,
+            [0xfe, 0xff, ..] => u16::from_be_bytes,
+            _ => return Some(String::from_utf8_lossy(bytes).into_owned()),
+        };
+        let units: Vec<u16> = bytes[2..].as_chunks().0.iter().map(|&b| read(b)).collect();
+        Some(String::from_utf16_lossy(&units))
     }
 }
 

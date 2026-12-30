@@ -78,16 +78,20 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
         canvas.fill(view.size.row(row), skin.playlist.selected_bg);
     }
 
-    for x in (25..width - 25).step_by(25) {
-        skin.draw(canvas, sprites::TOP_TILE.get(view.focused), x, 0);
+    // On both sides of the title, the first tile is cut so that the others are whole.
+    let title = (width - 100) / 2;
+    let tile = sprites::TOP_TILE.get(view.focused);
+    for (left, right) in [(25, title), (title + 100, width - 25)] {
+        let first = (right - left) % 25;
+        let mut cut = tile;
+        cut.rect.w = first;
+        skin.draw(canvas, cut, left, 0);
+        for x in (left + first..right).step_by(25) {
+            skin.draw(canvas, tile, x, 0);
+        }
     }
     skin.draw(canvas, sprites::TOP_LEFT.get(view.focused), 0, 0);
-    skin.draw(
-        canvas,
-        sprites::TOP_TITLE.get(view.focused),
-        (width - 100) / 2,
-        0,
-    );
+    skin.draw(canvas, sprites::TOP_TITLE.get(view.focused), title, 0);
     skin.draw(canvas, sprites::TOP_RIGHT.get(view.focused), width - 25, 0);
     for y in (list.y..list.y + list.h).step_by(29) {
         skin.draw(canvas, sprites::LEFT_TILE, 0, y);
@@ -107,10 +111,10 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
     }
     skin.draw(canvas, sprites::BOTTOM_LEFT, 0, bottom);
     skin.draw(canvas, sprites::BOTTOM_RIGHT, width - 150, bottom);
-    skin.draw_text(canvas, &shorten(&view.total, 18), width - 143, bottom + 10);
-    if let Some((seconds, remaining)) = view.time {
-        draw_small_time(canvas, skin, seconds, remaining, width - 87, bottom + 23);
-    }
+    // Blanks too have a look in some skins.
+    let total = format!("{:<18}", shorten(&view.total, 18));
+    skin.draw_text(canvas, &total, width - 143, bottom + 10);
+    draw_small_time(canvas, skin, view.time, width - 82, bottom + 23);
     if view.pressed == Some(Widget::Shade) {
         skin.draw(canvas, sprites::SHADE_PRESSED, width - 21, 3);
     }

@@ -3,7 +3,7 @@
 use rodio::{DeviceSinkBuilder, MixerDeviceSink};
 
 /// Frames asked for at a time, about 20 ms. rodio asks for twice as many by default, so pause, seek,
-/// volume and equalizer are heard later; with half as many, a Bluetooth headset had errors.
+/// volume and equalizer are heard later.
 #[cfg(target_os = "linux")]
 const BUFFER: u32 = 1024;
 
@@ -22,6 +22,8 @@ pub fn open() -> Result<MixerDeviceSink, String> {
 /// instance) and its volume, and keeps the other programs from using the card.
 #[cfg(target_os = "linux")]
 fn open_sound_server() -> Option<MixerDeviceSink> {
+    use std::time::{Duration, Instant};
+
     use rodio::DeviceTrait as _;
     use rodio::cpal::{BufferSize, traits::HostTrait as _};
 
@@ -31,10 +33,17 @@ fn open_sound_server() -> Option<MixerDeviceSink> {
         let device = devices
             .iter()
             .find(|device| device.id().is_ok_and(|id| id.id() == name))?;
+        let opened = Instant::now();
         DeviceSinkBuilder::from_device(device.clone())
             .and_then(|builder| {
                 builder
                     .with_buffer_size(BufferSize::Fixed(BUFFER))
+                    .with_error_callback(move |e| {
+                        // The plugin fails until the server tells its latency.
+                        if opened.elapsed() > Duration::from_secs(1) {
+                            eprintln!("sound output: {e}");
+                        }
+                    })
                     .open_stream()
             })
             .ok()

@@ -60,8 +60,9 @@ pub fn draw(skin: &Skin, view: &EqualizerView) -> Canvas {
     let mut canvas = Canvas::new(layout::WIDTH, layout::HEIGHT);
     skin.draw(&mut canvas, sprites::BACKGROUND, 0, 0);
     skin.draw(&mut canvas, sprites::TITLE.get(view.focused), 0, 0);
-    let close = sprites::CLOSE.get(is_pressed(Widget::Close));
-    skin.draw(&mut canvas, close, 264, 3);
+    if is_pressed(Widget::Close) {
+        skin.draw(&mut canvas, sprites::CLOSE.pressed, 264, 3);
+    }
     if is_pressed(Widget::Shade) {
         skin.draw(&mut canvas, sprites::SHADE_PRESSED, 254, 3);
     }
@@ -95,31 +96,49 @@ fn draw_graph(canvas: &mut Canvas, skin: &Skin, view: &EqualizerView) {
     let place = layout::EQ_GRAPH;
     skin.draw(canvas, sprites::GRAPH, place.x, place.y);
     let line = |gain: f32| offset(1.0 - gain_to_slider(gain), place.h - 1);
-    let y = place.y + line(view.preamp);
+    // Upside down, as in Winamp: a higher preamp lowers the line.
+    let y = place.y + line(-view.preamp);
     skin.draw(canvas, sprites::PREAMP_LINE, place.x, y);
 
     let step = (place.w - 5) as f32 / (BANDS - 1) as f32;
+    let bends = bends(&view.bands);
     let mut previous = line(view.bands[0]);
     for dx in 0..place.w - 4 {
-        let y = line(curve(&view.bands, dx as f32 / step));
+        let y = line(curve(&view.bands, &bends, dx as f32 / step));
         let (top, bottom) = (y.min(previous), y.max(previous));
         for line in top..=bottom {
             let pixel = Rect::new(place.x + 2 + dx, place.y + line, 1, 1);
-            canvas.fill(pixel, skin.graph_color(line));
+            if let Some(color) = skin.graph_color(line) {
+                canvas.fill(pixel, color);
+            }
         }
         previous = y;
     }
 }
 
-/// Smooth curve through the bands (Catmull-Rom).
-fn curve(bands: &[f32; BANDS], at: f32) -> f32 {
+/// Second derivatives of the natural cubic spline through the bands: it is straight at both ends.
+fn bends(bands: &[f32; BANDS]) -> [f32; BANDS] {
+    let mut bends = [0.0; BANDS];
+    let mut factors = [0.0; BANDS];
+    for i in 1..BANDS - 1 {
+        let pivot = 4.0 - factors[i - 1];
+        let bend = 6.0 * (bands[i - 1] - 2.0 * bands[i] + bands[i + 1]);
+        factors[i] = 1.0 / pivot;
+        bends[i] = (bend - bends[i - 1]) / pivot;
+    }
+    for i in (1..BANDS - 1).rev() {
+        bends[i] -= factors[i] * bends[i + 1];
+    }
+    bends
+}
+
+fn curve(bands: &[f32; BANDS], bends: &[f32; BANDS], at: f32) -> f32 {
     let i = (at as usize).min(BANDS - 2);
-    let t = at - i as f32;
-    let point = |i: isize| bands[i.clamp(0, BANDS as isize - 1) as usize];
-    let i = i as isize;
-    let (a, b, c, d) = (point(i - 1), point(i), point(i + 1), point(i + 2));
+    let right = at - i as f32;
+    let left = 1.0 - right;
+    let bend = |t: f32| (t * t * t - t) / 6.0;
     let value =
-        b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)));
+        left * bands[i] + right * bands[i + 1] + bend(left) * bends[i] + bend(right) * bends[i + 1];
     value.clamp(-MAX_GAIN, MAX_GAIN)
 }
 
@@ -138,8 +157,9 @@ mod tests {
     fn curve_goes_through_the_bands() {
         let mut bands = [0.0; BANDS];
         bands[3] = 6.0;
-        assert_eq!(curve(&bands, 3.0), 6.0);
-        assert_eq!(curve(&bands, 9.0), 0.0);
-        assert!(curve(&bands, 2.5) > 0.0);
+        let bends = bends(&bands);
+        assert_eq!(curve(&bands, &bends, 3.0), 6.0);
+        assert_eq!(curve(&bands, &bends, 9.0), 0.0);
+        assert!(curve(&bands, &bends, 2.5) > 0.0);
     }
 }

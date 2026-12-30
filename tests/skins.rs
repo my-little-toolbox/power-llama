@@ -120,6 +120,48 @@ fn bitmaps_of_any_size_are_drawn() {
 }
 
 #[test]
+fn reads_text_files_in_utf16() {
+    let text = "[Text]\r\nNormal=#112233\r\n";
+    for (mark, bytes) in [
+        ([0xff, 0xfe], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+        ([0xfe, 0xff], u16::to_be_bytes),
+    ] {
+        let mut file = mark.to_vec();
+        file.extend(text.encode_utf16().flat_map(bytes));
+        let skin = archive(&[("main.bmp", &bmp(275, 116)), ("pledit.txt", &file)]);
+        let skin = Skin::from_bytes(&skin).unwrap();
+        assert_eq!(skin.playlist.normal, [0x11, 0x22, 0x33, 255]);
+    }
+}
+
+#[test]
+fn title_buttons_at_rest_come_from_the_title_bar() {
+    // Only the title bars are red, not the buttons on their left.
+    let mut picture = image::RgbImage::new(344, 87);
+    for (x, _, pixel) in picture.enumerate_pixels_mut() {
+        if x >= 27 {
+            *pixel = image::Rgb(RED);
+        }
+    }
+    let mut bytes = Cursor::new(Vec::new());
+    picture
+        .write_to(&mut bytes, image::ImageFormat::Bmp)
+        .unwrap();
+    let skin = Skin::from_bytes(&archive(&[("titlebar.bmp", bytes.get_ref())])).unwrap();
+    for x in [10, 248, 258, 268] {
+        assert_eq!(pixel(&skin, x, 7), [200, 10, 20, 255]);
+    }
+}
+
+#[test]
+fn a_font_too_narrow_leaves_no_hole() {
+    let skin = Skin::from_bytes(&archive(&[("text.bmp", &bmp(150, 18))])).unwrap();
+    for x in 111..265 {
+        assert_eq!(pixel(&skin, x, 30)[3], 255, "{x}");
+    }
+}
+
+#[test]
 fn refuses_other_files() {
     assert!(matches!(
         Skin::from_bytes(b"not a zip"),
