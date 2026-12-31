@@ -408,6 +408,22 @@ impl Folders {
         }
         Ok(target)
     }
+
+    /// Writes a skin with the others. One that is already there is not written again, and another one with the
+    /// same name stays.
+    pub fn add_skin(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+        let folder = self.skins();
+        let mut path = folder.join(format!("{name}.wsz"));
+        for number in 2.. {
+            match fs::read(&path) {
+                Ok(known) if known == bytes => return Ok(path),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+                _ => path = folder.join(format!("{name} ({number}).wsz")),
+            }
+        }
+        write_atomically(&path, bytes)?;
+        Ok(path)
+    }
 }
 
 impl Default for Folders {
@@ -427,6 +443,26 @@ pub const SAVE_DELAY: Duration = Duration::from_secs(2);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_skin_never_replaces_another_one() {
+        let data = std::env::temp_dir().join(format!("power-llama-skin-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&data);
+        let folders = Folders {
+            config: data.clone(),
+            data: data.clone(),
+        };
+        let add = |bytes: &[u8]| {
+            let path = folders.add_skin("v1.2 blue", bytes).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+            path.file_name().unwrap().to_string_lossy().into_owned()
+        };
+        assert_eq!(add(b"one"), "v1.2 blue.wsz");
+        assert_eq!(add(b"two"), "v1.2 blue (2).wsz");
+        assert_eq!(add(b"one"), "v1.2 blue.wsz");
+        assert_eq!(add(b"two"), "v1.2 blue (2).wsz");
+        let _ = fs::remove_dir_all(&data);
+    }
 
     #[test]
     fn survives_a_round_trip_and_a_bad_file() {

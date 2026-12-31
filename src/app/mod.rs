@@ -10,6 +10,7 @@ mod files;
 mod fonts;
 mod info;
 mod input;
+mod install;
 mod menu;
 mod offer;
 mod plugin_page;
@@ -44,12 +45,13 @@ use crate::audio::{Engine, Event, Next, bank, decoders};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
+use crate::link::is_link;
 use crate::media::Controls;
 use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
-use crate::plugins::package::is_plugin;
+use crate::plugins::package::{Description, is_plugin};
 use crate::plugins::{self, Plugins};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
@@ -99,6 +101,7 @@ pub fn run(request: Request, instance: Instance) -> eframe::Result {
         let app = splash::Program::new(&context.egui_ctx, folders, config, (request, instance));
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
+    crate::desktop::listen();
     eframe::run_native(APP_ID, options, Box::new(create))
 }
 
@@ -159,6 +162,9 @@ struct App {
     visuals: Option<visuals::Visuals>,
     /// The effects of that window. None: nothing tells that it exists.
     scenes: Vec<Scene>,
+    /// About a link.
+    question: Option<install::Question>,
+    downloads: Vec<install::Download>,
     /// Those of the plugins, for the sound.
     sound_effects: Vec<sound_effects::Known>,
     /// Of the closed windows, until OpenGL can free them.
@@ -280,6 +286,8 @@ impl App {
             visualizer: Visualizer::default(),
             visuals: None,
             scenes: Vec::new(),
+            question: None,
+            downloads: Vec::new(),
             sound_effects: Vec::new(),
             old_renderers: Vec::new(),
             active: Panel::Main,
@@ -360,7 +368,9 @@ impl App {
                     .format("display-cannot-load-skin", &[("error", &e.to_string())]),
             );
         }
-        let is_music = |path: &PathBuf| !config::is_skin(path) && !is_plugin(path);
+        let is_music = |path: &PathBuf| {
+            !config::is_skin(path) && !is_plugin(path) && !is_link(path.as_os_str())
+        };
         let replaces = |path: &PathBuf| !request.add && is_music(path);
         if !request.paths().iter().any(replaces) {
             app.add(&[app.folders.playlist_file()]);
@@ -821,16 +831,21 @@ impl App {
     /// Installs the plugins among the files that were opened, and returns the others.
     fn install_plugins(&mut self, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
         for path in paths.extract_if(.., |path| is_plugin(path)) {
-            match self.plugins.add_file(&path) {
-                Ok(plugin) => {
-                    self.config.plugins_off.remove(&plugin.id);
-                    let name = plugin.texts(&self.i18n.code()).name;
-                    self.show(self.i18n.format("display-plugin", &[("name", &name)]));
-                }
-                Err(error) => self.show_plugin_error(error),
-            }
+            let added = self.plugins.add_file(&path);
+            self.plugin_added(added);
         }
         paths
+    }
+
+    fn plugin_added(&mut self, added: Result<Description, plugins::Error>) {
+        match added {
+            Ok(plugin) => {
+                self.config.plugins_off.remove(&plugin.id);
+                let name = plugin.texts(&self.i18n.code()).name;
+                self.show(self.i18n.format("display-plugin", &[("name", &name)]));
+            }
+            Err(error) => self.show_plugin_error(error),
+        }
     }
 
     fn show_plugin_error(&mut self, error: plugins::Error) {

@@ -54,11 +54,12 @@ starting, and correct it in the same pull request when it is wrong.
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/translations.rs` | downloads the languages of [power-llama/i18n](https://github.com/power-llama/i18n), and checks them |
 | `src/plugins/` | what is added on demand from [power-llama/plugins](https://github.com/power-llama/plugins): `package.rs` reads a plugin, `catalog.rs` the list of those that exist, `machine.rs` runs their code (WebAssembly); `src/app/plugin_page.rs` is their page in the preferences, `src/app/sound_effects.rs` that of the effects applied to the sound, and `src/app/offer.rs` offers the one that a file needs |
+| `src/link.rs` | reads the `power-llama://` links of websites, says which are ours, and downloads what they give; `src/app/install.rs` asks before the others |
 | `src/instance.rs` | keeps a single player: the others give it their command line |
 | `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
 | `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
 | `src/shortcuts/` | global shortcuts: `keys.rs` reads and writes keys, `direct.rs` asks X11, Windows or macOS for them, `portal.rs` a Wayland desktop |
-| `src/desktop/` | tells the desktop which files the program opens: `linux.rs` adds the AppImage to the applications menu, with its icon and its types; `windows.rs` writes in the registry |
+| `src/desktop/` | tells the desktop which files the program opens: `linux.rs` adds the AppImage to the applications menu, with its icon and its types; `windows.rs` writes in the registry; `macos.rs` receives what the system opens, that `Info.plist` declares |
 | `src/update/` | looks for a release, checks it and installs it |
 
 - `skin/` and `render/` do not depend on egui: they are tested without a screen.

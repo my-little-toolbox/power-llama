@@ -106,6 +106,7 @@ impl App {
         self.show_editor(ctx);
         self.show_address(ctx);
         self.show_offer(ctx);
+        self.show_question(ctx);
         self.show_search(ctx);
         self.show_source(ctx);
         self.show_browser(ctx);

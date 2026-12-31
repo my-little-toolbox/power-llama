@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Written in the application by package.sh, with the version in the place of VERSION. It tells
-     what plugins are, for their name and their icon, but not that the program opens them: macOS gives files in a
-     way that it does not listen to yet. -->
+     which files the program opens, what plugins and skins are, and that it opens the links of websites:
+     src/desktop/macos.rs receives them. The files that only plugins play are not there: this cannot change. -->
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
@@ -21,6 +21,95 @@
     <string>VERSION</string>
     <key>CFBundleVersion</key>
     <string>VERSION</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>io.github.my-little-toolbox.power-llama.link</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>power-llama</string>
+            </array>
+        </dict>
+    </array>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio file or playlist</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>mp3</string>
+                <string>flac</string>
+                <string>ogg</string>
+                <string>oga</string>
+                <string>wav</string>
+                <string>wave</string>
+                <string>m4a</string>
+                <string>m4b</string>
+                <string>mp4</string>
+                <string>aac</string>
+                <string>aif</string>
+                <string>aiff</string>
+                <string>mp2</string>
+                <string>mp1</string>
+                <string>opus</string>
+                <string>m3u8</string>
+                <string>m3u</string>
+                <string>pls</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Winamp skin</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Default</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.my-little-toolbox.power-llama.skin</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Power Llama plugin</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.my-little-toolbox.power-llama.plugin</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.my-little-toolbox.power-llama.skin</string>
+            <key>UTTypeDescription</key>
+            <string>Winamp skin</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>wsz</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>UTExportedTypeDeclarations</key>
     <array>
         <dict>
