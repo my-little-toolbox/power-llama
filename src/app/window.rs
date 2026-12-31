@@ -18,6 +18,10 @@ const MARGIN: f32 = 10.0;
 const FONT_SIZE: f32 = 12.0;
 /// Height of a line of a list.
 const ROW: f32 = 17.0;
+/// Of a list that a button opens, at most.
+const CHOICES_HEIGHT: f32 = 260.0;
+/// Room for the one of a list, which is above its lines.
+const SCROLL_BAR: f32 = 12.0;
 /// Around the text of a button.
 const PADDING: f32 = 10.0;
 
@@ -63,9 +67,8 @@ impl App {
 }
 
 impl Look {
-    fn apply(&self, ui: &mut egui::Ui) {
+    fn apply(&self, visuals: &mut egui::Visuals) {
         let colors = &self.colors;
-        let visuals = ui.visuals_mut();
         let text = color(colors.window_fg);
         visuals.override_text_color = Some(text);
         visuals.hyperlink_color = text;
@@ -77,9 +80,11 @@ impl Look {
             &mut widgets.inactive,
             &mut widgets.hovered,
             &mut widgets.active,
+            &mut widgets.open,
         ] {
             widget.corner_radius = CornerRadius::ZERO;
             widget.bg_fill = color(colors.item_bg);
+            widget.weak_bg_fill = widget.bg_fill;
             widget.bg_stroke = Stroke::new(1.0, color(colors.divider));
             widget.fg_stroke.color = color(colors.item_fg);
         }
@@ -143,6 +148,49 @@ impl Look {
 }
 
 impl Look {
+    /// A button that opens a list, to choose one of `choices` by its name. Returns whether another one
+    /// was chosen.
+    pub fn choose<T: Clone + PartialEq>(
+        &self,
+        ui: &mut egui::Ui,
+        id: &str,
+        width: f32,
+        choices: &[(T, String)],
+        chosen: &mut T,
+    ) -> bool {
+        let before = chosen.clone();
+        let name = choices.iter().find(|(choice, _)| *choice == before);
+        let name = name.map_or("", |(_, name)| name.as_str());
+        let colors = self.colors;
+        let look = self.clone();
+        let style = move |style: &mut egui::Style| {
+            let visuals = &mut style.visuals;
+            look.apply(visuals);
+            visuals.window_fill = color(colors.item_bg);
+            visuals.window_stroke = Stroke::new(1.0, color(colors.divider));
+            visuals.menu_corner_radius = CornerRadius::ZERO;
+            visuals.popup_shadow = egui::Shadow::NONE;
+        };
+        egui::ComboBox::from_id_salt(id)
+            .width(width)
+            .height(CHOICES_HEIGHT)
+            .truncate()
+            .selected_text(name)
+            .popup_style(style.into())
+            .show_ui(ui, |ui| {
+                for (choice, name) in choices {
+                    let text_color = if *choice == before {
+                        self.colors.selected_fg
+                    } else {
+                        self.colors.item_fg
+                    };
+                    let name = egui::RichText::new(name).color(color(text_color));
+                    ui.selectable_value(chosen, choice.clone(), name);
+                }
+            });
+        *chosen != before
+    }
+
     /// A list of `count` lines, of which only those on the screen are asked for. `reveal` scrolls to
     /// the selected one, once. Returns the line under the mouse button, and whether it is a double
     /// click.
@@ -154,6 +202,20 @@ impl Look {
         selected: usize,
         reveal: &mut bool,
         text: impl Fn(usize) -> String,
+    ) -> Option<(usize, bool)> {
+        let text = |row| (text(row), String::new());
+        self.detailed_list(ui, place, count, selected, reveal, text)
+    }
+
+    /// The same, with a second text at the right of each line, which is never cut.
+    pub fn detailed_list(
+        &self,
+        ui: &mut egui::Ui,
+        place: Rect,
+        count: usize,
+        selected: usize,
+        reveal: &mut bool,
+        text: impl Fn(usize) -> (String, String),
     ) -> Option<(usize, bool)> {
         let colors = &self.colors;
         ui.painter()
@@ -188,8 +250,18 @@ impl Look {
                     }
                     let at = Pos2::new(place.left() + 5.0, place.center().y);
                     let font = FontId::proportional(FONT_SIZE);
-                    let painter = ui.painter().with_clip_rect(place.intersect(ui.clip_rect()));
-                    painter.text(at, Align2::LEFT_CENTER, text(row), font, color(text_color));
+                    let (text, details) = text(row);
+                    let text_color = color(text_color);
+                    let mut room = place.intersect(ui.clip_rect());
+                    if !details.is_empty() {
+                        let end = Pos2::new(place.right() - SCROLL_BAR, place.center().y);
+                        let align = Align2::RIGHT_CENTER;
+                        let painter = ui.painter().with_clip_rect(room);
+                        let details = painter.text(end, align, details, font.clone(), text_color);
+                        room.max.x = details.left() - PADDING;
+                    }
+                    let painter = ui.painter().with_clip_rect(room);
+                    painter.text(at, Align2::LEFT_CENTER, text, font, text_color);
                     if response.is_pointer_button_down_on() || response.clicked() {
                         clicked = Some((row, response.double_clicked()));
                     }
@@ -218,7 +290,7 @@ pub fn show(
         let inside = egui::UiBuilder::new().max_rect(frame.content.shrink(MARGIN));
         let mut inside = ui.new_child(inside);
         inside.set_clip_rect(frame.content);
-        look.apply(&mut inside);
+        look.apply(inside.visuals_mut());
         add(&mut inside);
         !frame.closed
             && ui.input(|input| {

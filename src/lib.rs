@@ -7,6 +7,7 @@ pub mod config;
 pub mod desktop;
 pub mod i18n;
 pub mod playlist;
+pub mod radios;
 pub mod render;
 pub mod skin;
 pub mod update;

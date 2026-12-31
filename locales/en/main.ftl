@@ -5,6 +5,7 @@ menu-back = Back
 menu-open-files = Play files...
 menu-open-folder = Play folder...
 menu-open-address = Play address...
+menu-radios = Radios...
 menu-file-info = File info...
 menu-main-window = Main window
 menu-equalizer = Equalizer
@@ -208,6 +209,56 @@ address-text = Address of a radio or of a file:
 address-wrong = This is not an http or https address.
 address-play = Play
 address-add = Add
+
+# Directory of radios
+radios-title = Radios
+radios-name = Name of a radio (empty: the most popular ones):
+radios-all-genres = All genres
+radios-all-countries = All countries
+radios-play = Play
+radios-add = Add
+radios-again = Try again
+radios-searching = Searching...
+radios-failed = The directory does not answer
+radios-found = { $count ->
+    [one] { $count } radio
+   *[other] { $count } radios
+}
+
+# Genres of the radios
+genre-pop = Pop
+genre-rock = Rock
+genre-metal = Metal
+genre-punk = Punk
+genre-indie = Indie
+genre-electro = Electro
+genre-house = House
+genre-techno = Techno
+genre-dance = Dance
+genre-disco = Disco
+genre-hiphop = Hip hop
+genre-rap = Rap
+genre-rnb = R&B
+genre-soul = Soul
+genre-funk = Funk
+genre-jazz = Jazz
+genre-blues = Blues
+genre-classical = Classical
+genre-country = Country
+genre-folk = Folk
+genre-reggae = Reggae
+genre-latin = Latin
+genre-chill = Chillout
+genre-ambient = Ambient
+genre-oldies = Oldies
+genre-seventies = 1970s
+genre-eighties = 1980s
+genre-nineties = 1990s
+genre-noughties = 2000s
+genre-news = News
+genre-talk = Talk
+genre-sport = Sport
+genre-christian = Christian
 
 # The playlist as a web page
 html-summary = { $count ->
