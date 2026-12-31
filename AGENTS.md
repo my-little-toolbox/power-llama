@@ -52,6 +52,9 @@ Texts drawn on skins are not translated.
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
+On GitHub, pull requests are only checked on Linux x86_64. ARM, Windows and macOS wait for the merge into
+`develop` or `master`: for code of these systems, run `gh workflow run ci.yml --ref BRANCH` before.
+
 To see the interface without disturbing the desktop, run it in `Xvfb` with a window manager and a
 `HOME` of its own, and `volume = 0.0` in its `config.toml`.
 
