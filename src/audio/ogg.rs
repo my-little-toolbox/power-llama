@@ -1,7 +1,10 @@
-//! Opus and Speex, in Ogg files. rodio reads the other sounds of this container.
+//! Opus, and the formats of plugins, in Ogg files. rodio reads the other sounds of this container.
 
 mod codec;
 mod pages;
+
+#[cfg(test)]
+pub use pages::page;
 
 use std::collections::VecDeque;
 use std::io::{Read, Seek};
@@ -10,10 +13,11 @@ use std::time::Duration;
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
+use super::replay::{BLOCK, Performer, Replay};
 use codec::Codec;
 use pages::{Page, Pages};
 
-/// Time that decoders need to be exact again after seeking. Opus asks for 80 ms, Speex needs more.
+/// Time that decoders need to be exact again after seeking. Opus asks for 80 ms, others need more.
 const PREROLL: Duration = Duration::from_millis(400);
 
 /// Below this size, pages are read one after another to find a time.
@@ -63,7 +67,7 @@ impl<R: Read + Seek> Ogg<R> {
 
     /// Whether it is for this decoder, from its first packet.
     pub fn knows(header: &[u8]) -> bool {
-        Codec::new(header).is_some()
+        Codec::knows(header)
     }
 
     /// A sound that comes from the network, and does not say when it ends.
@@ -187,10 +191,38 @@ impl<R: Read + Seek> Ogg<R> {
         let start = self.time;
         let frames = self.block.len() / channels;
         self.time += frames as i64;
-        let within = |time: i64| (time - start).clamp(0, frames as i64) as usize * channels;
+        let within =
+            |time: i64| time.saturating_sub(start).clamp(0, frames as i64) as usize * channels;
         self.block.truncate(within(self.end.unwrap_or(i64::MAX)));
         self.at = within(self.from);
         Some(())
+    }
+}
+
+impl<R: Read + Seek + Send + 'static> Ogg<R> {
+    /// What plays it: a plugin decodes in a thread of its own.
+    pub fn into_source(self) -> Result<Box<dyn Source + Send>, String> {
+        if !self.codec.is_of_plugin() {
+            return Ok(Box::new(self));
+        }
+        let (channels, rate) = (self.codec.channels, self.codec.rate);
+        let length = self.end.map(|end| (end - self.first).max(0) as u64);
+        Ok(Box::new(Replay::new(self, channels, rate, length)?))
+    }
+}
+
+impl<R: Read + Seek + Send + 'static> Performer for Ogg<R> {
+    fn render(&mut self, block: &mut Vec<Sample>) {
+        let samples = BLOCK * usize::from(self.codec.channels.get());
+        block.extend(self.take(samples));
+    }
+
+    fn seek(&mut self, now: &dyn Fn() -> Option<u64>) -> Option<u64> {
+        let frame = now()?;
+        let seconds = frame as f64 / f64::from(self.codec.rate.get());
+        let position = Duration::try_from_secs_f64(seconds).ok()?;
+        self.try_seek(position).ok()?;
+        Some(frame)
     }
 }
 
@@ -248,7 +280,6 @@ mod tests {
     use std::io::Cursor;
 
     const OPUS: &[u8] = include_bytes!("../../tests/fixtures/sine.opus");
-    const SPEEX: &[u8] = include_bytes!("../../tests/fixtures/sine.spx");
     const VORBIS: &[u8] = include_bytes!("../../tests/fixtures/sine.ogg");
 
     fn open(data: &[u8]) -> Ogg<Cursor<&[u8]>> {
@@ -263,8 +294,8 @@ mod tests {
 
     #[test]
     fn seeks_to_the_exact_frame() {
-        for data in [OPUS, SPEEX] {
-            let mut ogg = open(data);
+        {
+            let mut ogg = open(OPUS);
             let rate = ogg.sample_rate().get() as usize;
             let all: Vec<f32> = ogg.by_ref().collect();
             for thousandths in [900, 0, 500, 1000, 250] {
@@ -281,7 +312,8 @@ mod tests {
 
     #[test]
     fn survives_damaged_files() {
-        for data in [OPUS, SPEEX] {
+        {
+            let data = OPUS;
             let length = open(data).count();
             for at in (0..data.len()).step_by(97) {
                 if let Some(Ok(ogg)) = Ogg::open(Cursor::new(&data[..at])) {

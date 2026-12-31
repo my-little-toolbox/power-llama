@@ -1,6 +1,6 @@
 ---
 name: backend
-description: How to work on what is behind the interface of Power Llama - audio engine, decoders and file formats, equalizer, ReplayGain, Internet streams, radios, playlists, tags, bookmarks, settings files. Use for any work in src/audio, src/playlist, src/radios.rs or src/config.rs, such as "add a format", "le son coupe", "a file does not play".
+description: How to work on what is behind the interface of Power Llama - audio engine, decoders and file formats, equalizer, ReplayGain, Internet streams, sources such as radios, playlists, tags, bookmarks, settings files. Use for any work in src/audio, src/playlist, src/sources.rs or src/config.rs, such as "add a format", "le son coupe", "a file does not play".
 ---
 
 # Behind the interface
@@ -15,13 +15,13 @@ comes to read it.
 | the interface | no: a file on a slow disk would freeze the windows |
 | the sound card (`Chain`, and every `Source` it reads) | **never**: no file, no network, no lock that someone may hold for long, as little memory taken as possible |
 | `audio` (`Worker`, `src/audio/mod.rs`) | a little: it opens and seeks |
-| one for each stream, reading of tags, radios | yes, with a limit of time |
+| one for each stream, reading of tags, sources | yes, with a limit of time |
 
 - `Engine` sends commands and receives events. Each event has the number of its session: those of a file that
   is no longer playing are ignored. Keep this for any new event.
 - Values that the sound reads at each moment are atomics in `chain::Shared`.
-- What takes long while the sound plays (seeking in a module) goes to another thread, and gives silence
-  meanwhile: `Seeking`, in `replay.rs`.
+- What takes long while the sound plays, and all that the code of a plugin does, goes to another thread, which gives
+  silence when it is late: `Replay`, in `replay.rs`.
 
 ## Files come from anywhere
 
@@ -31,17 +31,30 @@ title says why.
 
 ## A new format
 
-1. The decoder: rodio when it has it; notes to compute, a `Performer` (`replay.rs`); otherwise a `Source`. In
-   Rust, with a license that suits MIT, and nothing to install (skill `upgrade`).
+First: do most people need it? Otherwise it is a plugin, in
+[power-llama/plugins](https://github.com/power-llama/plugins), whose README has the interface: nothing changes here. To try it,
+see the skill `updater`. In the program:
+
+1. The decoder: rodio when it has it; otherwise a `Source`. In Rust, with a license that suits MIT, and nothing to
+   install (skill `upgrade`).
 2. `open`, in `src/audio/mod.rs`, and `EXTENSIONS`: the file dialogs and Windows read this list.
 3. Its type in `packaging/linux/power-llama.desktop`, which does not read it.
 4. Its duration and tags: `src/playlist/metadata.rs`, `tags.rs`.
 5. A gap at its start or its end: `trim.rs`. ReplayGain: `gain.rs`.
-6. A fixture of a second in `tests/fixtures`: `sine.*`, made by ffmpeg, or a tune composed for the test. Never
+6. A fixture of a second in `tests/fixtures`: `sine.*`, made by ffmpeg. Never
    someone's music. `decodes_every_format` counts them.
 7. `[profile.dev.package...]` with `opt-level = 3` in `Cargo.toml`, or it stutters with `cargo run`.
 
-Read #162 first: some formats are to become plugins.
+## The code of plugins
+
+`plugins::machine` runs it, and `decoders.rs` calls it. Whatever it does, the player goes on: each call has a limit of time,
+and after an error the plugin is not called again. What it answers is not trusted: places in its memory, sizes, rates and
+samples are checked. A function that plugins did not have before needs a new `INTERFACE` (`src/plugins/package.rs`), and a
+word in the README there.
+
+`sources.rs` calls those that find things on the Internet. They never reach it: each answer is what to ask next, or a list. The
+program refuses any server that the description does not name, and follows no redirection. `docs/sources.md` says how accounts
+would fit in, for online storage.
 
 ## Network
 

@@ -10,7 +10,9 @@ use super::browser::moved;
 use super::command::Command;
 use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
+use super::plugin_page;
 use super::window::{self, Look, Window};
+use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
@@ -44,10 +46,11 @@ pub enum Page {
     Display,
     Skins,
     Visualizer,
+    Plugins,
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 11] = [
+const PAGES: [(Page, usize, &str); 12] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -59,6 +62,7 @@ const PAGES: [(Page, usize, &str); 11] = [
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
     (Page::Visualizer, 1, "menu-visualizer"),
+    (Page::Plugins, 0, "prefs-plugins"),
 ];
 
 pub struct Preferences {
@@ -72,6 +76,7 @@ pub struct Preferences {
     downloading: bool,
     /// The global shortcut whose keys are being chosen.
     choosing: Option<&'static str>,
+    plugins: plugin_page::State,
 }
 
 impl Preferences {
@@ -220,6 +225,7 @@ impl App {
             outputs,
             lists: self.preference_lists(),
             choosing: None,
+            plugins: plugin_page::State::default(),
         });
     }
 
@@ -240,9 +246,14 @@ impl App {
             if std::mem::replace(&mut state.downloading, downloading) && !downloading {
                 state.lists.languages = self.languages();
             }
-            let pages = PAGES.iter();
+            // The page of what only a plugin uses leaves with it.
+            let with_bank = decoders::use_a_bank();
+            let pages: Vec<_> = PAGES
+                .iter()
+                .filter(|(page, ..)| *page != Page::Midi || with_bank)
+                .collect();
             let mut row = pages
-                .clone()
+                .iter()
                 .position(|(page, ..)| *page == state.page)
                 .unwrap_or(0);
             let busy = state.is_choosing()
@@ -250,8 +261,9 @@ impl App {
                 || egui::Popup::is_any_open(ui.ctx());
             for key in [Key::ArrowUp, Key::ArrowDown] {
                 if !busy
+                    && !state.plugins.has_keys
                     && ui.input_mut(|input| input.consume_key(Modifiers::NONE, key))
-                    && let Some(target) = moved(key, row, PAGES.len())
+                    && let Some(target) = moved(key, row, pages.len())
                 {
                     row = target;
                     state.reveal = true;
@@ -260,15 +272,18 @@ impl App {
             let area = ui.available_rect_before_wrap();
             let tree = Rect::from_min_size(area.min, Vec2::new(TREE, area.height()));
             let name = |row: usize| {
-                let (_, depth, key) = PAGES[row];
+                let (_, depth, key) = *pages[row];
                 format!("{}{}", "      ".repeat(depth), self.i18n.text(key))
             };
             let mut tree_ui = ui.new_child(egui::UiBuilder::new().max_rect(tree));
             let reveal = &mut state.reveal;
-            let clicked = look.list(&mut tree_ui, tree, PAGES.len(), row, reveal, name);
-            let page = PAGES[clicked.map_or(row, |(row, _)| row)].0;
+            let clicked = look.list(&mut tree_ui, tree, pages.len(), row, reveal, name);
+            let page = pages[clicked.map_or(row, |(row, _)| row)].0;
             if page != state.page || !ui.input(|input| input.focused) {
                 state.choosing = None;
+            }
+            if clicked.is_some() || page != Page::Plugins {
+                state.plugins.has_keys = false;
             }
             state.page = page;
 
@@ -280,6 +295,11 @@ impl App {
             if state.page == Page::Shortcuts {
                 let choosing = &mut state.choosing;
                 self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                return;
+            }
+            if state.page == Page::Plugins {
+                let plugins = &mut state.plugins;
+                self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
                 return;
             }
             let mut form = Form {
@@ -313,14 +333,15 @@ impl App {
                 choices.extend(known.map(|(code, name)| (Some(code), name)));
                 let command = Command::SetLanguage;
                 form.choose("prefs-language", &choices, &config.language, command);
-                if let Some(error) = self.translations.error() {
-                    let (key, detail) = error.message();
-                    let error = self.i18n.format(key, &[("detail", &detail)]);
-                    form.ui.label(error);
-                    let again = Command::SetLanguage(config.language.clone());
-                    form.button("radios-again", again);
-                }
                 form.button("prefs-languages-folder", Command::OpenLanguagesFolder);
+                let command = Command::ToggleAutoUpdateTranslations;
+                let on = config.auto_update_translations;
+                form.check("prefs-auto-update-translations", on, command);
+                form.button("prefs-check-translations", Command::CheckTranslations);
+                if let Some((key, detail)) = self.translations.message() {
+                    let message = self.i18n.format(key, &[("detail", &detail)]);
+                    form.ui.label(message);
+                }
                 form.space();
                 let command = Command::ToggleAutoUpdate;
                 form.check("prefs-auto-update", config.auto_update, command);
@@ -345,6 +366,8 @@ impl App {
             }
             // Not a form: `App::shortcuts_page`.
             Page::Shortcuts => {}
+            // The same: `App::plugins_page`.
+            Page::Plugins => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {
                     0 => text("prefs-crossfade-off"),
@@ -528,8 +551,10 @@ impl App {
         let (thin, peaks) = (!now.thin, !now.peaks);
         form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
         form.check("menu-bars-peaks", now.peaks, set(Options { peaks, ..now }));
-        let command = Command::ToggleSceneChanges;
-        form.check("prefs-scenes-auto", config.visuals.auto, command);
+        if !self.scenes.is_empty() {
+            let command = Command::ToggleSceneChanges;
+            form.check("prefs-scenes-auto", config.visuals.auto, command);
+        }
     }
 }
 

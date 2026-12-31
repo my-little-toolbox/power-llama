@@ -180,3 +180,19 @@ fn checksum(sum: u32, data: &[u8]) -> u32 {
         (sum << 8) ^ SUMS[usize::from((sum >> 24) as u8 ^ byte)]
     })
 }
+
+/// A page with short packets, for tests.
+#[cfg(test)]
+pub fn page(flags: u8, granule: i64, number: u32, packets: &[&[u8]]) -> Vec<u8> {
+    let mut page = [MAGIC, &[0, flags]].concat();
+    page.extend(granule.to_le_bytes());
+    page.extend(1_u32.to_le_bytes());
+    page.extend(number.to_le_bytes());
+    page.extend([0; 4]);
+    page.push(packets.len() as u8);
+    page.extend(packets.iter().map(|packet| packet.len() as u8));
+    page.extend(packets.concat());
+    let sum = checksum(0, &page).to_le_bytes();
+    page[22..26].copy_from_slice(&sum);
+    page
+}

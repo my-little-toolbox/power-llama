@@ -18,9 +18,10 @@ use super::window::{self, Window};
 use super::{APP_ID, App, NAME, Panel, surface};
 use crate::render::main_window::Playback;
 use crate::skin::GenericColors;
-use crate::visuals::renderer::{Frame, Renderer, Target};
+use crate::visuals::effects::{self, Scene};
+use crate::visuals::renderer::{Error, Frame, Renderer, Target};
 use crate::visuals::sound::{SIZE as SAMPLES, Sound};
-use crate::visuals::{Director, Scene};
+use crate::visuals::{self, Director};
 
 const SIZE: Vec2 = Vec2::new(640.0, 400.0);
 const SMALLEST: Vec2 = Vec2::new(160.0, 100.0);
@@ -38,6 +39,8 @@ enum Event {
     Menu(Option<Pos2>),
     FullScreen,
     Close,
+    /// This scene cannot be drawn, but others can.
+    Broken(Scene),
     Failed(String),
 }
 
@@ -171,7 +174,7 @@ impl Stage {
     }
 
     fn draw(&mut self, gl: &glow::Context, frame: Option<&Frame>, to: Target) {
-        let mut draw = || {
+        let mut draw = || -> Result<(), Error> {
             let renderer = match &mut self.renderer {
                 Some(renderer) => renderer,
                 None => self.renderer.insert(Renderer::new(gl)?),
@@ -181,7 +184,11 @@ impl Stage {
         if let Err(error) = draw() {
             // SAFETY: that of egui, which draws the rest there.
             unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, to.framebuffer) };
-            self.events.push(Event::Failed(error));
+            let event = match error {
+                Error::Scene(scene, _) if self.director.leave_out(&scene) => Event::Broken(scene),
+                Error::Scene(_, error) | Error::All(error) => Event::Failed(error),
+            };
+            self.events.push(event);
         }
     }
 }
@@ -224,9 +231,14 @@ fn show(ui: &mut egui::Ui, stage: &Arc<Mutex<Stage>>) {
 impl App {
     fn open_visuals(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
+        let first = self.scene();
+        let Some(director) = first.and_then(|first| Director::new(self.scenes.clone(), &first))
+        else {
+            return;
+        };
         let stage = Stage {
             listen: Box::new(self.engine.listener()),
-            director: Director::new(self.config.visuals.scene),
+            director,
             auto: self.config.visuals.auto,
             playing: false,
             rate: 44100,
@@ -257,7 +269,7 @@ impl App {
             return;
         };
         let mut stage = lock(&visuals.stage);
-        self.config.visuals.scene = stage.director.scene();
+        self.config.visuals.scene = stage.director.scene().id.clone();
         if let Some(size) = stage.size {
             self.config.visuals.size = Some(size.into());
         }
@@ -273,16 +285,35 @@ impl App {
     }
 
     /// The one on the screen, or that comes when the window opens.
-    pub(super) fn scene(&self) -> Scene {
-        match &self.visuals {
-            Some(visuals) => lock(&visuals.stage).director.scene(),
-            None => self.config.visuals.scene,
+    /// `None`: no plugin has any.
+    pub(super) fn scene(&self) -> Option<Scene> {
+        if let Some(visuals) = &self.visuals {
+            return Some(lock(&visuals.stage).director.scene().clone());
+        }
+        let kept = &self.config.visuals.scene;
+        let kept = self.scenes.iter().find(|scene| scene.id == *kept);
+        kept.or(self.scenes.first()).cloned()
+    }
+
+    pub(super) fn step_scene(&mut self, ctx: &egui::Context, by: isize) {
+        let next = self.scene();
+        if let Some(next) = next.and_then(|scene| visuals::step(&self.scenes, &scene, by)) {
+            self.show_scene(ctx, next);
+        }
+    }
+
+    /// Takes the effects of the plugins that are installed.
+    pub(super) fn read_scenes(&mut self) {
+        self.scenes = effects::read(&self.plugins_in_use());
+        let window = self.visuals.as_ref();
+        if window.is_some_and(|w| !lock(&w.stage).director.replace(self.scenes.clone())) {
+            self.close_visuals();
         }
     }
 
     /// Opens the window too.
     pub(super) fn show_scene(&mut self, ctx: &egui::Context, scene: Scene) {
-        self.config.visuals.scene = scene;
+        self.config.visuals.scene = scene.id.clone();
         match &self.visuals {
             Some(visuals) => {
                 let mut stage = lock(&visuals.stage);
@@ -327,6 +358,10 @@ impl App {
                     self.close_visuals();
                     None
                 }
+                Event::Broken(broken) => {
+                    self.scenes.retain(|scene| *scene != broken);
+                    None
+                }
                 Event::Failed(error) => {
                     self.close_visuals();
                     let values = [("error", error.as_str())];
@@ -362,7 +397,10 @@ impl App {
                 renderer.destroy(gl);
             }
         }
-        let name = self.i18n.text(self.scene().key());
+        let Some(scene) = self.scene() else {
+            return;
+        };
+        let name = scene.name(&self.i18n.code()).to_owned();
         let title = format!("{name} - {NAME}");
         let Some(visuals) = &self.visuals else {
             return;

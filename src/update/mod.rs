@@ -1,5 +1,6 @@
 //! Looks for new versions in the releases of the repository, and installs them.
 
+pub mod files;
 pub mod install;
 pub mod release;
 

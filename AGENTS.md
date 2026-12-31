@@ -47,12 +47,13 @@ starting, and correct it in the same pull request when it is wrong.
 | --- | --- |
 | `src/skin/` | reads `.wsz` files; `sprites.rs` has the place of each element in the bitmaps; `builtin.rs` draws the default skin |
 | `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
-| `src/visuals/` | full screen visualizations: `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has an effect in each file (`origin` moves the picture before, `paint` adds light); no egui there either |
-| `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `gain.rs` applies ReplayGain to each file; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; `stream/` plays Internet addresses, each one from a thread that waits for the network and decodes; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
+| `src/visuals/` | full screen visualizations, whose effects are plugins: `effects.rs` reads them, `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has what all the effects share; no egui there either |
+| `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus, `decoders.rs` the formats of plugins, through `replay.rs`, with the sound banks of `bank.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `gain.rs` applies ReplayGain to each file; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; `stream/` plays Internet addresses, each one from a thread that waits for the network and decodes; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
-| `src/radios.rs` | asks a directory for radios, in threads of its own |
+| `src/sources.rs` | what plugins find on the Internet, such as radios: they say what to ask, it asks, only the servers that they name, in threads of its own; `src/app/source.rs` is their window |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/translations.rs` | downloads the languages of [power-llama/i18n](https://github.com/power-llama/i18n), and checks them |
+| `src/plugins/` | what is added on demand from [power-llama/plugins](https://github.com/power-llama/plugins): `package.rs` reads a plugin, `catalog.rs` the list of those that exist, `machine.rs` runs their code (WebAssembly); `src/app/plugin_page.rs` is their page in the preferences, and `src/app/offer.rs` offers the one that a file needs |
 | `src/instance.rs` | keeps a single player: the others give it their command line |
 | `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
 | `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
@@ -66,9 +67,9 @@ starting, and correct it in the same pull request when it is wrong.
 
 ## Translations
 
-Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). A test checks
-that they have the same keys and variables. The other languages are in
-[power-llama/i18n](https://github.com/power-llama/i18n), which checks its files against the English texts here. The program downloads
+The English texts are in `locales/en/main.ftl`
+([Fluent](https://projectfluent.org)). They are the source: all the translations, French too, are in
+[power-llama/i18n](https://github.com/power-llama/i18n), which checks its files against them. The program downloads
 them (`src/translations.rs`). Users can also add languages in their data folder (`de.ftl`).
 Texts drawn on skins are not translated.
 

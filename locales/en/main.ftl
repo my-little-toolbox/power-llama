@@ -5,7 +5,6 @@ menu-back = Back
 menu-open-files = Play files...
 menu-open-folder = Play folder...
 menu-open-address = Play address...
-menu-radios = Radios...
 menu-file-info = File info...
 menu-main-window = Main window
 menu-equalizer = Equalizer
@@ -41,14 +40,6 @@ menu-visuals = Visualization window
 menu-scenes = Effects of the window
 menu-full-screen = Full screen
 menu-scenes-auto = Change effect automatically
-scene-tunnel = Tunnel
-scene-kaleidoscope = Kaleidoscope
-scene-plasma = Plasma
-scene-spiral = Spiral
-scene-flames = Flames
-scene-stars = Stars
-scene-ripples = Ripples
-scene-sun = Sun
 menu-visualizer-spectrum = Spectrum analyzer
 menu-visualizer-oscilloscope = Oscilloscope
 menu-visualizer-meter = VU meter
@@ -119,7 +110,30 @@ prefs-title-scroll-bounce = Bouncing
 prefs-language = Language
 prefs-language-system = System language
 prefs-languages-folder = Add a language...
-prefs-auto-update = Update automatically
+prefs-auto-update-translations = Update the translations automatically
+prefs-check-translations = Check for new translations
+prefs-translations-new = The translation was updated.
+prefs-translations-current = The translation is up to date.
+prefs-auto-update = Update the program automatically
+prefs-plugins = Plugins
+prefs-auto-update-plugins = Update the plugins automatically
+prefs-plugins-updated = The plugins were updated.
+prefs-plugins-current = The plugins are up to date.
+prefs-plugins-loading = Looking for plugins...
+prefs-plugins-none = There is no plugin yet.
+prefs-plugin-installed = Installed
+prefs-plugin-off = Turned off
+prefs-plugin-unfit = Needs another version of Power Llama
+prefs-plugin-percent = { $percent }%
+prefs-plugin-use = Use this plugin
+prefs-plugin-remove = Remove
+prefs-plugin-failed = It could not be installed: { $error }
+prefs-plugin-formats = Plays: { $list }
+prefs-plugin-offers = Has: { $list }
+prefs-plugin-servers = Connects to: { $list }
+prefs-plugin-about = Version { $version }, { $size }, license { $license }
+prefs-size-kb = { $size } KB
+prefs-size-mb = { $size } MB
 prefs-shortcuts = Global shortcuts
 prefs-shortcuts-on = Keys that work while another program has the focus
 prefs-shortcuts-help = Click a shortcut, then press its keys. Delete removes them.
@@ -189,6 +203,10 @@ display-equalizer = EQ: { $band } { $gain } dB
 display-preamp = Preamp
 display-all-bands = All bands
 display-skin = Skin: { $name }
+display-plugin = Plugin installed: { $name }
+display-plugins-unfit = Turned off until an update: { $names }
+display-plugin-damaged = This plugin is damaged
+display-plugin-version = This plugin needs another version of Power Llama
 display-on = on
 display-off = off
 display-no-visuals = No visualizations: { $error }
@@ -210,6 +228,7 @@ display-no-undo = Nothing to undo in the playlist
 display-lost = the connection was lost
 display-empty-list = the playlist has no address
 display-hls = radios in HLS are not supported
+display-folders-unread = Some folders could not be read
 display-buffering = [Buffering: { $percent }%] { $title }
 display-auto = Automatic presets: { $state }
 display-preset-saved-no-auto = Preset saved for { $name }: turn AUTO on to use it
@@ -260,6 +279,15 @@ jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
 
+# The window that offers the plugin of a file
+
+offer-title = Plugin needed
+offer-text = { $file } plays with a plugin that is not installed:
+offer-text-off = { $file } plays with a plugin that is turned off:
+offer-install = Download and play
+offer-use = Turn on and play
+offer-cancel = Not now
+
 # Jump to file
 search-title = Jump to file
 search-play = Play
@@ -281,55 +309,18 @@ address-wrong = This is not an http or https address.
 address-play = Play
 address-add = Add
 
-# Directory of radios
-radios-title = Radios
-radios-name = Name of a radio (empty: the most popular ones):
-radios-all-genres = All genres
-radios-all-countries = All countries
-radios-play = Play
-radios-add = Add
-radios-again = Try again
-radios-searching = Searching...
-radios-failed = The directory does not answer
-radios-found = { $count ->
-    [one] { $count } radio
-   *[other] { $count } radios
+# The windows where plugins find things to play
+sources-play = Play
+sources-add = Add
+sources-back = Back
+sources-again = Try again
+sources-searching = Searching...
+sources-reading = Reading the folders...
+sources-failed = The server does not answer
+sources-found = { $count ->
+    [one] { $count } result
+   *[other] { $count } results
 }
-
-# Genres of the radios
-genre-pop = Pop
-genre-rock = Rock
-genre-metal = Metal
-genre-punk = Punk
-genre-indie = Indie
-genre-electro = Electro
-genre-house = House
-genre-techno = Techno
-genre-dance = Dance
-genre-disco = Disco
-genre-hiphop = Hip hop
-genre-rap = Rap
-genre-rnb = R&B
-genre-soul = Soul
-genre-funk = Funk
-genre-jazz = Jazz
-genre-blues = Blues
-genre-classical = Classical
-genre-country = Country
-genre-folk = Folk
-genre-reggae = Reggae
-genre-latin = Latin
-genre-chill = Chillout
-genre-ambient = Ambient
-genre-oldies = Oldies
-genre-seventies = 1970s
-genre-eighties = 1980s
-genre-nineties = 1990s
-genre-noughties = 2000s
-genre-news = News
-genre-talk = Talk
-genre-sport = Sport
-genre-christian = Christian
 
 # The playlist as a web page
 html-summary = { $count ->
@@ -381,6 +372,7 @@ update-available = Version { $version } is available.
 update-install = Install
 update-page = Open the download page
 update-downloading = Downloading version { $version }: { $percent }%
+update-plugin = Updating the plugin { $name }...
 update-installed = Version { $version } is installed.
 update-restart = Restart now
 update-failed = The update failed: { $error }

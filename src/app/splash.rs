@@ -12,6 +12,8 @@ use super::{App, ICON, NAME, Panel, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
+use crate::plugins::Plugins;
+use crate::plugins::package::Description;
 use crate::translations::Translations;
 use crate::update::{State, Updater, install};
 
@@ -19,8 +21,8 @@ use crate::update::{State, Updater, install};
 const DURATION: Duration = Duration::from_secs(2);
 /// Without news of the update for so long, the player starts and the update goes on behind it.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// The same for the language, since the start. The player takes it when it comes.
-const LANGUAGE_PATIENCE: Duration = Duration::from_secs(5);
+/// The same for the language and the plugins, since the start. The player takes them when they come.
+const OTHERS_PATIENCE: Duration = Duration::from_secs(5);
 
 /// In points. The pictures have twice as many pixels, for dense screens.
 const PICTURE_SIZE: Vec2 = Vec2::new(640.0, 360.0);
@@ -52,7 +54,14 @@ pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
 }
 
 /// What the player needs to start.
-type Start = (Folders, Config, (Request, Instance), Updater, Translations);
+type Start = (
+    Folders,
+    Config,
+    (Request, Instance),
+    Updater,
+    Translations,
+    Plugins,
+);
 
 /// What comes after the current message.
 #[derive(Debug, PartialEq, Eq)]
@@ -62,14 +71,14 @@ enum Next {
     Play,
 }
 
-/// `language`: how long it can still be waited for.
-fn next(state: &State, shown: Duration, language: Duration) -> Next {
+/// `others`: how long the language and the plugins can still be waited for.
+fn next(state: &State, shown: Duration, others: Duration) -> Next {
     let limit = match state {
         State::Installed(_) => return Next::Restart,
         State::Checking | State::Downloading(..) => PATIENCE,
         _ => DURATION,
     };
-    match limit.saturating_sub(shown).max(language) {
+    match limit.saturating_sub(shown).max(others) {
         Duration::ZERO => Next::Play,
         left => Next::Wait(left),
     }
@@ -80,8 +89,10 @@ struct Splash {
     logo: TextureHandle,
     i18n: I18n,
     started: Instant,
-    /// The language is being downloaded.
-    waits_for_language: bool,
+    /// The language or plugins are being downloaded.
+    waits_for_others: bool,
+    /// The one that is being updated.
+    plugin: Option<Description>,
     /// State of the update on the screen, and since when. `None`: not drawn yet.
     state: State,
     shown: Option<Instant>,
@@ -89,12 +100,12 @@ struct Splash {
 
 impl Splash {
     fn next(&self, shown: Duration) -> Next {
-        let language = if self.waits_for_language {
-            LANGUAGE_PATIENCE.saturating_sub(self.started.elapsed())
+        let others = if self.waits_for_others {
+            OTHERS_PATIENCE.saturating_sub(self.started.elapsed())
         } else {
             Duration::ZERO
         };
-        next(&self.state, shown, language)
+        next(&self.state, shown, others)
     }
 
     fn paint(&mut self, ui: &egui::Ui) {
@@ -139,6 +150,14 @@ impl Splash {
 
     fn message(&self) -> String {
         let version = |key, version: &str| self.i18n.format(key, &[("version", version)]);
+        let is_quiet = matches!(
+            self.state,
+            State::Idle | State::UpToDate | State::Checking | State::NoRelease
+        );
+        if let Some(plugin) = self.plugin.as_ref().filter(|_| is_quiet) {
+            let name = plugin.texts(&self.i18n.code()).name;
+            return self.i18n.format("update-plugin", &[("name", &name)]);
+        }
         match &self.state {
             // Nothing to tell: up to date, or nothing is looked for (built from the sources, just
             // updated, or updates are off).
@@ -189,29 +208,36 @@ impl Program {
         let wake = ctx.clone();
         let translations =
             Translations::new(folders.translations(), move || wake.request_repaint());
-        translations.need(config.language.as_deref());
+        translations.need(config.language.as_deref(), config.auto_update_translations);
+        let wake = ctx.clone();
+        let plugins = Plugins::new(folders.plugins(), move || wake.request_repaint());
+        if config.auto_update_plugins {
+            plugins.update(false);
+        }
         Self {
             splash: Some(Splash {
                 picture: load(ctx, "splash", PICTURE),
                 logo: load(ctx, "logo", ICON),
                 i18n: I18n::new(config.language.as_deref(), &folders.texts()),
                 started: Instant::now(),
-                waits_for_language: translations.is_working(),
+                waits_for_others: translations.is_working() || plugins.is_updating(),
+                plugin: None,
                 state: updater.state(),
                 shown: None,
             }),
-            start: Some((folders, config, asked, updater, translations)),
+            start: Some((folders, config, asked, updater, translations, plugins)),
             app: None,
         }
     }
 
-    /// Follows the update and the language, until the player starts or the new version replaces this one.
+    /// Follows the updates and the language, until the player starts or the new version replaces this one.
     fn advance(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let (Some(splash), Some(start)) = (&mut self.splash, &self.start) else {
             return;
         };
-        let (folders, config, (request, _), updater, translations) = start;
-        splash.waits_for_language = translations.is_working();
+        let (folders, config, (request, _), updater, translations, plugins) = start;
+        splash.waits_for_others = translations.is_working() || plugins.is_updating();
+        splash.plugin = plugins.current_update();
         if translations.take_arrived() {
             splash.i18n = I18n::new(config.language.as_deref(), &folders.texts());
         }
@@ -241,7 +267,8 @@ impl Program {
     }
 
     fn play(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        let Some((folders, mut config, asked, updater, translations)) = self.start.take() else {
+        let Some((folders, mut config, asked, updater, translations, plugins)) = self.start.take()
+        else {
             return;
         };
         let screens = screens::screens(frame);
@@ -252,7 +279,8 @@ impl Program {
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         // Again: eframe creates the window hidden, and X11 forgets the level of a hidden window.
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(surface::level(&config)));
-        self.app = Some(App::new(ctx, folders, config, asked, updater, translations));
+        let app = App::new(ctx, folders, config, asked, updater, translations, plugins);
+        self.app = Some(app);
         self.splash = None;
     }
 }
@@ -314,9 +342,9 @@ mod tests {
     }
 
     #[test]
-    fn waits_for_the_language() {
+    fn waits_for_the_language_and_the_plugins() {
         let second = Duration::from_secs(1);
-        let next = |state: &State, language| next(state, DURATION, language);
+        let next = |state: &State, others| next(state, DURATION, others);
         assert_eq!(next(&State::UpToDate, second), Next::Wait(second));
         assert_eq!(next(&State::UpToDate, Duration::ZERO), Next::Play);
         // Not the new version: it downloads what it needs.

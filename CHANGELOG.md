@@ -4,6 +4,31 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-31
+
+- The splash screen also updates the translation in use, without a new version of the program. The preferences
+  turn this off, apart from the updates of the program, and have a button to look for a new translation.
+- The program only contains English: French is downloaded like the other languages, by itself, at the first
+  launch of this version. Without a network, the texts are in English until the next launch with one.
+- Plugins: what few people need leaves the program, and comes on demand.
+- The preferences have a page for the plugins: it lists them, says what each one plays or has, and installs, turns off or
+  removes them, without a restart.
+- The splash screen updates the plugins that are installed. The preferences turn this off, apart from the updates of the
+  program and of the translations, and have a button to look for updates.
+- Opening a plugin, a `.llama` file, installs it: from the file manager, by dropping it on the window, or on the command
+  line.
+- The effects of the visualization window are the first plugin. Without it, nothing shows this window. The
+  visualizers of the skins do not change.
+- Modules (MOD, S3M, XM, IT), MIDI and Speex are plugins too. When a file needs one, a window offers to download it, and the
+  file plays at once: one question for a whole playlist. The page of the MIDI sound bank comes with its plugin.
+- The search for radios is a plugin too. Without it, neither the menu nor `Ctrl+R` shows it; addresses, playlists and
+  bookmarks still play radios. The page of the plugins says to which servers each one connects.
+- Plugins can also list folders on the Internet, at any depth, and add one with all those below. None does yet.
+- The file dialogs, and the files that the system opens with the program, follow the plugins that are installed.
+- Plugins have an icon of their own in file managers: Llamelody, the mascot of Power Llama.
+- A file played from an Internet address always ends, and the next entry plays. Some of them repeated their
+  last moment for ever.
+
 ## [0.9.1] - 2026-12-31
 
 - The project moved to [power-llama/power-llama](https://github.com/power-llama/power-llama), where the

@@ -13,6 +13,7 @@ const HELP: &str = "\
 Usage: power-llama [OPTION]... [FILE|ADDRESS]...
 
 Plays audio files, folders, playlists (M3U, PLS) and Internet addresses, or loads a Winamp skin (.wsz).
+A plugin (.llama) is installed.
 When the player is already open, it receives them, and the options too.
 
       --add         Add the files to the playlist, instead of replacing it

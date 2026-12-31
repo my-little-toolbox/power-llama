@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 use sha2::{Digest as _, Sha256};
 
 use super::Error;
+use super::files;
 use super::release::Package;
 use crate::instance::Request;
 
@@ -88,7 +89,7 @@ pub fn install(
     progress: impl Fn(u8),
 ) -> Result<(), Error> {
     let bytes = receive(from, package.size, progress)?;
-    if bytes.len() as u64 != package.size || sha256(&bytes) != package.sha256 {
+    if !files::is_right(&bytes, package.size, &package.sha256) {
         return Err(Error::Damaged);
     }
     let mut name = program.file_name().unwrap_or_default().to_owned();
@@ -135,7 +136,11 @@ fn put_bundle(program: &Path, new: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
-fn receive(mut from: impl Read, size: u64, progress: impl Fn(u8)) -> Result<Vec<u8>, Error> {
+pub(super) fn receive(
+    mut from: impl Read,
+    size: u64,
+    progress: impl Fn(u8),
+) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
     let mut buffer = vec![0; 64 * 1024];
     loop {

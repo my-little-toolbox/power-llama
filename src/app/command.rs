@@ -16,14 +16,14 @@ use crate::config::{Place, TitleScroll};
 use crate::i18n::write_model;
 use crate::instance::Request;
 use crate::playlist::Step;
-use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
 use crate::shortcuts::keys::Keys;
 use crate::skin::Skin;
+use crate::sources::{Choices, Found};
 use crate::update::install;
 use crate::update::release::Release;
 use crate::visualizer::{self, Mode};
-use crate::visuals::Scene;
+use crate::visuals::effects::Scene;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -75,13 +75,13 @@ pub enum Command {
     OpenAddress,
     /// The same, to add it to the playlist.
     AddAddress,
-    /// Finds radios in a directory.
-    ShowRadios,
+    /// Finds things to play with this plugin.
+    ShowSource(String),
     /// Which ones it finds.
-    FilterRadios(Filter),
-    PlayRadio(Radio),
+    FilterSource(Choices),
+    PlayFound(Found),
     /// To the playlist.
-    AddRadio(Radio),
+    AddFound(Found),
     /// The selected lines of the playlist, or what plays.
     AddBookmarks,
     ShowBookmarks,
@@ -176,6 +176,18 @@ pub enum Command {
     ConfigureShortcuts,
 
     ToggleAutoUpdate,
+    ToggleAutoUpdateTranslations,
+    CheckTranslations,
+    ToggleAutoUpdatePlugins,
+    /// Downloads those of the plugins that are installed.
+    UpdatePlugins,
+    /// Downloads the catalog of the plugins, once.
+    ListPlugins,
+    /// By its identifier, as the next ones.
+    InstallPlugin(String),
+    RemovePlugin(String),
+    /// Without removing it.
+    TogglePlugin(String),
     CheckUpdates,
     InstallUpdate(Release),
     OpenPage(String),
@@ -263,7 +275,7 @@ impl App {
             Command::ToggleVisuals => self.toggle_visuals(ctx),
             Command::ToggleFullScreen => self.toggle_full_screen(ctx),
             Command::SetScene(scene) => self.show_scene(ctx, scene),
-            Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
+            Command::StepScene(by) => self.step_scene(ctx, by),
             Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
             Command::SetPlace(place) => self.set_place(place),
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
@@ -274,10 +286,10 @@ impl App {
             }
             Command::OpenAddress => self.open_address(true),
             Command::AddAddress => self.open_address(false),
-            Command::ShowRadios => self.open_radios(ctx),
-            Command::FilterRadios(filter) => self.filter_radios(filter),
-            Command::PlayRadio(radio) => self.open_radio(radio, true),
-            Command::AddRadio(radio) => self.open_radio(radio, false),
+            Command::ShowSource(id) => self.open_source(ctx, &id),
+            Command::FilterSource(choices) => self.filter_source(choices),
+            Command::PlayFound(found) => self.open_found(found, true),
+            Command::AddFound(found) => self.open_found(found, false),
             Command::AddBookmarks => self.add_bookmarks(),
             Command::ShowBookmarks => self.open_bookmarks(),
             Command::OpenBookmark(path) => self.open_bookmark(&path, true),
@@ -382,7 +394,8 @@ impl App {
                 }
             }
             Command::SetLanguage(code) => {
-                self.translations.need(code.as_deref());
+                let update = self.config.auto_update_translations;
+                self.translations.need(code.as_deref(), update);
                 self.translations.list();
                 self.config.language = code;
                 self.read_texts();
@@ -410,6 +423,18 @@ impl App {
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
+            Command::ToggleAutoUpdateTranslations => {
+                self.config.auto_update_translations ^= true;
+            }
+            Command::CheckTranslations => {
+                self.translations.check(self.config.language.as_deref());
+            }
+            Command::ToggleAutoUpdatePlugins => self.config.auto_update_plugins ^= true,
+            Command::UpdatePlugins => self.plugins.update(true),
+            Command::ListPlugins => self.plugins.list(),
+            Command::InstallPlugin(id) => self.plugins.install(&id),
+            Command::RemovePlugin(id) => self.remove_plugin(&id),
+            Command::TogglePlugin(id) => self.toggle_plugin(id),
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
                 self.updater.check(false);

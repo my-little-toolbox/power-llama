@@ -42,7 +42,9 @@ Every package has the texts of what it contains, and the build stops when one is
 ## Types of files
 
 `power-llama.desktop` and `power-llama.xml` on Linux, also read by `src/desktop/linux.rs`;
-`src/desktop/windows.rs`; `Info.plist`, which has none yet.
+`src/desktop/windows.rs`; `Info.plist`, which only names plugins, for their icon.
+
+The icon of plugins, in all its sizes and formats, is drawn by `assets/plugin.py`: change it there, and run it.
 
 ## Workflows
 

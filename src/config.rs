@@ -1,5 +1,6 @@
 //! Settings kept between two launches.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,11 +13,10 @@ use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
-use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::shortcuts;
+use crate::sources::Choices;
 use crate::visualizer::{self, Mode};
-use crate::visuals::Scene;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -49,6 +49,12 @@ pub struct Config {
     pub always_on_top: bool,
     /// Installs new versions without asking.
     pub auto_update: bool,
+    /// Those that are missing are downloaded anyway.
+    pub auto_update_translations: bool,
+    /// Those that are installed.
+    pub auto_update_plugins: bool,
+    /// Identifiers of the plugins that are installed but do not serve.
+    pub plugins_off: BTreeSet<String>,
     /// The equalizer and the playlist can stay without the main window.
     pub main_visible: bool,
     pub main_shade: bool,
@@ -61,8 +67,8 @@ pub struct Config {
     pub system_places: bool,
     pub visualizer_options: visualizer::Options,
     pub visuals: Visuals,
-    /// Of the window that finds them.
-    pub radios: Filter,
+    /// What was chosen in the windows of the sources, by plugin.
+    pub sources: BTreeMap<String, Choices>,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -128,7 +134,8 @@ pub struct Playlist {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Visuals {
-    pub scene: Scene,
+    /// Its identifier. Empty: the first one.
+    pub scene: String,
     /// The scenes change by themselves.
     pub auto: bool,
     /// Of the window, in points.
@@ -138,7 +145,7 @@ pub struct Visuals {
 impl Default for Visuals {
     fn default() -> Self {
         Self {
-            scene: Scene::default(),
+            scene: String::new(),
             auto: true,
             size: None,
         }
@@ -167,6 +174,9 @@ impl Default for Config {
             double_size: false,
             always_on_top: false,
             auto_update: true,
+            auto_update_translations: true,
+            auto_update_plugins: true,
+            plugins_off: BTreeSet::new(),
             main_visible: true,
             main_shade: false,
             attached: None,
@@ -174,7 +184,7 @@ impl Default for Config {
             system_places: false,
             visualizer_options: visualizer::Options::default(),
             visuals: Visuals::default(),
-            radios: Filter::default(),
+            sources: BTreeMap::new(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
@@ -278,12 +288,12 @@ impl Config {
 }
 
 /// A crash never leaves half a file.
-pub(crate) fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
     let part = path.with_extension("part");
-    fs::write(&part, text)?;
+    fs::write(&part, content)?;
     fs::rename(part, path)
 }
 
@@ -330,6 +340,11 @@ impl Folders {
     /// The languages that the program downloads.
     pub fn translations(&self) -> PathBuf {
         self.data.join("translations")
+    }
+
+    /// Those that are installed, and the catalog.
+    pub fn plugins(&self) -> PathBuf {
+        self.data.join("plugins")
     }
 
     /// Where the texts are: those of the user win.

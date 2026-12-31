@@ -32,6 +32,7 @@ for size in 16 32 128; do
 done
 cp assets/power-llama.png "$icons/icon_256x256.png"
 iconutil -c icns -o "$app/Contents/Resources/power-llama.icns" "$icons"
+cp assets/plugin.icns "$app/Contents/Resources/plugin.icns"
 
 python3 packaging/notices.py --target "$target" "$app/Contents/Resources/licenses"
 cp LICENSE "$app/Contents/Resources/licenses/LICENSE"

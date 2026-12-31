@@ -19,7 +19,7 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
 - modern skins (`.wal`) are not supported;
-- no media library, nor plugins;
+- no media library;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
 - the programs for Windows and macOS are recent, and little used yet;
@@ -48,13 +48,14 @@ It updates itself: at each launch, the splash screen looks for a newer release, 
 replaces its own file, and restarts in the new version. The menu turns this off.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
-programs that open audio files, playlists and skins (`.wsz`): it opens those for which no other program was chosen.
+programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
+other program was chosen.
 The menu follows it when it is moved, once it is started from its new place. It writes three files in
 `~/.local/share`, to delete with it:
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
-- `mime/packages/power-llama.xml`, the type of skins
+- `mime/packages/power-llama.xml`, the types of skins and plugins
 
 ### Windows
 
@@ -123,10 +124,12 @@ cargo run --example export_skin -- my-skin
 
 ## Radios
 
-`Ctrl+R`, or the menu, finds Internet radios by name, genre and country, the most popular ones first. They come from
-[Radio Browser](https://www.radio-browser.info/), a free directory that anyone can complete. It receives
-what is searched and which radio plays from this window, and nothing while the window is closed. Radios
-that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
+The [plugin](#plugins) `Radios` finds Internet radios by name, genre and country, the most popular ones first: `Ctrl+R`, or
+the menu. They come from [Radio Browser](https://www.radio-browser.info/), a free directory that anyone can complete. It
+receives what is searched and which radio plays from this window, and nothing while the window is closed. Radios
+that this program cannot play are left out. Not all of them have a genre.
+
+Without any plugin, `Ctrl+L` plays a radio from its address, and so do playlists and bookmarks.
 
 ## Preferences
 
@@ -148,8 +151,9 @@ them. `Ctrl+Alt+I` opens their window, which names, removes and orders them (`Al
 
 ## Visualizations
 
-`Ctrl+Shift+K`, or the menu, opens a window with effects that follow the music and fade into one another.
-They are drawn by this program, with OpenGL 3.1 or later: it does not read MilkDrop presets.
+With the [plugin](#plugins) `visualizations`, `Ctrl+Shift+K`, or the menu, opens a window with effects that follow the
+music and fade into one another. Without it, nothing shows this window. The effects need OpenGL 3.1 or later. They are
+our own: the program does not read MilkDrop presets.
 
 | Key, in this window | Action |
 | --- | --- |
@@ -168,16 +172,50 @@ a menu. GNOME needs an extension for these icons. On Wayland, the window cannot 
 
 ## Languages
 
-The program contains English and French. The others come from
+The program only contains English. The other languages come from
 [power-llama/i18n](https://github.com/power-llama/i18n), on GitHub: the list of the languages, then the one that is
 needed, checked (SHA-256) and kept in the folder `translations` of the data of the program. This happens at the first
 launch, when the system uses another language, and when the preferences open or a language is chosen there. Without a
-network, the player starts in English after a few seconds, and tries again at the next launch. The requests say
-nothing about you.
+network, the player starts in English after a few seconds, and tries again at the next launch.
 
-To translate the interface, `Add a language...`, in the preferences, opens a folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
-and choose the language there: again after each change. Texts that are missing stay in English. Please
+At each launch, unless the texts are in English, the splash screen also looks for a newer translation.
+The preferences turn this off, and have a button to look for one: a language that is missing is still downloaded. The
+requests say nothing about you.
+
+To translate the interface, `Add a language...`, in the preferences, opens a folder with all the texts, in
+`en.ftl`. Copy this file as `it.ftl`, or the code of your language, translate it, and choose the language there:
+again after each change. Your file wins over the one that is downloaded. Texts that are missing stay in English. Please
 share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
+
+## Formats
+
+The program plays MP3, MP2, MP1, FLAC, AAC, ALAC, Vorbis, Opus, WAV and AIFF. [Plugins](#plugins) add others: modules of
+trackers (MOD, S3M, XM, IT), MIDI and Speex. When a file needs one, a window offers to download it, and the file plays at
+once. Refused, a plugin is not offered again until the next launch.
+
+MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
+
+## Plugins
+
+What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
+The page `Plugins` of the preferences lists them, says what each one plays or has, and installs, turns off or removes
+them. They work at once, and what they add to the menu, the keys and the preferences goes with them. With the keyboard:
+`→` goes to the list and `←` back to the pages, `Enter` installs, `Space` turns off or on, `Delete` removes. A plugin
+made for another version of the program is shown, but cannot be installed. What is downloaded is only installed when its
+size and its SHA-256 are those of the list.
+
+A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
+window or giving it on the command line also installs it. The code of a plugin only reaches the file that it plays: neither
+the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
+`Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
+
+The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
+versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is
+turned off, and the player says so. `Update the plugins automatically`, on the page `Plugins`, turns this off, apart
+from the updates of the program and of the translations; a button there looks for updates by hand.
+
+For this, the program downloads the list of the plugins: at each launch when some are installed, at most once a day
+otherwise, and when the page opens. The requests say nothing about you.
 
 ## Keys
 
@@ -195,7 +233,7 @@ share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so t
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 | `Ctrl+L` | play an address (add it, in the playlist) | `Ctrl+Shift+K` | visualization window |
-| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
+| `Ctrl+R` | with the plugin `Radios`, find some: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
 | `Ctrl+P` | preferences | | |
 
 ## Development
