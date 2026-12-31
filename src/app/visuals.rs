@@ -6,16 +6,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, CursorIcon, Key, Modifiers, PointerButton, Pos2, Sense, Vec2,
-    ViewportBuilder, ViewportCommand, ViewportId,
+    self, Color32, CornerRadius, CursorIcon, Key, Modifiers, PointerButton, Pos2, Rect, Sense,
+    Vec2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 use eframe::egui_glow;
 use eframe::glow::{self, HasContext};
 
 use super::command::Command;
 use super::menu::Page;
+use super::window::{self, Window};
 use super::{APP_ID, App, NAME, Panel, surface};
 use crate::render::main_window::Playback;
+use crate::skin::Skin;
 use crate::visuals::renderer::{Frame, Renderer, Target};
 use crate::visuals::sound::{SIZE as SAMPLES, Sound};
 use crate::visuals::{Director, Scene};
@@ -59,6 +61,9 @@ struct Stage {
     renderer: Option<Renderer>,
     events: Vec<Event>,
     full_screen: bool,
+    skin: Skin,
+    title: String,
+    window: Window,
     /// In points, when it is a plain window.
     size: Option<Vec2>,
 }
@@ -102,19 +107,20 @@ impl Stage {
         })
     }
 
-    fn read_input(&mut self, ui: &mut egui::Ui) {
+    /// `content`: where the picture is.
+    fn read_input(&mut self, ui: &mut egui::Ui, content: Rect) {
         let before = self.events.len();
         let area = ui.max_rect();
-        let response = ui.interact(area, ui.scope_id().with("picture"), Sense::click());
+        let response = ui.interact(content, ui.scope_id().with("picture"), Sense::click());
         if response.double_clicked_by(PointerButton::Primary) {
             self.events.push(Event::FullScreen);
         }
         // Not in `input`: it locks the same thing.
         let menu = response.secondary_clicked();
         ui.input(|input| {
-            let window = input.viewport();
+            let viewport = input.viewport();
             if menu {
-                let at = window.inner_rect.zip(input.pointer.latest_pos());
+                let at = viewport.inner_rect.zip(input.pointer.latest_pos());
                 let at = at.map(|(window, at)| window.min + at.to_vec2());
                 self.events.push(Event::Menu(at));
             }
@@ -129,12 +135,12 @@ impl Stage {
                     self.events.push(Event::Key(*key, *modifiers));
                 }
             }
-            if window.close_requested() {
+            if viewport.close_requested() {
                 self.events.push(Event::Close);
             }
-            self.full_screen = window.fullscreen == Some(true);
-            let whole = window.monitor_size.is_some_and(|m| area.width() >= m.x);
-            if !self.full_screen && !whole && window.maximized != Some(true) {
+            self.full_screen = viewport.fullscreen == Some(true);
+            let whole = viewport.monitor_size.is_some_and(|m| area.width() >= m.x);
+            if !self.full_screen && !whole && viewport.maximized != Some(true) {
                 self.size = Some(area.size());
             }
             let at = input.pointer.latest_pos();
@@ -148,6 +154,19 @@ impl Stage {
         if self.events.len() > before {
             ui.ctx().request_repaint_of(ViewportId::ROOT);
         }
+    }
+
+    /// That of the skin, unless in full screen. Returns the room inside.
+    fn show_frame(&mut self, ui: &egui::Ui) -> Rect {
+        if ui.input(|input| input.viewport().fullscreen == Some(true)) {
+            return ui.max_rect();
+        }
+        let frame = window::show_resizable(ui, &self.skin, &mut self.window, &self.title);
+        if frame.closed {
+            self.events.push(Event::Close);
+            ui.ctx().request_repaint_of(ViewportId::ROOT);
+        }
+        frame.content
     }
 
     fn draw(&mut self, gl: &glow::Context, frame: Option<&Frame>, to: Target) {
@@ -168,14 +187,14 @@ impl Stage {
 
 /// Called for each picture of the window.
 fn show(ui: &mut egui::Ui, stage: &Arc<Mutex<Stage>>) {
-    let area = ui.max_rect();
+    let (area, frame) = {
+        let mut stage = lock(stage);
+        let area = stage.show_frame(ui);
+        stage.read_input(ui, area);
+        (area, stage.advance())
+    };
     ui.painter()
         .rect_filled(area, CornerRadius::ZERO, Color32::BLACK);
-    let frame = {
-        let mut stage = lock(stage);
-        stage.read_input(ui);
-        stage.advance()
-    };
     if frame.is_some() {
         ui.ctx().request_repaint_after(FRAME);
     }
@@ -202,7 +221,7 @@ fn show(ui: &mut egui::Ui, stage: &Arc<Mutex<Stage>>) {
 }
 
 impl App {
-    fn open_visuals(&mut self) {
+    fn open_visuals(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
         let stage = Stage {
             listen: Box::new(self.engine.listener()),
@@ -218,11 +237,17 @@ impl App {
             renderer: None,
             events: Vec::new(),
             full_screen: false,
+            skin: self.skin.clone(),
+            title: String::new(),
+            window: Window::default(),
             size: None,
         };
         self.visuals = Some(Visuals {
             stage: Arc::new(Mutex::new(stage)),
-            size: self.config.visuals.size.map_or(SIZE, Vec2::from),
+            size: match self.config.visuals.size {
+                Some(size) => size.into(),
+                None => window::outer_size(ctx, SIZE),
+            },
         });
     }
 
@@ -238,11 +263,11 @@ impl App {
         self.old_renderers.extend(stage.renderer.take());
     }
 
-    pub(super) fn toggle_visuals(&mut self) {
+    pub(super) fn toggle_visuals(&mut self, ctx: &egui::Context) {
         if self.visuals.is_some() {
             self.close_visuals();
         } else {
-            self.open_visuals();
+            self.open_visuals(ctx);
         }
     }
 
@@ -255,7 +280,7 @@ impl App {
     }
 
     /// Opens the window too.
-    pub(super) fn show_scene(&mut self, scene: Scene) {
+    pub(super) fn show_scene(&mut self, ctx: &egui::Context, scene: Scene) {
         self.config.visuals.scene = scene;
         match &self.visuals {
             Some(visuals) => {
@@ -264,7 +289,16 @@ impl App {
                 // Seen even without music.
                 stage.quiet = 0.0;
             }
-            None => self.open_visuals(),
+            None => self.open_visuals(ctx),
+        }
+    }
+
+    /// The frame of the window is drawn with the new skin.
+    pub(super) fn update_visuals_skin(&mut self) {
+        if let Some(visuals) = &self.visuals {
+            let mut stage = lock(&visuals.stage);
+            stage.skin = self.skin.clone();
+            stage.window = Window::default();
         }
     }
 
@@ -277,7 +311,7 @@ impl App {
     pub(super) fn toggle_full_screen(&mut self, ctx: &egui::Context) {
         let full_screen = !self.is_full_screen();
         if self.visuals.is_none() {
-            self.open_visuals();
+            self.open_visuals(ctx);
         }
         ctx.send_viewport_cmd_to(viewport(), ViewportCommand::Fullscreen(full_screen));
         ctx.request_repaint_of(viewport());
@@ -336,13 +370,15 @@ impl App {
                 renderer.destroy(gl);
             }
         }
-        let title = format!("{} - {NAME}", self.i18n.text(self.scene().key()));
+        let name = self.i18n.text(self.scene().key());
+        let title = format!("{name} - {NAME}");
         let Some(visuals) = &self.visuals else {
             return;
         };
         let wakes = {
             let mut stage = lock(&visuals.stage);
             stage.auto = self.config.visuals.auto;
+            stage.title = name;
             stage.rate = self.metadata.hertz.unwrap_or(44100);
             let playing = self.playback == Playback::Playing;
             let started = playing && !stage.playing;
@@ -353,7 +389,8 @@ impl App {
             .with_title(title)
             .with_app_id(APP_ID)
             .with_window_level(surface::level(&self.config))
-            .with_min_inner_size(SMALLEST)
+            .with_decorations(false)
+            .with_min_inner_size(window::outer_size(ctx, SMALLEST))
             .with_inner_size(visuals.size);
         let stage = visuals.stage.clone();
         ctx.show_viewport_deferred(viewport(), builder, move |ui, _| show(ui, &stage));

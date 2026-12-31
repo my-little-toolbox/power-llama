@@ -12,6 +12,10 @@ const RIGHT: i32 = 8;
 const TILE: i32 = 25;
 const TITLE_Y: i32 = 4;
 const SPACE: i32 = 5;
+/// Lines at the top of the title bar that resize a window.
+const GRIP: i32 = 3;
+/// Length of a corner, along both sides.
+const CORNER: i32 = 20;
 /// The bitmap has the corners of the bottom side by side.
 const MIN_WIDTH: i32 = 2 * 125;
 const MIN_HEIGHT: i32 = 116;
@@ -37,6 +41,23 @@ pub fn content((width, height): (i32, i32)) -> Rect {
 
 pub fn close_button(width: i32) -> Rect {
     Rect::new(width - 11, 3, 9, 9)
+}
+
+/// The edge that resizes the window from a point: -1 for the left or the top, 1 for the right or the
+/// bottom, 0 for neither. The title bar moves the window, but for its first lines.
+pub fn edge((width, height): (i32, i32), (x, y): (i32, i32)) -> Option<(i32, i32)> {
+    let size = (width, height);
+    let bar = (GRIP..TOP).contains(&y) && (GRIP..width - GRIP).contains(&x);
+    let whole = Rect::new(0, 0, width, height);
+    if bar
+        || !whole.contains(x, y)
+        || content(size).contains(x, y)
+        || close_button(width).contains(x, y)
+    {
+        return None;
+    }
+    let side = |at: i32, length: i32| i32::from(at >= length - CORNER) - i32::from(at < CORNER);
+    Some((side(x, width), side(y, height)))
 }
 
 pub fn draw(skin: &Skin, view: &GenericView) -> Canvas {
@@ -127,6 +148,27 @@ mod tests {
                     assert_ne!(canvas.get(x, y), Some([0, 0, 0, 255]), "{size:?} {x} {y}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn edges_resize_and_the_title_moves() {
+        let size = (300, 200);
+        for (at, expected) in [
+            ((0, 100), Some((-1, 0))),
+            ((299, 100), Some((1, 0))),
+            ((150, 199), Some((0, 1))),
+            ((299, 199), Some((1, 1))),
+            ((290, 190), Some((1, 1))),
+            ((0, 0), Some((-1, -1))),
+            ((150, 0), Some((0, -1))),
+            // The title, the button, the content, and outside.
+            ((150, 10), None),
+            ((292, 6), None),
+            ((150, 100), None),
+            ((300, 100), None),
+        ] {
+            assert_eq!(edge(size, at), expected, "{at:?}");
         }
     }
 

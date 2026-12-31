@@ -225,10 +225,10 @@ impl App {
                 self.config.visualizer_options = options;
                 self.visualizer.options = options;
             }
-            Command::ToggleVisuals => self.toggle_visuals(),
+            Command::ToggleVisuals => self.toggle_visuals(ctx),
             Command::ToggleFullScreen => self.toggle_full_screen(ctx),
-            Command::SetScene(scene) => self.show_scene(scene),
-            Command::StepScene(by) => self.show_scene(self.scene().step(by)),
+            Command::SetScene(scene) => self.show_scene(ctx, scene),
+            Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
             Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 

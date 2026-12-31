@@ -1,8 +1,9 @@
 //! Windows with the generic frame of the skin, and the few controls they need.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, ScrollArea, Sense, Stroke,
-    TextureHandle, TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    self, Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, ResizeDirection,
+    ScrollArea, Sense, Stroke, TextureHandle, TextureId, TextureOptions, Vec2, ViewportBuilder,
+    ViewportCommand, ViewportId,
 };
 
 use super::App;
@@ -26,6 +27,19 @@ pub struct Window {
     /// The mouse button went down on the one that closes it.
     closing: bool,
     dragged: bool,
+    /// Of what `shown` was made, when the caller tells when the skin changes.
+    drawn: Option<Drawn>,
+}
+
+/// The size, the title, and whether the window is focused and its button pressed.
+type Drawn = ((i32, i32), String, bool, bool);
+
+/// What happens in a frame.
+pub struct Framed {
+    /// The room inside.
+    pub content: Rect,
+    /// Its button closed the window.
+    pub closed: bool,
 }
 
 /// How the skin draws the content of these windows.
@@ -212,18 +226,13 @@ pub fn show(
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _| {
         let scale = Scale::new(ui.ctx(), false);
         let closed = handle_frame(ui, window, scale, size);
-        let close = generic::close_button(size.0);
-        let over = ui.input(|input| {
-            let pointer = input.pointer.interact_pos().map(|pos| scale.pixel(pos));
-            pointer.is_some_and(|(x, y)| close.contains(x, y))
-        });
-        let view = GenericView {
-            size,
-            title,
-            focused: ui.input(|input| input.focused),
-            close_pressed: window.closing && over,
-        };
-        paint_frame(ui, skin, window, scale, &view);
+        paint_frame(
+            ui,
+            skin,
+            window,
+            scale,
+            &view(ui, window, scale, size, title),
+        );
 
         let content = scale.rect(generic::content(size));
         ui.painter()
@@ -237,6 +246,94 @@ pub fn show(
             && ui.input(|input| {
                 !input.key_pressed(egui::Key::Escape) && !input.viewport().close_requested()
             })
+    })
+}
+
+/// Size in points of a window with room for `inside`, in points too.
+pub fn outer_size(ctx: &egui::Context, inside: Vec2) -> Vec2 {
+    let pixel = Scale::new(ctx, false).points();
+    let pixels = |points: f32| (points / pixel).ceil() as i32;
+    let (width, height) = generic::size_around(pixels(inside.x), pixels(inside.y));
+    Vec2::new(width as f32, height as f32) * pixel
+}
+
+/// The frame of a window that the mouse can resize. It is often drawn: `window` must be a new one
+/// when the skin changes.
+pub fn show_resizable(ui: &egui::Ui, skin: &Skin, window: &mut Window, title: &str) -> Framed {
+    let scale = Scale::new(ui.ctx(), false);
+    let area = ui.max_rect();
+    // The system may give a size that cuts the last pixels of the skin.
+    let pixels = |points: f32| (points / scale.points() - 0.01).ceil() as i32;
+    let size = (pixels(area.width()), pixels(area.height()));
+    let closed = handle_frame(ui, window, scale, size);
+
+    let (at, pressed, down) = ui.input(|input| {
+        let pointer = &input.pointer;
+        let at = pointer.latest_pos().map(|pos| scale.pixel(pos));
+        (at, pointer.primary_pressed(), pointer.primary_down())
+    });
+    if let Some(edge) = at.and_then(|at| generic::edge(size, at))
+        && let Some((direction, cursor)) = direction(edge)
+    {
+        if pressed {
+            // The window does not move too.
+            window.dragged = true;
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        }
+        if pressed || !down {
+            ui.ctx().set_cursor_icon(cursor);
+        }
+    }
+
+    let view = view(ui, window, scale, size, title);
+    let drawn = (size, title.to_owned(), view.focused, view.close_pressed);
+    if window.drawn.as_ref() == Some(&drawn)
+        && let Some((_, texture)) = &window.shown
+    {
+        show_frame(ui, texture.id(), scale, size);
+    } else {
+        paint_frame(ui, skin, window, scale, &view);
+        window.drawn = Some(drawn);
+    }
+    Framed {
+        content: scale.rect(generic::content(size)).intersect(area),
+        closed,
+    }
+}
+
+/// `edge`: -1 for the left or the top, 1 for the right or the bottom.
+fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
+    Some(match edge {
+        (-1, -1) => (ResizeDirection::NorthWest, CursorIcon::ResizeNorthWest),
+        (0, -1) => (ResizeDirection::North, CursorIcon::ResizeNorth),
+        (1, -1) => (ResizeDirection::NorthEast, CursorIcon::ResizeNorthEast),
+        (-1, 0) => (ResizeDirection::West, CursorIcon::ResizeWest),
+        (1, 0) => (ResizeDirection::East, CursorIcon::ResizeEast),
+        (-1, 1) => (ResizeDirection::SouthWest, CursorIcon::ResizeSouthWest),
+        (0, 1) => (ResizeDirection::South, CursorIcon::ResizeSouth),
+        (1, 1) => (ResizeDirection::SouthEast, CursorIcon::ResizeSouthEast),
+        _ => return None,
+    })
+}
+
+fn view<'a>(
+    ui: &egui::Ui,
+    window: &Window,
+    scale: Scale,
+    size: (i32, i32),
+    title: &'a str,
+) -> GenericView<'a> {
+    let close = generic::close_button(size.0);
+    ui.input(|input| {
+        let pointer = input.pointer.interact_pos().map(|pos| scale.pixel(pos));
+        let over = pointer.is_some_and(|(x, y)| close.contains(x, y));
+        GenericView {
+            size,
+            title,
+            focused: input.focused,
+            close_pressed: window.closing && over,
+        }
     })
 }
 
@@ -273,12 +370,6 @@ fn handle_frame(ui: &egui::Ui, window: &mut Window, scale: Scale, size: (i32, i3
 
 fn paint_frame(ui: &egui::Ui, skin: &Skin, window: &mut Window, scale: Scale, view: &GenericView) {
     let canvas = generic::draw(skin, view);
-    let place = scale.rect(crate::skin::canvas::Rect::new(
-        0,
-        0,
-        view.size.0,
-        view.size.1,
-    ));
     let texture = match &mut window.shown {
         Some((shown, texture)) => {
             if *shown != canvas {
@@ -295,6 +386,11 @@ fn paint_frame(ui: &egui::Ui, skin: &Skin, window: &mut Window, scale: Scale, vi
             window.shown.insert((canvas, texture)).1.id()
         }
     };
+    show_frame(ui, texture, scale, view.size);
+}
+
+fn show_frame(ui: &egui::Ui, texture: TextureId, scale: Scale, (width, height): (i32, i32)) {
+    let place = scale.rect(crate::skin::canvas::Rect::new(0, 0, width, height));
     let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
     ui.painter().image(texture, place, whole, Color32::WHITE);
 }
