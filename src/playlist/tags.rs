@@ -245,8 +245,9 @@ mod tests {
 
     #[test]
     fn a_failure_changes_nothing() {
-        let path = copy("steps.mod", "failure");
-        let before = fs::read(&path).unwrap();
+        let path = copy("sine.wav", "failure");
+        let before = b"a file that has no tags";
+        fs::write(&path, before).unwrap();
         let after = texts(["A", "", "", "", "", "", ""]);
         assert!(read(&path).is_none());
         assert!(write(&path, &Texts::default(), &after).is_err());

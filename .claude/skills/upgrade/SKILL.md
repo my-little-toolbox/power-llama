@@ -24,7 +24,7 @@ together, and a comment in `Cargo.toml` says so:
 | `cpal` | `rodio` |
 | `zbus` | `eframe`; and `ksni`, whose 0.4 needs another one |
 | `objc2`, `objc2-app-kit` | `winit` and `tray-icon` |
-| `oxideav-speex` | nobody: `=0.0.z`, changed by hand, and listened to |
+| `wasmtime` | nobody: only multiples of 12 (48, 60...), which get fixes for two years. The same one in `code/check` of [power-llama/plugins](https://github.com/power-llama/plugins) |
 
 `cargo tree -d` must not show new duplicates of large crates. The names of the decoders in
 `[profile.dev.package...]` must still exist: cargo warns about those that do not.

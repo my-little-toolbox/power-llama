@@ -1,15 +1,15 @@
 //! Plays files in a thread of its own: opening and seeking may take time.
 
+pub mod bank;
 mod chain;
+pub mod decoders;
 pub mod equalizer;
 pub mod gain;
-pub mod midi;
-pub mod module;
 mod ogg;
 pub mod output;
 pub mod presets;
 mod queue;
-pub mod replay;
+mod replay;
 pub mod stream;
 mod trim;
 
@@ -41,16 +41,19 @@ const AHEAD: Duration = Duration::from_secs(10);
 /// See `Engine::buffering`.
 const NOT_BUFFERING: u8 = u8::MAX;
 
-/// Extensions of the files that can be played, in lower case.
-pub const EXTENSIONS: [&str; 24] = [
+/// Extensions of the files that the program plays without plugins, in lower case.
+pub const EXTENSIONS: [&str; 15] = [
     "mp3", "flac", "ogg", "oga", "wav", "wave", "m4a", "m4b", "mp4", "aac", "aif", "aiff", "mp2",
-    "mp1", "opus", "spx", "mod", "s3m", "xm", "it", "mid", "midi", "kar", "rmi",
+    "mp1", "opus",
 ];
 
+/// Also what a plugin could play: the program offers it for these files.
 pub fn is_audio(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| EXTENSIONS.contains(&e.to_lowercase().as_str()))
+    let extension = path.extension().and_then(|e| e.to_str());
+    extension.is_some_and(|extension| {
+        let extension = extension.to_lowercase();
+        EXTENSIONS.contains(&extension.as_str()) || decoders::may_play(&extension)
+    })
 }
 
 enum Command {
@@ -567,16 +570,9 @@ fn open_levelled(path: &Path, shared: &Shared) -> Result<LevelledTrack, String> 
 /// A file, without the silence added by its encoder.
 fn open(path: &Path) -> Result<Track, String> {
     let mut file = File::open(path).map_err(|e| e.to_string())?;
-    if let Some(module) = module::load(path, &mut file) {
-        let tune = module.and_then(module::tune)?;
-        return Ok(Trimmed::new(Box::new(tune), None));
+    if let Some(sound) = decoders::open(path) {
+        return Ok(Trimmed::new(Box::new(sound?), None));
     }
-    file.rewind().map_err(|e| e.to_string())?;
-    if let Some(midi) = midi::load(&mut file) {
-        let song = midi::song(midi?, &midi::bank()?)?;
-        return Ok(Trimmed::new(Box::new(song), None));
-    }
-    file.rewind().map_err(|e| e.to_string())?;
     let range = trim::mp4_range(&mut file);
     file.rewind().map_err(|e| e.to_string())?;
     let mut magic = [0; 4];
@@ -585,7 +581,7 @@ fn open(path: &Path) -> Result<Track, String> {
     if ogg {
         let copy = file.try_clone().map_err(|e| e.to_string())?;
         if let Some(sound) = Ogg::open(copy) {
-            return Ok(Trimmed::new(Box::new(sound?), None));
+            return Ok(Trimmed::new(sound?.into_source()?, None));
         }
         file.rewind().map_err(|e| e.to_string())?;
     }
@@ -634,13 +630,7 @@ mod tests {
         let mut count = 0;
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            // The modules hold a tune: module.rs tests them.
-            let sine = path
-                .file_name()
-                .unwrap()
-                .to_string_lossy()
-                .starts_with("sine");
-            if !sine || !is_audio(&path) {
+            if !is_audio(&path) {
                 continue;
             }
             count += 1;
@@ -649,11 +639,10 @@ mod tests {
             assert_eq!(decoder.channels().get(), 2, "{name}");
             let rate = decoder.sample_rate().get() as usize;
             let samples: Vec<f32> = decoder.by_ref().collect();
-            // Raw AAC does not say what its encoder added, and ffmpeg lost the end of the Speex file.
+            // Raw AAC does not say what its encoder added.
             let seconds = samples.len() as f32 / 2.0 / rate as f32;
             let tolerance = match path.extension().and_then(|e| e.to_str()) {
                 Some("aac") => 0.15,
-                Some("spx") => 0.01,
                 _ => 0.0,
             };
             assert!((seconds - 1.0).abs() <= tolerance, "{name}: {seconds} s");
@@ -667,7 +656,7 @@ mod tests {
             let left = decoder.count() as f32 / 2.0 / rate as f32;
             assert!((left - 0.5).abs() < 0.15, "{name}: {left} s after seeking");
         }
-        assert_eq!(count, 10);
+        assert_eq!(count, 9);
     }
 
     #[test]

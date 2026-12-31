@@ -278,6 +278,15 @@ jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
 
+# The window that offers the plugin of a file
+
+offer-title = Plugin needed
+offer-text = { $file } plays with a plugin that is not installed:
+offer-text-off = { $file } plays with a plugin that is turned off:
+offer-install = Download and play
+offer-use = Turn on and play
+offer-cancel = Not now
+
 # Jump to file
 search-title = Jump to file
 search-play = Play

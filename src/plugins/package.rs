@@ -11,16 +11,24 @@ use serde::Deserialize;
 use zip::ZipArchive;
 
 use super::Error;
+use super::machine::{self, Code};
 use crate::i18n;
 
 /// What plugins may ask of the program. It grows by one when they get something that the program did not
 /// give before: they name the first one that suits them.
-pub const INTERFACE: u32 = 1;
+///
+/// 1: effects of the visualization window. 2: decoders.
+pub const INTERFACE: u32 = 2;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 
 /// Of the files.
 pub const EXTENSION: &str = "llama";
+
+/// The code of a plugin of formats, in WebAssembly.
+const CODE: &str = "decoder.wasm";
+/// Where the code that was compiled is, in the folder of the plugins.
+const COMPILED: &str = "compiled";
 
 const DESCRIPTION: &str = "plugin.json";
 /// In bytes, once unpacked: damaged files may claim anything.
@@ -80,6 +88,9 @@ pub struct Format {
     pub name: String,
     /// In lower case, without a dot.
     pub extensions: Vec<String>,
+    /// For the desktop to open them with the program: MIME types.
+    #[serde(default)]
+    pub types: Vec<String>,
     /// One is enough. None: only the extension tells.
     #[serde(default)]
     pub signatures: Vec<Signature>,
@@ -182,11 +193,35 @@ impl Plugin {
         })
     }
 
+    /// What it runs, compiled if it is not yet.
+    pub fn code(&self) -> Result<Code, String> {
+        let damaged = || "the plugin is damaged".to_owned();
+        let code = self.file(CODE).map_err(|_| damaged())?;
+        let folder = self.path.parent().ok_or_else(damaged)?;
+        Code::load(&code, &folder.join(COMPILED), &self.description.id)
+    }
+
     /// Reads one of its files. It fails once the plugin is removed.
     pub fn file(&self, name: &str) -> Result<Vec<u8>, Error> {
         let file = File::open(&self.path).map_err(|_| Error::Damaged)?;
         unpack(&mut archive(file)?, name, LARGEST)
     }
+}
+
+/// Compiles the code of a plugin before it is installed in `folder`: a plugin that has none, or a wrong one, is
+/// damaged.
+pub fn compile(folder: &Path, description: &Description, bytes: &[u8]) -> Result<(), Error> {
+    if description.kind != Kind::Formats {
+        return Ok(());
+    }
+    let code = unpack(&mut archive(Cursor::new(bytes))?, CODE, LARGEST)?;
+    let code = Code::load(&code, &folder.join(COMPILED), &description.id);
+    code.map(|_| ()).map_err(|_| Error::Damaged)
+}
+
+/// Removes what `compile` left.
+pub fn forget(folder: &Path, id: &str) {
+    machine::forget(&folder.join(COMPILED), id);
 }
 
 /// Checks a plugin before it is installed.

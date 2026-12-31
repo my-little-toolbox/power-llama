@@ -20,8 +20,8 @@ comes to read it.
 - `Engine` sends commands and receives events. Each event has the number of its session: those of a file that
   is no longer playing are ignored. Keep this for any new event.
 - Values that the sound reads at each moment are atomics in `chain::Shared`.
-- What takes long while the sound plays (seeking in a module) goes to another thread, and gives silence
-  meanwhile: `Seeking`, in `replay.rs`.
+- What takes long while the sound plays, and all that the code of a plugin does, goes to another thread, which gives
+  silence when it is late: `Replay`, in `replay.rs`.
 
 ## Files come from anywhere
 
@@ -31,17 +31,26 @@ title says why.
 
 ## A new format
 
-1. The decoder: rodio when it has it; notes to compute, a `Performer` (`replay.rs`); otherwise a `Source`. In
-   Rust, with a license that suits MIT, and nothing to install (skill `upgrade`).
+First: do most people need it? Otherwise it is a plugin, in
+[power-llama/plugins](https://github.com/power-llama/plugins), whose README has the interface: nothing changes here. To try it,
+see the skill `updater`. In the program:
+
+1. The decoder: rodio when it has it; otherwise a `Source`. In Rust, with a license that suits MIT, and nothing to
+   install (skill `upgrade`).
 2. `open`, in `src/audio/mod.rs`, and `EXTENSIONS`: the file dialogs and Windows read this list.
 3. Its type in `packaging/linux/power-llama.desktop`, which does not read it.
 4. Its duration and tags: `src/playlist/metadata.rs`, `tags.rs`.
 5. A gap at its start or its end: `trim.rs`. ReplayGain: `gain.rs`.
-6. A fixture of a second in `tests/fixtures`: `sine.*`, made by ffmpeg, or a tune composed for the test. Never
+6. A fixture of a second in `tests/fixtures`: `sine.*`, made by ffmpeg. Never
    someone's music. `decodes_every_format` counts them.
 7. `[profile.dev.package...]` with `opt-level = 3` in `Cargo.toml`, or it stutters with `cargo run`.
 
-Read #180 first: the formats that few people use are to become plugins.
+## The code of plugins
+
+`plugins::machine` runs it, and `decoders.rs` calls it. Whatever it does, the player goes on: each call has a limit of time,
+and after an error the plugin is not called again. What it answers is not trusted: places in its memory, sizes, rates and
+samples are checked. A function that plugins did not have before needs a new `INTERFACE` (`src/plugins/package.rs`), and a
+word in the README there.
 
 ## Network
 
