@@ -35,6 +35,7 @@ pub enum Page {
     #[default]
     General,
     Taskbar,
+    Shortcuts,
     Playback,
     Output,
     ReplayGain,
@@ -46,9 +47,10 @@ pub enum Page {
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 10] = [
+const PAGES: [(Page, usize, &str); 11] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
+    (Page::Shortcuts, 1, "prefs-shortcuts"),
     (Page::Playback, 0, "prefs-playback"),
     (Page::Output, 1, "menu-output"),
     (Page::ReplayGain, 1, "prefs-replay-gain"),
@@ -66,6 +68,14 @@ pub struct Preferences {
     /// Empty until the system answers.
     outputs: Arc<OnceLock<Vec<Device>>>,
     lists: Lists,
+    /// The global shortcut whose keys are being chosen.
+    choosing: Option<&'static str>,
+}
+
+impl Preferences {
+    pub fn is_choosing(&self) -> bool {
+        self.choosing.is_some()
+    }
 }
 
 /// What the user may add in folders: read again when the window gets the keyboard.
@@ -199,6 +209,7 @@ impl App {
             reveal: true,
             outputs,
             lists: self.preference_lists(),
+            choosing: None,
         });
     }
 
@@ -220,7 +231,8 @@ impl App {
                 .clone()
                 .position(|(page, ..)| *page == state.page)
                 .unwrap_or(0);
-            let busy = ui.ctx().memory(|memory| memory.focused().is_some())
+            let busy = state.is_choosing()
+                || ui.ctx().memory(|memory| memory.focused().is_some())
                 || egui::Popup::is_any_open(ui.ctx());
             for key in [Key::ArrowUp, Key::ArrowDown] {
                 if !busy
@@ -240,13 +252,22 @@ impl App {
             let mut tree_ui = ui.new_child(egui::UiBuilder::new().max_rect(tree));
             let reveal = &mut state.reveal;
             let clicked = look.list(&mut tree_ui, tree, PAGES.len(), row, reveal, name);
-            state.page = PAGES[clicked.map_or(row, |(row, _)| row)].0;
+            let page = PAGES[clicked.map_or(row, |(row, _)| row)].0;
+            if page != state.page || !ui.input(|input| input.focused) {
+                state.choosing = None;
+            }
+            state.page = page;
 
             let mut room = area;
             room.min.x = tree.max.x + 14.0;
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
             inside.spacing_mut().item_spacing = Vec2::new(6.0, 7.0);
             inside.spacing_mut().slider_width = SLIDER;
+            if state.page == Page::Shortcuts {
+                let choosing = &mut state.choosing;
+                self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                return;
+            }
             let mut form = Form {
                 ui: &mut inside,
                 look: &look,
@@ -301,6 +322,8 @@ impl App {
                 let (now, command) = (&config.title_scroll, Command::SetTitleScroll);
                 form.choose_text("prefs-title-scroll", &scrolls, now, command);
             }
+            // Not a form: `App::shortcuts_page`.
+            Page::Shortcuts => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {
                     0 => text("prefs-crossfade-off"),

@@ -93,6 +93,13 @@ that this program cannot play are left out. Not all of them have a genre. `Ctrl+
 `Ctrl+P`, or the menu, opens the window of the settings, with a tree of pages. What changes often is also in
 the menu.
 
+## Global shortcuts
+
+The media keys of the keyboard always work. In the preferences, `Global shortcuts` adds keys that drive the
+player while another program has the focus: `Ctrl+Alt+Insert` plays, `Ctrl+Alt+PageDown` goes to the next
+file... Each one can be changed, and says when another program already has it. On Wayland, the desktop asks
+which keys to give: KDE, GNOME 48 and Hyprland can do it.
+
 ## Bookmarks
 
 `Alt+I` keeps what plays, file or address, or the selected lines when the playlist is active. The menu plays

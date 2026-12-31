@@ -16,6 +16,8 @@ fluent-bundle = "0.16"
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 # Already there: egui opens links with it.
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+# Keys that work while another program has the focus. On Wayland: src/shortcuts/portal.rs.
+global-hotkey = "0.11"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 # Reaches the player that is already there. Local sockets, or pipes on Windows.
 interprocess = { version = "2.4", default-features = false }

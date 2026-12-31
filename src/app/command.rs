@@ -18,6 +18,7 @@ use crate::instance::Request;
 use crate::playlist::Step;
 use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
+use crate::shortcuts::keys::Keys;
 use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
@@ -167,6 +168,12 @@ pub enum Command {
     ShowSearch,
     ShowAbout,
     ShowPreferences,
+    /// The global ones.
+    ToggleShortcuts,
+    /// By the name of what it does. `None`: no keys.
+    SetShortcut(&'static str, Option<Keys>),
+    /// In the settings of the desktop.
+    ConfigureShortcuts,
 
     ToggleAutoUpdate,
     CheckUpdates,
@@ -390,6 +397,13 @@ impl App {
             Command::SaveTags => self.save_tags(ctx),
             Command::ShowJump => self.open_jump(),
             Command::ShowSearch => self.open_search(),
+            Command::ToggleShortcuts => self.config.shortcuts.on ^= true,
+            Command::SetShortcut(id, keys) => self.config.shortcuts.set(id, keys),
+            Command::ConfigureShortcuts => {
+                if let Some(shortcuts) = &self.shortcuts {
+                    shortcuts.configure();
+                }
+            }
             Command::ShowPreferences => self.open_preferences(ctx),
             Command::ShowAbout => self.about = Some(Window::default()),
 
