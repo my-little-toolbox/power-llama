@@ -241,8 +241,7 @@ impl Source for Replay {
 
     fn total_duration(&self) -> Option<Duration> {
         let rate = f64::from(self.rate.get());
-        self.length
-            .map(|length| Duration::from_secs_f64(length as f64 / rate))
+        Duration::try_from_secs_f64(self.length? as f64 / rate).ok()
     }
 
     fn try_seek(&mut self, position: Duration) -> Result<(), SeekError> {
@@ -333,6 +332,18 @@ mod tests {
         };
         assert!(heard > 0);
         assert_eq!(sound, (10 * 96_000 + heard) as f32);
+    }
+
+    #[test]
+    fn has_no_duration_beyond_all_limits() {
+        let counter = Counter {
+            at: 0,
+            end: 4800,
+            slow: false,
+        };
+        let slowest = SampleRate::new(1).unwrap();
+        let replay = Replay::new(counter, STEREO, slowest, Some(u64::MAX)).unwrap();
+        assert_eq!(replay.total_duration(), None);
     }
 
     #[test]

@@ -11,7 +11,7 @@ mod ogg;
 pub mod output;
 pub mod presets;
 mod queue;
-mod replay;
+pub mod replay;
 pub mod song;
 pub mod stream;
 mod trim;
@@ -36,6 +36,7 @@ use gain::{Gains, Levelled};
 use ogg::Ogg;
 use output::Output;
 use queue::{Following, Progress, Queue};
+use replay::guard;
 use stream::{About, Cancel, Found, Status, is_address};
 use trim::{Range, Trimmed};
 
@@ -591,6 +592,10 @@ fn open_levelled(path: &Path, shared: &Shared) -> Result<LevelledTrack, String> 
 
 /// A file, without the silence added by its encoder.
 fn open(path: &Path) -> Result<Track, String> {
+    guard(|| open_unguarded(path)).unwrap_or_else(|| Err("the file is damaged".to_owned()))
+}
+
+fn open_unguarded(path: &Path) -> Result<Track, String> {
     let mut file = File::open(song::file(path)).map_err(|e| e.to_string())?;
     if let Some(sound) = decoders::open(path) {
         return Ok(Trimmed::new(Box::new(sound?), None));
@@ -685,6 +690,35 @@ mod tests {
     fn refuses_what_is_not_audio() {
         assert!(open(Path::new("Cargo.toml")).is_err());
         assert!(open(Path::new("missing.mp3")).is_err());
+    }
+
+    /// Each byte of the headers, in turn: a rate of 0, lengths beyond the end...
+    #[test]
+    fn survives_damaged_files() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let folder =
+            std::env::temp_dir().join(format!("power-llama-headers-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (name, places) in [
+            ("sine.wav", 0..48),
+            ("sine.aiff", 0..64),
+            ("sine.m4a", 0..0),
+        ] {
+            let content = std::fs::read(fixtures.join(name)).unwrap();
+            let path = folder.join(name);
+            // The time scale of the track.
+            let scale = content.windows(4).position(|name| name == b"mdhd");
+            let places = places.chain(scale.map(|at| at + 16));
+            for at in places {
+                let mut damaged = content.clone();
+                damaged[at..at + 4].fill(0);
+                std::fs::write(&path, &damaged).unwrap();
+                let _ = open(&path);
+                let _ = crate::playlist::metadata::read(&path);
+                let _ = crate::playlist::tags::read(&path);
+            }
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     /// The fixtures hold a whole number of periods: each one goes on where it starts.

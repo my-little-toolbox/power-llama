@@ -11,6 +11,8 @@ use lofty::probe::Probe;
 use lofty::tag::items::Timestamp;
 use lofty::tag::{ItemKey, Tag};
 
+use crate::audio::replay::guard;
+
 /// The fields that can be changed, in the order of the window.
 pub const FIELDS: [ItemKey; 7] = [
     ItemKey::TrackArtist,
@@ -29,7 +31,7 @@ pub type Texts = [String; FIELDS.len()];
 
 /// `None` when the file has no tags to change, as modules and MIDI files.
 pub fn read(path: &Path) -> Option<Texts> {
-    let file = open(path).ok()?;
+    let file = guard(|| open(path).ok())??;
     let tag = file.primary_tag().or_else(|| file.first_tag());
     Some(FIELDS.map(|key| tag.and_then(|tag| get(tag, key)).unwrap_or_default()))
 }
@@ -68,7 +70,10 @@ pub fn write(path: &Path, before: &Texts, after: &Texts) -> Result<(), String> {
     let copy = path.with_file_name(name);
     let result = fs::copy(&path, &copy)
         .map_err(|e| e.to_string())
-        .and_then(|_| change(&copy, before, after))
+        .and_then(|_| {
+            let changed = guard(|| change(&copy, before, after));
+            changed.unwrap_or_else(|| Err("the file is damaged".to_owned()))
+        })
         .and_then(|()| fs::rename(&copy, &path).map_err(|e| e.to_string()));
     if result.is_err() {
         let _ = fs::remove_file(&copy);
