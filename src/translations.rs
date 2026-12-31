@@ -45,7 +45,10 @@ struct Shared {
     /// Number of the last request: the result of an older one is not shown.
     last: u32,
     working: bool,
-    error: Option<Error>,
+    /// The user asked for the last request: its result is told.
+    asked: bool,
+    /// Of the last request: whether it changed the texts.
+    result: Option<Result<bool, Error>>,
     /// A new file is there.
     arrived: bool,
 }
@@ -80,8 +83,17 @@ impl Translations {
         self.shared.lock().unwrap().working
     }
 
-    pub fn error(&self) -> Option<Error> {
-        self.shared.lock().unwrap().error.clone()
+    /// What to tell about the last request: key of the text, and its detail.
+    pub fn message(&self) -> Option<(&'static str, String)> {
+        let shared = self.shared.lock().unwrap();
+        let key = match &shared.result {
+            Some(Err(error)) => return Some(error.message()),
+            _ if !shared.asked => return None,
+            None => "update-checking",
+            Some(Ok(true)) => "prefs-translations-new",
+            Some(Ok(false)) => "prefs-translations-current",
+        };
+        Some((key, String::new()))
     }
 
     /// Whether a language arrived since the last call.
@@ -94,43 +106,53 @@ impl Translations {
         let shared = self.shared.lock().unwrap();
         if !shared.fresh && !shared.working {
             drop(shared);
-            self.run(None);
+            self.run(None, false, false);
         }
     }
 
     /// Downloads the language of the user, unless it is there. `code`: chosen by the user. `None`: that
-    /// of the system.
-    pub fn need(&self, code: Option<&str>) {
-        let locale = code.map(str::to_owned).or_else(sys_locale::get_locale);
-        match locale.filter(|locale| !i18n::is_there(locale, code.is_some(), &self.folder)) {
-            Some(locale) => self.run(Some(locale)),
+    /// of the system. `update`: also takes a newer file.
+    pub fn need(&self, code: Option<&str>, update: bool) {
+        let is_needed = |locale: &String| {
+            let is_there = i18n::is_there(locale, code.is_some(), &self.folder);
+            !is_there || (update && !i18n::is_source(locale))
+        };
+        match locale(code).filter(is_needed) {
+            Some(locale) => self.run(Some(locale), update, false),
             None => {
                 // An older request may go on: it does not matter any more.
                 let mut shared = self.shared.lock().unwrap();
                 shared.last += 1;
                 shared.working = false;
-                shared.error = None;
+                shared.asked = false;
+                shared.result = None;
             }
         }
     }
 
-    fn run(&self, locale: Option<String>) {
+    /// Downloads what is new for the language of the user, who asks for it.
+    pub fn check(&self, code: Option<&str>) {
+        self.run(locale(code), true, true);
+    }
+
+    fn run(&self, locale: Option<String>, update: bool, asked: bool) {
         let number = {
             let mut shared = self.shared.lock().unwrap();
             shared.last += 1;
             shared.working = true;
-            shared.error = None;
+            shared.asked = asked;
+            shared.result = None;
             shared.last
         };
         let (shared, wake) = (self.shared.clone(), self.wake.clone());
         let folder = self.folder.clone();
         std::thread::spawn(move || {
-            let result = download(&folder, locale.as_deref(), &shared);
+            let result = download(&folder, locale.as_deref(), update, &shared);
             let mut shared = shared.lock().unwrap();
-            shared.arrived |= matches!(result, Ok(true));
+            shared.arrived |= result == Ok(true);
             if shared.last == number {
                 shared.working = false;
-                shared.error = result.err();
+                shared.result = Some(result);
             }
             drop(shared);
             wake();
@@ -138,8 +160,18 @@ impl Translations {
     }
 }
 
-/// Whether a language was written. One that nobody translated is not an error.
-fn download(folder: &Path, locale: Option<&str>, shared: &Mutex<Shared>) -> Result<bool, Error> {
+fn locale(code: Option<&str>) -> Option<String> {
+    code.map(str::to_owned).or_else(sys_locale::get_locale)
+}
+
+/// Whether a language was written. One that nobody translated is not an error. `update`: replaces a file
+/// that is not the one of the list.
+fn download(
+    folder: &Path,
+    locale: Option<&str>,
+    update: bool,
+    shared: &Mutex<Shared>,
+) -> Result<bool, Error> {
     let list = receive(LIST)?;
     let languages = read(&list)?;
     {
@@ -152,15 +184,20 @@ fn download(folder: &Path, locale: Option<&str>, shared: &Mutex<Shared>) -> Resu
     let Some(code) = locale.and_then(|locale| i18n::closest(locale, codes)) else {
         return Ok(false);
     };
-    if folder.join(format!("{code}.ftl")).exists() {
-        return Ok(false);
-    }
     let language = languages.iter().find(|language| language.code == code);
     let language = language.expect("a language of the list");
+    if !is_wanted(folder, language, update) {
+        return Ok(false);
+    }
     let text = receive(&format!("locales/{code}.ftl"))?;
     check(language, &text)?;
     write(folder, &format!("{code}.ftl"), &text)?;
     Ok(true)
+}
+
+fn is_wanted(folder: &Path, language: &Language, update: bool) -> bool {
+    let file = fs::read(folder.join(format!("{}.ftl", language.code)));
+    file.map_or(true, |text| update && check(language, &text).is_err())
 }
 
 fn receive(name: &str) -> Result<Vec<u8>, Error> {
@@ -251,9 +288,33 @@ mod tests {
         assert_eq!(translations.languages()[0].code, "de");
         // Nothing to download.
         for there in ["de", "en", "fr"] {
-            translations.need(Some(there));
+            translations.need(Some(there), false);
             assert!(!translations.is_working(), "{there}");
         }
+        // English is the source.
+        translations.need(Some("en-GB"), true);
+        translations.need(Some("en"), true);
+        assert!(!translations.is_working());
+        assert_eq!(translations.message(), None);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn replaces_what_changed() {
+        let name = format!("power-llama-newer-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let language = Language {
+            code: "de".to_owned(),
+            name: "Deutsch".to_owned(),
+            size: 3,
+            sha256: sha256(b"new"),
+        };
+        let wanted = |update| is_wanted(&folder, &language, update);
+        assert!(wanted(false) && wanted(true));
+        write(&folder, "de.ftl", b"old").unwrap();
+        assert!(!wanted(false) && wanted(true));
+        write(&folder, "de.ftl", b"new").unwrap();
+        assert!(!wanted(false) && !wanted(true));
         let _ = fs::remove_dir_all(&folder);
     }
 }

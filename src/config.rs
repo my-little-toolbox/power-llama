@@ -49,6 +49,8 @@ pub struct Config {
     pub always_on_top: bool,
     /// Installs new versions without asking.
     pub auto_update: bool,
+    /// Those that are missing are downloaded anyway.
+    pub auto_update_translations: bool,
     /// The equalizer and the playlist can stay without the main window.
     pub main_visible: bool,
     pub main_shade: bool,
@@ -167,6 +169,7 @@ impl Default for Config {
             double_size: false,
             always_on_top: false,
             auto_update: true,
+            auto_update_translations: true,
             main_visible: true,
             main_shade: false,
             attached: None,

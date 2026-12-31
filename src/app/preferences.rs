@@ -313,14 +313,15 @@ impl App {
                 choices.extend(known.map(|(code, name)| (Some(code), name)));
                 let command = Command::SetLanguage;
                 form.choose("prefs-language", &choices, &config.language, command);
-                if let Some(error) = self.translations.error() {
-                    let (key, detail) = error.message();
-                    let error = self.i18n.format(key, &[("detail", &detail)]);
-                    form.ui.label(error);
-                    let again = Command::SetLanguage(config.language.clone());
-                    form.button("radios-again", again);
-                }
                 form.button("prefs-languages-folder", Command::OpenLanguagesFolder);
+                let command = Command::ToggleAutoUpdateTranslations;
+                let on = config.auto_update_translations;
+                form.check("prefs-auto-update-translations", on, command);
+                form.button("prefs-check-translations", Command::CheckTranslations);
+                if let Some((key, detail)) = self.translations.message() {
+                    let message = self.i18n.format(key, &[("detail", &detail)]);
+                    form.ui.label(message);
+                }
                 form.space();
                 let command = Command::ToggleAutoUpdate;
                 form.check("prefs-auto-update", config.auto_update, command);

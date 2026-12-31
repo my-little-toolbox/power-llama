@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The splash screen also updates the translation in use, without a new version of the program. The preferences
+  turn this off, apart from the updates of the program, and have a button to look for a new translation.
+
 ## [0.9.1] - 2026-12-31
 
 - The project moved to [power-llama/power-llama](https://github.com/power-llama/power-llama), where the

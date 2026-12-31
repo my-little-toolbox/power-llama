@@ -137,6 +137,11 @@ pub fn closest<'a>(locale: &str, codes: impl Iterator<Item = &'a str>) -> Option
     known.min().map(|(_, code)| code)
 }
 
+/// Whether the texts of a locale are the English ones, which only change with the program.
+pub fn is_source(locale: &str) -> bool {
+    code_of(locale).is_none_or(|code| code.language.as_str() == LANGUAGES[0].0)
+}
+
 /// Whether the program has the texts of a locale, or downloaded them in this folder. `exact`: only those of
 /// this very code will do.
 pub fn is_there(locale: &str, exact: bool, downloaded: &Path) -> bool {

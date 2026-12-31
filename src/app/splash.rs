@@ -189,7 +189,7 @@ impl Program {
         let wake = ctx.clone();
         let translations =
             Translations::new(folders.translations(), move || wake.request_repaint());
-        translations.need(config.language.as_deref());
+        translations.need(config.language.as_deref(), config.auto_update_translations);
         Self {
             splash: Some(Splash {
                 picture: load(ctx, "splash", PICTURE),
