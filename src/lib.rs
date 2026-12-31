@@ -11,3 +11,4 @@ pub mod render;
 pub mod skin;
 pub mod update;
 pub mod visualizer;
+pub mod visuals;

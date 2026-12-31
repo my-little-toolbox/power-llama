@@ -20,6 +20,7 @@ use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
 use crate::visualizer::{self, Mode};
+use crate::visuals::Scene;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -54,6 +55,13 @@ pub enum Command {
     /// In the windowshade mode.
     SetShadeVisualizer(Mode),
     SetVisualizerOptions(visualizer::Options),
+    /// The window of the visualizations.
+    ToggleVisuals,
+    ToggleFullScreen,
+    SetScene(Scene),
+    /// By a number of scenes.
+    StepScene(isize),
+    ToggleSceneChanges,
     SetTitleScroll(TitleScroll),
 
     Ask(Request),
@@ -217,6 +225,11 @@ impl App {
                 self.config.visualizer_options = options;
                 self.visualizer.options = options;
             }
+            Command::ToggleVisuals => self.toggle_visuals(ctx),
+            Command::ToggleFullScreen => self.toggle_full_screen(ctx),
+            Command::SetScene(scene) => self.show_scene(ctx, scene),
+            Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
+            Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 
             Command::Ask(request) => {

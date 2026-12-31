@@ -58,6 +58,9 @@ projectM, whether egui finds the state of OpenGL as it left it, and the cost of 
 - Our own renderer: [projectm-eval](https://github.com/projectM-visualizer/projectm-eval) (MIT) runs the
   equations of presets, but translating their shaders is a project of its own.
 
+**Chosen since** ([issue 130](https://github.com/my-little-toolbox/power-llama/issues/130)): effects of our own, in
+`src/visuals/`, which do not read presets. What follows would only be for presets.
+
 ## Next steps
 
 1. The prototype above, on Linux, with an installed library.

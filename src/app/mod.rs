@@ -20,6 +20,7 @@ mod splash;
 mod surface;
 mod title;
 mod view;
+mod visuals;
 mod window;
 
 use std::path::{Path, PathBuf};
@@ -41,6 +42,7 @@ use crate::render::main_window::Playback;
 use crate::skin::Skin;
 use crate::update::{self, Updater};
 use crate::visualizer::Visualizer;
+use crate::visuals::renderer::Renderer;
 use files::{Choice, Dialogs};
 use menu::Menu;
 
@@ -133,6 +135,9 @@ struct App {
     /// Playlists in a row that led to each other.
     lists: usize,
     visualizer: Visualizer,
+    visuals: Option<visuals::Visuals>,
+    /// Of the closed windows, until OpenGL can free them.
+    old_renderers: Vec<Renderer>,
 
     /// Part that receives the keyboard.
     active: Panel,
@@ -218,6 +223,8 @@ impl App {
             failures: 0,
             lists: 0,
             visualizer: Visualizer::default(),
+            visuals: None,
+            old_renderers: Vec::new(),
             active: Panel::Main,
             pressed: None,
             hovered: false,
@@ -701,6 +708,7 @@ impl App {
             window.shaped = None;
         }
         self.controls = None;
+        self.update_visuals_skin();
     }
 
     fn load_skin(&mut self, path: &Path) {
@@ -819,6 +827,7 @@ impl App {
 impl App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.poll();
+        self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);
     }
@@ -828,6 +837,7 @@ impl App {
         self.fonts.update(&ctx);
         self.update_visualizer(&ctx);
         self.show_windows(ui, frame);
+        self.show_visuals(&ctx, frame);
         self.show_menu(&ctx);
         self.show_dialogs(&ctx);
     }

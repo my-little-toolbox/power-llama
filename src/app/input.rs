@@ -488,7 +488,7 @@ impl App {
         }
     }
 
-    fn shortcut(&mut self, key: Key, modifiers: Modifiers) -> Option<Command> {
+    pub(super) fn shortcut(&mut self, key: Key, modifiers: Modifiers) -> Option<Command> {
         if modifiers.command {
             return Some(match key {
                 Key::D => Command::ToggleDoubleSize,
@@ -496,6 +496,7 @@ impl App {
                 Key::W => Command::ToggleMainShade,
                 Key::Q => Command::Exit,
                 Key::J => Command::ShowJump,
+                Key::K if modifiers.shift => Command::ToggleVisuals,
                 Key::V => Command::ToggleStopAfter,
                 Key::Z if self.active == Panel::Playlist => Command::Undo,
                 Key::Z => Command::First,
