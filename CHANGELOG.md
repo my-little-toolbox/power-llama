@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   line.
 - The effects of the visualization window are the first plugin. Without it, nothing shows this window. The
   visualizers of the skins do not change.
+- A file played from an Internet address always ends, and the next entry plays. Some of them repeated their
+  last moment for ever.
 
 ## [0.9.1] - 2026-12-31
 

@@ -370,7 +370,11 @@ impl Stream {
                     self.played += frames as f64 / f64::from(self.rate.get());
                     return Some(());
                 }
-                Err(TryRecvError::Disconnected) => return None,
+                Err(TryRecvError::Disconnected) => {
+                    // `Queue` asks again after the end: the last block must not play again.
+                    self.samples.clear();
+                    return None;
+                }
                 Err(TryRecvError::Empty) => status.waiting.store(true, Relaxed),
             }
         }
