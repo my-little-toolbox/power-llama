@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   turn this off, apart from the updates of the program, and have a button to look for a new translation.
 - The program only contains English: French is downloaded like the other languages, by itself, at the first
   launch of this version. Without a network, the texts are in English until the next launch with one.
+- The program gets ready for plugins: at launch, it downloads the list of those that exist, at most once a day.
+  There is none yet. Turning off the automatic updates of the program also stops this.
 
 ## [0.9.1] - 2026-12-31
 

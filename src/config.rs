@@ -335,6 +335,11 @@ impl Folders {
         self.data.join("translations")
     }
 
+    /// Those that are installed, and the catalog.
+    pub fn plugins(&self) -> PathBuf {
+        self.data.join("plugins")
+    }
+
     /// Where the texts are: those of the user win.
     pub fn texts(&self) -> [PathBuf; 2] {
         [self.languages(), self.translations()]

@@ -25,7 +25,7 @@ code that decides is that of the version already installed**, not the new one.
 
 - Keep: `https` only, the check of the address, the size and the SHA-256, the renaming at the end, limits of
   time and size.
-- The same for anything else that is downloaded at startup (#159, #160, #164): checked before it is used, the
+- The same for anything else that is downloaded at startup (translations, #164), with `files.rs`: checked before it is used, the
   old one kept after an error, all at the same time within the same limit, and the player starts without a
   network.
 - Names of packages, tags `vX.Y.Z` and the address of the repository are promises to installed versions. To
