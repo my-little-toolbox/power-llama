@@ -23,6 +23,8 @@ const LONG: Duration = Duration::from_secs(10);
 /// For a block of sound.
 const SHORT: Duration = Duration::from_secs(2);
 const MOST_CHANNELS: u16 = 8;
+/// In samples: several blocks are ready in advance.
+const LARGEST_BLOCK: usize = 1 << 20;
 /// Songs that never end by themselves fade out during this time, or a tenth of the shortest ones.
 const FADE: Duration = Duration::from_secs(3);
 
@@ -169,6 +171,9 @@ fn format(rate: u32, channels: u16) -> Result<(ChannelCount, SampleRate), String
 /// Adds the samples that a plugin answered.
 fn listen(machine: &mut Machine, answer: u64, block: &mut Vec<Sample>) -> Result<(), String> {
     let (samples, _) = machine.read(answer)?.as_chunks();
+    if samples.len() > LARGEST_BLOCK {
+        return Err(damaged());
+    }
     let samples = samples.iter().map(|bytes| f32::from_le_bytes(*bytes));
     // One that is not a number would stay in the equalizer.
     block.extend(samples.map(|sample| if sample.is_finite() { sample } else { 0.0 }));

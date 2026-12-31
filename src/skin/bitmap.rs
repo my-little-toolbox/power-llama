@@ -1,6 +1,7 @@
 //! Reads Windows bitmaps as Windows does: only what is needed to draw them matters. A wrong size in
 //! the header is ignored, and what is missing at the end of a damaged file is black.
 
+use super::LARGEST_SHEET;
 use super::canvas::{Canvas, Rect, rgb};
 
 /// Far beyond any skin, and safe with a hostile file.
@@ -12,15 +13,18 @@ pub fn read(bytes: &[u8]) -> Option<Canvas> {
     let info = bytes.strip_prefix(b"BM").and(bytes.get(FILE_HEADER..))?;
     let start = u32_at(bytes, 10)? as usize;
     let dib = Dib::read(info, start.checked_sub(FILE_HEADER))?;
-    Some(dib.pixels(dib.height).opaque())
+    Some(dib.pixels(dib.height, LARGEST_SHEET).opaque())
 }
 
 /// Reads the picture of a cursor: a bitmap without file header, then a mask of one bit a pixel. Its
 /// height counts both.
-pub fn read_with_mask(bytes: &[u8]) -> Option<Canvas> {
+pub fn read_with_mask(bytes: &[u8], largest: i32) -> Option<Canvas> {
     let mut dib = Dib::read(bytes, None)?;
     dib.height /= 2;
-    let mut canvas = dib.pixels(dib.height);
+    if dib.width > largest || dib.height > largest {
+        return None;
+    }
+    let mut canvas = dib.pixels(dib.height, largest);
     let mask_start = dib.start + dib.stride() * dib.height as usize;
     // Without its mask, it would be a black square.
     bytes.get(mask_start..).filter(|mask| !mask.is_empty())?;
@@ -31,7 +35,7 @@ pub fn read_with_mask(bytes: &[u8]) -> Option<Canvas> {
         start: mask_start,
         ..dib.clone()
     }
-    .pixels(dib.height);
+    .pixels(dib.height, largest);
     // Only 32-bit cursors have an alpha channel, and not all of them fill it.
     let all = Rect::new(0, 0, canvas.width, canvas.height);
     let points = move || (all.y..all.h).flat_map(move |y| (all.x..all.w).map(move |x| (x, y)));
@@ -172,18 +176,23 @@ impl<'a> Dib<'a> {
         color.unwrap_or(rgb(0, 0, 0))
     }
 
-    fn pixels(&self, height: i32) -> Canvas {
-        let mut canvas = Canvas::new(self.width, height);
+    /// `largest`: the sides that are kept, from the top left.
+    fn pixels(&self, height: i32, largest: i32) -> Canvas {
+        let mut canvas = Canvas::new(self.width.min(largest), height.min(largest));
+        let all = Rect::new(0, 0, canvas.width, canvas.height);
         let data = self.bytes.get(self.start..).unwrap_or_default();
         if matches!(self.compression, RLE8 | RLE4) {
-            canvas.fill(Rect::new(0, 0, self.width, height), self.color(0));
-            self.unpack(data, &mut canvas);
+            canvas.fill(all, self.color(0));
+            self.unpack(data, height, &mut canvas);
             return canvas;
         }
-        canvas.fill(Rect::new(0, 0, self.width, height), rgb(0, 0, 0));
+        canvas.fill(all, rgb(0, 0, 0));
         for (row, line) in data.chunks(self.stride()).take(height as usize).enumerate() {
             let y = self.line(row as i32, height);
-            for x in 0..self.width {
+            if y >= canvas.height {
+                continue;
+            }
+            for x in 0..canvas.width {
                 let Some(color) = self.pixel(line, x as usize) else {
                     break;
                 };
@@ -221,8 +230,7 @@ impl<'a> Dib<'a> {
     }
 
     /// Run-length encoding: pairs of a length and a color, or 0 and something special.
-    fn unpack(&self, data: &[u8], canvas: &mut Canvas) {
-        let height = canvas.height;
+    fn unpack(&self, data: &[u8], height: i32, canvas: &mut Canvas) {
         let mut bytes = data.iter().copied();
         let (mut x, mut row) = (0, 0);
         while let Some((count, value)) = bytes.next().zip(bytes.next()) {
@@ -362,6 +370,34 @@ pub(super) mod tests {
         // From the top, with a negative height.
         let canvas = read(&bmp(&dib((2, -2), 24, 0, &[], &data), 0)).unwrap();
         assert_eq!(row(&canvas, 0), [RED; 2]);
+    }
+
+    #[test]
+    fn keeps_the_top_left_of_large_bitmaps() {
+        let picture = image::RgbImage::from_fn(700, 600, |x, y| {
+            image::Rgb([x as u8, y as u8, (x / 256) as u8])
+        });
+        let mut file = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut file, image::ImageFormat::Bmp)
+            .unwrap();
+        let canvas = read(file.get_ref()).unwrap();
+        assert_eq!(
+            (canvas.width, canvas.height),
+            (LARGEST_SHEET, LARGEST_SHEET)
+        );
+        for (x, y) in [(0, 0), (511, 0), (0, 511), (300, 200)] {
+            let [r, g, b] = picture.get_pixel(x, y).0;
+            assert_eq!(canvas.get(x as i32, y as i32), Some(rgb(r, g, b)));
+        }
+        // Packed: the first line is that of the bottom.
+        let data = [255, 1, 255, 1, 255, 1, 0, 0].repeat(600);
+        let mut data = [data, vec![0, 1]].concat();
+        data[599 * 8 + 1] = 2;
+        let packed = bmp(&dib((765, 600), 8, 1, &[0, 0xff_0000, 0x0000ff], &data), 3);
+        let canvas = read(&packed).unwrap();
+        assert_eq!(canvas.get(0, 0), Some(BLUE));
+        assert_eq!(canvas.get(511, 511), Some(RED));
     }
 
     #[test]

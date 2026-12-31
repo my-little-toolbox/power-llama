@@ -14,6 +14,8 @@ pub const FILES: [&str; 24] = [
 
 const MAX_SIDE: i32 = 256;
 const MAX_FRAMES: usize = 1000;
+/// Of all the pictures of an animation: 256 of the usual size, 64 pixels at most.
+const MAX_PIXELS: i32 = 1 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
@@ -77,11 +79,11 @@ fn frame(bytes: &[u8]) -> Option<Frame> {
     let start = number::<4>(&entry[..], 12)? as usize;
     let data = bytes.get(start..)?;
     let picture = if data.starts_with(b"\x89PNG") {
-        super::decode(data)?
+        super::decode(data, MAX_SIDE as u32)?
     } else {
-        bitmap::read_with_mask(data)?
+        bitmap::read_with_mask(data, MAX_SIDE)?
     };
-    if picture.width > MAX_SIDE || picture.height > MAX_SIDE || picture.height == 0 {
+    if picture.height == 0 {
         return None;
     }
     // Icons have something else there.
@@ -123,7 +125,12 @@ fn animation(bytes: &[u8]) -> Option<Cursor> {
             b"seq " => order = numbers(content),
             b"LIST" if content.starts_with(b"fram") => {
                 let icons = chunks(&content[4..]).filter(|(name, _)| *name == b"icon");
-                let read = icons.take(MAX_FRAMES).map(|(_, icon)| frame(icon));
+                let mut left = MAX_PIXELS;
+                let read = icons.take(MAX_FRAMES).map(|(_, icon)| {
+                    let frame = frame(icon)?;
+                    left -= frame.picture.width * frame.picture.height;
+                    (left >= 0).then_some(frame)
+                });
                 frames = read.collect::<Option<Vec<_>>>()?;
             }
             _ => {}
@@ -207,6 +214,22 @@ mod tests {
         assert_eq!(cursor.at(ms(100)), (1, Some(ms(200))));
         assert_eq!(cursor.at(ms(350)).0, 0);
         assert_eq!(cursor.at(ms(500)).0, 1);
+    }
+
+    #[test]
+    fn refuses_huge_animations() {
+        let mut large = cur(1, (0, 0));
+        let picture = dib((256, 512), 1, 0, &[1, 0], &[0; 256 * 32 * 2]);
+        large.truncate(22);
+        large.extend(picture);
+        assert!(Cursor::read(&large).is_some());
+        let animation = |count: usize| {
+            let icons = chunk(b"icon", &large).repeat(count);
+            let list = chunk(b"LIST", &[b"fram".to_vec(), icons].concat());
+            chunk(b"RIFF", &[b"ACON".to_vec(), list].concat())
+        };
+        assert!(Cursor::read(&animation(16)).is_some());
+        assert!(Cursor::read(&animation(17)).is_none());
     }
 
     #[test]
