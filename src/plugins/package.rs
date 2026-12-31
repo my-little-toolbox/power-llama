@@ -28,7 +28,7 @@ pub const EXTENSION: &str = "llama";
 /// Where the code that was compiled is, in the folder of the plugins.
 const COMPILED: &str = "compiled";
 
-const DESCRIPTION: &str = "plugin.json";
+pub const DESCRIPTION: &str = "plugin.json";
 /// In bytes, once unpacked: damaged files may claim anything.
 pub const LARGEST: u64 = 64 << 20;
 const LONGEST_DESCRIPTION: u64 = 64 << 10;

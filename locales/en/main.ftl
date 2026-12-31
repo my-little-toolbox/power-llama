@@ -209,6 +209,9 @@ display-preamp = Preamp
 display-all-bands = All bands
 display-skin = Skin: { $name }
 display-plugin = Plugin installed: { $name }
+display-link-downloading = Downloading from { $site }...
+display-link-failed = Nothing was installed from { $site }: { $error }
+display-link-wrong = This link has nothing that Power Llama can install
 display-effect-failed = { $name } is turned off: { $error }
 display-effect-slow = { $name } is turned off: this computer is too slow for it
 display-plugins-unfit = Turned off until an update: { $names }
@@ -285,6 +288,16 @@ jump-title = Jump to time
 jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
+
+# The window that asks before something from a website is installed. link-status and link-unknown are the errors
+# of display-link-failed
+
+link-title = Install from a website
+link-text = This does not come from Power Llama, and may contain malicious content. Only install it if you trust this site:
+link-cancel = Cancel
+link-install = Download and install
+link-status = error { $code }
+link-unknown = this is neither a skin nor a plugin
 
 # The window that offers the plugin of a file
 

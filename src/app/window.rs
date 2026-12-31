@@ -143,6 +143,13 @@ impl Look {
             .anchor_size(place.center() + Vec2::splat(shift), text.size())
             .min;
         ui.painter().galley(at, text, text_color);
+        // Chosen with Tab.
+        if response.has_focus() {
+            let stroke = Stroke::new(pixel, text_color);
+            let inside = place.shrink(3.0 * pixel);
+            ui.painter()
+                .rect_stroke(inside, 0.0, stroke, StrokeKind::Inside);
+        }
         response.clicked()
     }
 }

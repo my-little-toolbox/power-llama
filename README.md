@@ -23,7 +23,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
 - the programs for Windows and macOS are recent, and little used yet;
-- on macOS, audio files do not open from the Finder: drop them on the window, or use the menu.
+- on macOS, the Finder does not offer the program for the files that only plugins play: drop them on the window, or
+  use the menu.
 
 ## Install
 
@@ -223,6 +224,27 @@ from the updates of the program and of the translations; a button there looks fo
 
 For this, the program downloads the list of the plugins: at each launch when some are installed, at most once a day
 otherwise, and when the page opens. The requests say nothing about you.
+
+## Links of websites
+
+A page can have a button that gives a skin or a plugin to the player. The link holds the whole address of the file,
+encoded as in any query:
+
+```html
+<a href="power-llama://install?url=https%3A%2F%2Fexample.com%2Fblue.wsz">Install in Power Llama</a>
+<a href="https://example.com/blue.wsz">Download</a>
+```
+
+In JavaScript, `"power-llama://install?url=" + encodeURIComponent(address)` makes it. Keep a normal download beside it:
+nothing happens where Power Llama is not installed. The link is the same for everyone. The address must be in `https`,
+also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin or a plugin.
+A skin is shown at once.
+
+What comes from the branch `main` or the releases of a repository of
+[power-llama](https://github.com/power-llama) is installed without a question. For the rest, a window shows the site and the
+whole address first, and nothing is downloaded before you accept.
+
+The AppImage and the `.exe` tell the system about these links when they start: open the program once before.
 
 ## Keys
 

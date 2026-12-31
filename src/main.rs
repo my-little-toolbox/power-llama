@@ -7,13 +7,14 @@ use std::process::ExitCode;
 use power_llama::audio::stream::is_address;
 use power_llama::config::Folders;
 use power_llama::instance::{ADD, Instance, OPTIONS, Request, Start};
+use power_llama::link::{is_link, opened};
 use power_llama::update::install::just_restarted;
 
 const HELP: &str = "\
 Usage: power-llama [OPTION]... [FILE|ADDRESS]...
 
 Plays audio files, folders, playlists (M3U, PLS) and Internet addresses, or loads a Winamp skin (.wsz).
-A plugin (.llama) is installed.
+A plugin (.llama) is installed, and so is what a power-llama:// link gives.
 When the player is already open, it receives them, and the options too.
 
       --add         Add the files to the playlist, instead of replacing it
@@ -29,7 +30,7 @@ When the player is already open, it receives them, and the options too.
 fn main() -> ExitCode {
     let restarted = just_restarted();
     let mut request = Request::default();
-    for arg in std::env::args_os().skip(1) {
+    for arg in std::env::args_os().skip(1).map(opened) {
         match arg.to_str() {
             Some("-h" | "--help") => {
                 println!("{HELP}");
@@ -47,7 +48,7 @@ fn main() -> ExitCode {
                 eprintln!("Unknown option: {option}\n\n{HELP}");
                 return ExitCode::FAILURE;
             }
-            _ if is_address(Path::new(&arg)) => request.files.push(arg),
+            _ if is_address(Path::new(&arg)) || is_link(&arg) => request.files.push(arg),
             // Absolute: the playlist outlives the current folder.
             _ => {
                 let path = std::path::absolute(&arg).map(|path| path.into_os_string());

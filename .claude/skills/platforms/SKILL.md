@@ -30,7 +30,9 @@ Every feature exists on Linux, Windows and macOS, or the README says where it do
 - **X11**: window managers differ. A window that opens is not yet where one asked, nor in front: ask again,
   with a limit of time, as `menu.rs` does.
 - **macOS**: an application downloaded and not moved runs from a copy that cannot be written. The Dock keeps a
-  picture of minimized windows: hide them instead. Files do not open from the Finder yet.
+  picture of minimized windows: hide them instead.
+  Files and links come as Apple events, never on the command line: `src/desktop/macos.rs`. Only an application in a
+  bundle gets them, not `cargo run`.
 - **Windows**: no console, so nothing to read on the output. A running `.exe` cannot be overwritten.
 
 ## Checking without the system
