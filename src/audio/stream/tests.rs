@@ -149,6 +149,20 @@ fn goes_on_with_a_file_that_was_cut() {
 }
 
 #[test]
+fn gives_up_when_nothing_more_comes() {
+    let length = format!("Content-Length: {}", MP3.len());
+    let cut = answer("HTTP/1.1 200 OK", &[&length], &MP3[..MP3.len() / 2]);
+    let empty = answer("HTTP/1.1 206 Partial Content", &["Content-Length: 0"], b"");
+    let mut answers = vec![empty; 50];
+    answers.insert(0, cut);
+    let (address, requests) = serve(answers);
+    let (_, lost) = play(&address);
+    assert!(lost);
+    let asked = requests.try_iter().count();
+    assert!(asked <= 8, "asked {asked} times");
+}
+
+#[test]
 fn connects_to_radios_again() {
     for (name, sound) in [
         ("mp3", MP3),

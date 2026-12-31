@@ -121,6 +121,9 @@ impl<S: Source> Queue<S> {
     fn read_current(&mut self) {
         self.at = 0;
         self.block.clear();
+        if !self.pending.is_empty() {
+            (self.channels, self.rate) = (self.current.channels(), self.current.sample_rate());
+        }
         self.block.append(&mut self.pending);
         while self.block.len() < BLOCK * usize::from(self.channels.get()) {
             let Some(sample) = self.current.next() else {
@@ -328,6 +331,54 @@ mod tests {
             read.extend(queue.by_ref().take(length));
         }
         assert_eq!(read, ramp(0, 8000));
+    }
+
+    /// As an Ogg radio does between two songs.
+    #[test]
+    fn follows_a_sound_that_changes_format() {
+        struct Changing {
+            at: usize,
+            format: (u16, u32),
+        }
+        impl Iterator for Changing {
+            type Item = Sample;
+
+            fn next(&mut self) -> Option<Sample> {
+                self.format = if self.at < 5000 { (2, 1000) } else { (1, 500) };
+                self.at += 1;
+                (self.at <= 8000).then_some(self.at as Sample)
+            }
+        }
+        impl Source for Changing {
+            fn current_span_len(&self) -> Option<usize> {
+                None
+            }
+
+            fn channels(&self) -> ChannelCount {
+                ChannelCount::new(self.format.0).unwrap()
+            }
+
+            fn sample_rate(&self) -> SampleRate {
+                SampleRate::new(self.format.1).unwrap()
+            }
+
+            fn total_duration(&self) -> Option<Duration> {
+                None
+            }
+        }
+        let sound = Changing {
+            at: 0,
+            format: (2, 1000),
+        };
+        let (mut queue, _sender, progress) = Queue::new(sound);
+        for i in 0..8000 {
+            let format = (queue.channels().get(), queue.sample_rate().get());
+            let expected = if i < 5000 { (2, 1000) } else { (1, 500) };
+            assert_eq!(format, expected, "at {i}");
+            assert_eq!(queue.next(), Some((i + 1) as Sample));
+        }
+        assert_eq!(queue.next(), None);
+        assert_eq!(progress.position.load(Relaxed), 2500 + 6000);
     }
 
     #[test]

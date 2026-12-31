@@ -63,6 +63,8 @@ pub struct Replay {
     order: u32,
     /// Silent until the other thread is there.
     seeking: bool,
+    /// The other thread has nothing more, until the next order.
+    ended: bool,
     /// Frame after `block`.
     time: u64,
     block: Vec<Sample>,
@@ -97,6 +99,7 @@ impl Replay {
             blocks,
             order: 0,
             seeking: false,
+            ended: false,
             time: 0,
             block: Vec::new(),
             at: 0,
@@ -123,6 +126,7 @@ impl Replay {
         // The time went on a little since the last look of the other thread.
         self.at = self.time.saturating_sub(block.start) as usize * channels;
         if self.block.is_empty() {
+            self.ended = true;
             return None;
         }
         if self.at < self.block.len() {
@@ -135,7 +139,7 @@ impl Replay {
     /// Finds what comes next. `None` at the end.
     fn fill(&mut self) -> Option<()> {
         while self.at >= self.block.len() {
-            if self.length.is_some_and(|length| self.time >= length) {
+            if self.ended || self.length.is_some_and(|length| self.time >= length) {
                 return None;
             }
             let block = if self.waits {
@@ -250,6 +254,7 @@ impl Source for Replay {
         self.block.clear();
         self.at = 0;
         self.seeking = true;
+        self.ended = false;
         self.order = (self.order + 1) % GONE;
         // The time first: it goes with the order.
         self.shared.clock.store(self.time, Ordering::Relaxed);
@@ -310,6 +315,20 @@ mod tests {
         }
         // The file ends before it says so.
         assert_eq!(counter(10_000, false).count(), 20_000);
+    }
+
+    #[test]
+    fn ends_before_its_announced_length() {
+        let mut replay = counter(10_000, false);
+        replay.waits = false;
+        let start = std::time::Instant::now();
+        while replay.next().is_some() {
+            assert!(start.elapsed() < Duration::from_secs(10), "it never ends");
+        }
+        // `Queue` asks again.
+        assert_eq!(replay.next(), None);
+        replay.try_seek(Duration::ZERO).unwrap();
+        assert!(replay.next().is_some());
     }
 
     #[test]

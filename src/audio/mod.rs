@@ -243,10 +243,10 @@ impl Engine {
     }
 
     pub fn next_event(&self) -> Option<Event> {
-        let (_, event) = self
-            .events
-            .try_iter()
-            .find(|(session, _)| *session == self.session.get())?;
+        let (_, event) = self.events.try_iter().find(|(session, event)| {
+            // An effect that stopped is no longer applied to what comes next either.
+            *session == self.session.get() || matches!(event, Event::EffectStopped(_))
+        })?;
         if let Event::Followed(id, _) = event {
             self.current.set(id);
         }
@@ -378,9 +378,7 @@ impl Worker {
                     if let Some(playing) = &self.current
                         && playing.id == id
                     {
-                        // Some files cannot seek: they go on from where they are.
-                        let player = &playing.player;
-                        self.output.during(|| _ = player.try_seek(position));
+                        self.output.seek(&playing.player, position);
                     }
                 }
                 Ok(Command::Output(id)) => self.output.choose(id),
