@@ -5,10 +5,13 @@ use std::path::{Path, PathBuf};
 
 use crate::audio::is_audio;
 
+/// Folders inside each other.
+const DEEPEST: usize = 16;
+
 /// Audio files of a folder and of those inside, in order.
 pub(super) fn files_in(folder: &Path) -> Vec<PathBuf> {
-    // Links to folders may loop.
-    fn visit(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) {
+    /// `inside`: the real places of `folder` and of those that led to it. A link to one of them would loop.
+    fn visit(folder: &Path, inside: &mut Vec<PathBuf>, files: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(folder) else {
             return;
         };
@@ -24,8 +27,12 @@ pub(super) fn files_in(folder: &Path) -> Vec<PathBuf> {
         paths.sort();
         for (path, is_folder) in paths {
             if is_folder {
-                if depth < 16 {
-                    visit(&path, depth + 1, files);
+                let real = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+                let loops = inside.iter().any(|place| place.starts_with(&real));
+                if !loops && inside.len() <= DEEPEST {
+                    inside.push(real);
+                    visit(&path, inside, files);
+                    inside.pop();
                 }
             } else if is_audio(&path) {
                 files.push(path);
@@ -33,7 +40,8 @@ pub(super) fn files_in(folder: &Path) -> Vec<PathBuf> {
         }
     }
     let mut files = Vec::new();
-    visit(folder, 0, &mut files);
+    let real = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_owned());
+    visit(folder, &mut vec![real], &mut files);
     files
 }
 
@@ -59,6 +67,28 @@ mod tests {
         let found = files_in(&folder);
         let expected = ["a.ogg", "b/2.flac", "b/inside/1.wav", "c.mp3"];
         assert_eq!(found, expected.map(|file| folder.join(file)));
+        // Links that loop, by themselves or together.
+        #[cfg(unix)]
+        {
+            fs::create_dir_all(folder.join("d")).unwrap();
+            for (to, from) in [
+                ("..", "b/up"),
+                (".", "b/inside/same"),
+                ("../d", "b/over"),
+                ("../b", "d/back"),
+            ] {
+                std::os::unix::fs::symlink(to, folder.join(from)).unwrap();
+            }
+            let expected = [
+                "a.ogg",
+                "b/2.flac",
+                "b/inside/1.wav",
+                "c.mp3",
+                "d/back/2.flac",
+                "d/back/inside/1.wav",
+            ];
+            assert_eq!(files_in(&folder), expected.map(|file| folder.join(file)));
+        }
         fs::remove_dir_all(&folder).unwrap();
         assert_eq!(files_in(&folder), Vec::<PathBuf>::new());
     }

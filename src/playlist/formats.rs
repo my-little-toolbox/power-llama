@@ -1,5 +1,6 @@
 //! Playlist files: M3U, M3U8 and PLS.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -8,6 +9,7 @@ use super::Entry;
 use crate::audio::song;
 use crate::audio::stream::is_address;
 use crate::config::write_atomically;
+use crate::link;
 
 pub fn is_playlist(path: &Path) -> bool {
     path.extension()
@@ -28,6 +30,10 @@ pub struct Item {
 
 pub fn read(path: &Path) -> io::Result<Vec<Item>> {
     let mut items = parse(&decode(&fs::read(path)?));
+    // Only here: a list from the Internet never leads to a file of this computer.
+    for item in &mut items {
+        item.path = link::opened(std::mem::take(&mut item.path).into()).into();
+    }
     let folder = path.parent().unwrap_or(Path::new(""));
     // The other kinds of addresses cannot be played.
     items.retain(|item| is_address(&item.path) || !item.path.to_string_lossy().contains("://"));
@@ -57,6 +63,7 @@ pub(crate) fn decode(bytes: &[u8]) -> String {
 
 /// Paths are relative to the playlist, and those written by Windows have backslashes.
 fn resolve(folder: &Path, path: &Path) -> PathBuf {
+    let path = path.strip_prefix(".").unwrap_or(path);
     let direct = folder.join(path);
     let text = path.to_string_lossy();
     if cfg!(not(windows)) && text.contains('\\') && !song::file(&direct).exists() {
@@ -96,23 +103,41 @@ fn read_m3u(text: &str) -> Vec<Item> {
 }
 
 fn read_pls(text: &str) -> Vec<Item> {
-    let value = |wanted: String| {
-        text.lines().find_map(|line| {
-            let (key, value) = line.split_once('=')?;
-            key.trim()
-                .eq_ignore_ascii_case(&wanted)
-                .then(|| value.trim())
+    #[derive(Default)]
+    struct Line<'a> {
+        file: Option<&'a str>,
+        title: Option<&'a str>,
+        length: Option<&'a str>,
+    }
+    // By number: some are missing.
+    let mut lines = BTreeMap::<u32, Line>::new();
+    for (key, value) in text.lines().filter_map(|line| line.split_once('=')) {
+        let key = key.trim().to_ascii_lowercase();
+        let Some(end) = key.find(|c: char| c.is_ascii_digit()) else {
+            continue;
+        };
+        let (name, number) = key.split_at(end);
+        let Ok(number) = number.parse() else { continue };
+        let line = lines.entry(number).or_default();
+        let place = match name {
+            "file" => &mut line.file,
+            "title" => &mut line.title,
+            "length" => &mut line.length,
+            _ => continue,
+        };
+        place.get_or_insert(value.trim());
+    }
+    let item = |line: Line| {
+        Some(Item {
+            path: line.file.filter(|file| !file.is_empty())?.into(),
+            title: line
+                .title
+                .filter(|title| !title.is_empty())
+                .map(str::to_owned),
+            seconds: line.length.and_then(|length| length.parse().ok()),
         })
     };
-    (1..)
-        .map_while(|n| {
-            Some(Item {
-                path: value(format!("File{n}"))?.into(),
-                title: value(format!("Title{n}")).map(str::to_owned),
-                seconds: value(format!("Length{n}")).and_then(|s| s.parse().ok()),
-            })
-        })
-        .collect()
+    lines.into_values().filter_map(item).collect()
 }
 
 /// Writes the format that the extension of `path` asks for. Files next to the playlist are
@@ -121,7 +146,14 @@ pub fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
     let folder = path.parent().unwrap_or(Path::new(""));
     let name = |entry: &Entry| {
         let relative = entry.path.strip_prefix(folder).unwrap_or(&entry.path);
-        relative.to_string_lossy().into_owned()
+        let name = relative.to_string_lossy();
+        // It would be a comment, or lose its spaces.
+        let is_special = name.starts_with(|c: char| c == '#' || c.is_whitespace());
+        if is_special {
+            format!("./{name}")
+        } else {
+            name.into_owned()
+        }
     };
     // Some tags have several lines.
     let title = |entry: &Entry| entry.title.replace(char::is_control, " ");
@@ -171,6 +203,56 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_pls_with_holes() {
+        let items = read_pls(
+            "[playlist]\nNumberOfEntries=3\nFile3=c.mp3\nTitle3=\nFile1=a.mp3\nTitle2=B\n",
+        );
+        let paths: Vec<_> = items
+            .iter()
+            .map(|item| item.path.to_str().unwrap())
+            .collect();
+        assert_eq!(paths, ["a.mp3", "c.mp3"]);
+        assert_eq!(items[1].title, None);
+        // Each line is only read once.
+        let long: String = (0..100_000).map(|n| format!("File{n}=a.mp3\n")).collect();
+        let start = std::time::Instant::now();
+        assert_eq!(read_pls(&long).len(), 100_000);
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
+    }
+
+    #[test]
+    fn keeps_names_that_look_like_something_else() {
+        let folder = std::env::temp_dir().join(format!("power-llama-names-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let names = ["#1 hit.mp3", " space.mp3", "plain.mp3"];
+        let mut entries = names.map(|name| Entry {
+            id: 1,
+            path: folder.join(name),
+            title: "A".to_owned(),
+            album: None,
+            seconds: None,
+            read: false,
+        });
+        entries[1].id = 2;
+        for list in ["list.m3u8", "list.pls"] {
+            let path = folder.join(list);
+            write(&path, &entries).unwrap();
+            let read: Vec<_> = read(&path)
+                .unwrap()
+                .into_iter()
+                .map(|item| item.path)
+                .collect();
+            // As texts: `./` is gone too.
+            let texts = read.iter().map(|path| path.as_os_str());
+            assert!(
+                texts.eq(entries.iter().map(|entry| entry.path.as_os_str())),
+                "{read:?}"
+            );
+        }
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn reads_old_encodings() {
         assert_eq!(decode(b"\xe9t\xe9.mp3"), "été.mp3");
         assert_eq!(decode("\u{feff}été.mp3".as_bytes()), "été.mp3");
@@ -189,15 +271,20 @@ mod tests {
             assert_eq!(read[0].path, Path::new("https://radio.example/live.m3u"));
         }
         let path = folder.join("other.m3u");
+        let (file, place) = match cfg!(windows) {
+            true => ("file:///C:/music/c%20d.mp3", "C:/music/c d.mp3"),
+            false => ("file:///music/c%20d.mp3", "/music/c d.mp3"),
+        };
         fs::write(
             &path,
-            "mms://radio.example/\nhttp://radio.example/a\nb.mp3\n",
+            format!("mms://radio.example/\nhttp://radio.example/a\nb.mp3\n{file}\n"),
         )
         .unwrap();
         let paths = read(&path).unwrap().into_iter().map(|item| item.path);
         let expected = [
             PathBuf::from("http://radio.example/a"),
             folder.join("b.mp3"),
+            PathBuf::from(place),
         ];
         assert_eq!(paths.collect::<Vec<_>>(), expected);
         fs::remove_dir_all(&folder).unwrap();

@@ -23,6 +23,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Pause and stop answer at once while a file opens, also with a slow plugin.
 - Skins and plugins can no longer use up the memory or the processor: their pictures, shapes, animations and code have
   limits. In a skin that is a folder, a file that cannot be read no longer refuses the others.
+- Playlist files no longer lose the songs whose names start with `#` or a space, those that come after a missing number in
+  a PLS, nor those written as `file://` addresses. Large PLS files open at once.
+- A link to a folder inside itself no longer adds its songs several times.
 
 ## [0.9.3] - 2026-12-31
 
