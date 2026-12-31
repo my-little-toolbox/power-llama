@@ -47,6 +47,8 @@ Checked in Xvfb: ...
 **Not checked**: macOS, a real Wayland desktop.
 ```
 
+- One line for each paragraph and each item of a list, however long, in issues, pull requests and their comments: GitHub
+  shows each cut there. Files of the repository are still cut to stay readable.
 - Repeat the keyword for each issue: `Closes #1, closes #2`. `develop` is the default branch: the merge closes
   them.
 - An issue that is only partly done stays open: `Part of #N`, and tick what is done in it.
