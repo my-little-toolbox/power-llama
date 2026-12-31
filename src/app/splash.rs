@@ -204,7 +204,7 @@ impl Program {
         let updater = Updater::new(move || wake.request_repaint());
         // Not again after an update: a faulty release would restart for ever.
         if config.auto_update && updater.program.is_some() && !install::just_restarted() {
-            updater.check(true);
+            updater.check(true, config.prereleases);
         }
         let wake = ctx.clone();
         let translations =

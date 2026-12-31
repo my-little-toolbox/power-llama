@@ -16,6 +16,7 @@ use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, MAX_PREAMP, Settings};
 use crate::config::{Place, TitleScroll};
 use crate::i18n::{I18n, languages};
+use crate::update::release::is_prerelease;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 
 const SIZE: Vec2 = Vec2::new(580.0, 330.0);
@@ -350,6 +351,18 @@ impl App {
                 form.space();
                 let command = Command::ToggleAutoUpdate;
                 form.check("prefs-auto-update", config.auto_update, command);
+                // One of them goes on with the next ones, whatever the setting.
+                let is_one = is_prerelease();
+                let shown = form.ui.add_enabled_ui(!is_one, |ui| {
+                    let mut on = config.prereleases || is_one;
+                    ui.checkbox(&mut on, text("prefs-prereleases")).changed()
+                });
+                if shown.inner {
+                    form.commands.push(Command::TogglePrereleases);
+                }
+                if is_one {
+                    form.ui.label(text("prefs-prereleases-now"));
+                }
                 form.button("menu-check-updates", Command::CheckUpdates);
             }
             Page::Taskbar => {

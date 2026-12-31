@@ -36,7 +36,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The media controls of Windows no longer show the artist and the album of the file before with a radio or a file without
   tags.
 - With shuffle, choosing a song no longer skips those that were still to come: they play after it.
-- Betas come before important versions. Only a player in a beta installs the next one, then the final version.
+- Betas and release candidates come before important versions. Only a player that is in one installs the next ones, up to
+  the final version, or a player that asks for them in the preferences, on the page `General`.
 
 ## [0.9.3] - 2026-12-31
 
