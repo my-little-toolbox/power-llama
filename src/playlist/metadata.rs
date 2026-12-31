@@ -10,6 +10,7 @@ use lofty::file::{AudioFile as _, TaggedFileExt as _};
 use lofty::probe::Probe;
 use lofty::tag::Accessor as _;
 
+use crate::audio::replay::guard;
 use crate::audio::stream::{is_address, without_password};
 use crate::audio::{decoders, song};
 
@@ -54,6 +55,10 @@ pub fn file_title(path: &Path) -> String {
 
 /// Reads what the file says. Empty when it cannot be read: the player will tell why.
 pub fn read(path: &Path) -> Metadata {
+    guard(|| read_unguarded(path)).unwrap_or_default()
+}
+
+fn read_unguarded(path: &Path) -> Metadata {
     if let Some(metadata) = ask_plugins(path) {
         return metadata;
     }
