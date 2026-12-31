@@ -9,6 +9,9 @@ Power Llama is an independent project, not affiliated with Winamp or its owners,
 It names Winamp only to say which skins it can load. It contains none of its code or files: the
 default skin was drawn for this program.
 
+The [website](https://power-llama.github.io/) has the downloads, the plugins, the skins, and a manual with pictures. It is in
+English, French, German, Spanish, Japanese and Chinese.
+
 <p align="center"><img src="docs/screenshot.png" alt="The main window, the equalizer and the playlist" width="275"></p>
 
 ## Status
