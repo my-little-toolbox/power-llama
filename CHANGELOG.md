@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.0-beta1] - 2026-12-31
+
 - SID files, the music of the Commodore 64, play with a new plugin. Each song of a file has its own line in the playlist,
   and the one that the file names plays first. The file info shows the copyright.
 - These songs never end by themselves. They play for the time that the list of the High Voltage SID Collection gives when

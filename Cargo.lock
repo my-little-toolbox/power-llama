@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "power-llama"
-version = "0.9.3"
+version = "1.0.0-beta1"
 dependencies = [
  "cpal",
  "directories",
