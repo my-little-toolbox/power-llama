@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
 - A single player at a time: files opened from elsewhere go to the one that is already open.
 - Options of the command line drive it: `--play`, `--pause`, `--play-pause`, `--stop`, `--next`,
   `--previous`, and `--add` to add files to the playlist.
