@@ -10,11 +10,21 @@ cd "$(dirname -- "$0")/.."
 
 fail() { echo "$1" >&2; exit 1; }
 
+# Joins the lines that CHANGELOG.md cuts to stay readable: GitHub would show each cut on the page of the release.
+# Lists, titles, tables, quotes and blocks of code keep their lines.
+whole_lines() {
+    awk '
+        /^ *```/ { code = !code; alone = 1 }
+        !alone && !code && open && /[^ ]/ && !/^ *([-*+] |[0-9]+\. |#|\||>)/ { sub(/^ +/, ""); printf " %s", $0; next }
+        { if (NR > 1) print ""; printf "%s", $0; open = /[^ ]/ && !/^ *(#|\|)/ && !alone && !code; alone = 0 }
+        END { if (NR) print "" }'
+}
+
 if [ "${1-}" = --notes ]; then
     notes=$(awk -v title="## [$2]" '
         index($0, title) == 1 { found = 1; next }
         /^## \[/ { found = 0 }
-        found' CHANGELOG.md)
+        found' CHANGELOG.md | whole_lines)
     [ -n "$notes" ] || fail "CHANGELOG.md says nothing about $2."
     printf '%s\n' "$notes"
     exit

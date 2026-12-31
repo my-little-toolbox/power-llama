@@ -35,8 +35,8 @@ CI, or a rewriting that changes nothing. A bug that was never published is not a
 - Say what they must do, if anything, and what is not possible: `not on Wayland`.
 - 110 columns, two spaces before the lines that follow. No subtitles (`Added`, `Fixed`): the lists are short.
 
-These lines are shown as they are on the page of the release. Published sections are not rewritten, except to
-correct a mistake.
+These lines are shown on the page of the release, where `release.sh --notes` joins those that were cut.
+Published sections are not rewritten, except to correct a mistake.
 
 ## Milestones
 
