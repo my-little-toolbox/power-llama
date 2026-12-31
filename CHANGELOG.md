@@ -21,6 +21,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   file plays at once: one question for a whole playlist. The page of the MIDI sound bank comes with its plugin.
 - The file dialogs, and the files that the system opens with the program, follow the plugins that are installed.
 - Plugins have an icon of their own in file managers: Llamelody, the mascot of Power Llama.
+- A file played from an Internet address always ends, and the next entry plays. Some of them repeated their
+  last moment for ever.
 
 ## [0.9.1] - 2026-12-31
 
