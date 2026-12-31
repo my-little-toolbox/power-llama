@@ -80,6 +80,16 @@ pub enum Command {
     PlayRadio(Radio),
     /// To the playlist.
     AddRadio(Radio),
+    /// The selected lines of the playlist, or what plays.
+    AddBookmarks,
+    ShowBookmarks,
+    /// Plays it, in the place of the playlist.
+    OpenBookmark(PathBuf),
+    AddBookmarkToPlaylist(PathBuf),
+    RemoveBookmark(PathBuf),
+    RenameBookmark(PathBuf, String),
+    /// By a number of lines.
+    MoveBookmark(PathBuf, isize),
     ClearPlaylist,
     RemoveSelected,
     CropToSelected,
@@ -256,6 +266,13 @@ impl App {
             Command::FilterRadios(filter) => self.filter_radios(filter),
             Command::PlayRadio(radio) => self.open_radio(radio, true),
             Command::AddRadio(radio) => self.open_radio(radio, false),
+            Command::AddBookmarks => self.add_bookmarks(),
+            Command::ShowBookmarks => self.open_bookmarks(),
+            Command::OpenBookmark(path) => self.open_bookmark(&path, true),
+            Command::AddBookmarkToPlaylist(path) => self.open_bookmark(&path, false),
+            Command::RemoveBookmark(path) => self.remove_bookmark(&path),
+            Command::RenameBookmark(path, name) => self.rename_bookmark(&path, &name),
+            Command::MoveBookmark(path, by) => self.move_bookmark(&path, by),
             Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),

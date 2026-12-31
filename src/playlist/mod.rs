@@ -1,5 +1,6 @@
 //! The list of files to play, its selection, and what comes next.
 
+pub mod bookmarks;
 pub mod formats;
 pub mod html;
 pub mod metadata;
