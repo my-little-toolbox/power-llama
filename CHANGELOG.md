@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Effects applied to the sound come as plugins. The first one has a reverb and a compressor. The page `Effects` of the
+  preferences chooses those that are applied, their order and their settings, while the music plays. An effect that
+  fails, or for which the computer is too slow, is turned off, and the player says so.
+
 ## [0.9.2] - 2026-12-31
 
 - The splash screen also updates the translation in use, without a new version of the program. The preferences

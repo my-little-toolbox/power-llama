@@ -35,6 +35,8 @@ pub struct Config {
     pub crossfade: u32,
     /// Also between two files of the same album.
     pub crossfade_albums: bool,
+    /// Of the plugins, in the order in which the sound goes through them.
+    pub effects: Vec<Applied>,
     /// A .sf2 file, for MIDI. `None`: that of the system.
     pub sound_bank: Option<PathBuf>,
     /// `None`: the default one of the system.
@@ -79,6 +81,18 @@ pub struct Config {
 }
 
 /// Where the desktop shows the player.
+/// An effect of a plugin.
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Applied {
+    /// Identifiers.
+    pub plugin: String,
+    pub effect: String,
+    pub on: bool,
+    /// Of its parameters that were changed.
+    pub values: BTreeMap<String, f32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -164,6 +178,7 @@ impl Default for Config {
             repeat: false,
             crossfade: 0,
             crossfade_albums: false,
+            effects: Vec::new(),
             sound_bank: None,
             output: None,
             time_remaining: false,

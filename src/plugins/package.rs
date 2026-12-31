@@ -17,8 +17,8 @@ use crate::i18n;
 /// What plugins may ask of the program. It grows by one when they get something that the program did not
 /// give before: they name the first one that suits them.
 ///
-/// 1: effects of the visualization window. 2: decoders. 3: sources.
-pub const INTERFACE: u32 = 3;
+/// 1: effects of the visualization window. 2: decoders. 3: sources. 4: effects applied to the sound.
+pub const INTERFACE: u32 = 4;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 
@@ -54,6 +54,7 @@ impl Kind {
         match self {
             Self::Formats => Some("decoder.wasm"),
             Self::Sources => Some("source.wasm"),
+            Self::Effects => Some("effects.wasm"),
             _ => None,
         }
     }
