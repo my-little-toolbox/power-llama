@@ -278,6 +278,14 @@ impl Playlist {
         self.entries.len() - before
     }
 
+    /// At the end. Returns the entry.
+    pub fn add_item(&mut self, item: formats::Item) -> u64 {
+        self.push(item.path, item.title, item.seconds);
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        self.last_id
+    }
+
     fn push(&mut self, path: PathBuf, title: Option<String>, seconds: Option<u64>) {
         self.last_id += 1;
         let entry = Entry::new(self.last_id, path);

@@ -26,6 +26,7 @@ GitHub milestones what is left to do.
 | `src/visuals/` | full screen visualizations: `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has an effect in each file (`origin` moves the picture before, `paint` adds light); no egui there either |
 | `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `gain.rs` applies ReplayGain to each file; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; `stream/` plays Internet addresses, each one from a thread that waits for the network and decodes; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
+| `src/radios.rs` | asks a directory for radios, in threads of its own |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/desktop.rs` | adds the AppImage to the applications menu, with its icon and file types (Linux) |
 | `src/update/` | looks for a release, checks it and installs it |
@@ -36,7 +37,7 @@ GitHub milestones what is left to do.
 
 ## Translations
 
-Texts are in `locales/<code>/main.ftl` ([Fluent](https://projectfluent.org)). For a new language,
+Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). For a new language,
 copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
 languages have the same keys and variables. Texts drawn on skins are not translated.
 

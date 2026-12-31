@@ -507,6 +507,7 @@ impl App {
                 Key::I if self.active == Panel::Playlist => Command::InvertSelection,
                 Key::L if self.active == Panel::Playlist => Command::AddAddress,
                 Key::L => Command::OpenAddress,
+                Key::R => Command::ShowRadios,
                 Key::N if self.active == Panel::Playlist => Command::ClearPlaylist,
                 Key::O if self.active == Panel::Playlist => Command::Ask(Request::LoadPlaylist),
                 Key::S if self.active == Panel::Playlist => Command::Ask(Request::SavePlaylist),
