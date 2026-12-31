@@ -41,6 +41,8 @@ pub enum Command {
     Last,
     /// In seconds.
     SeekBy(f32),
+    /// In seconds, from the start.
+    SeekTo(f32),
     ChangeVolume(f32),
     ToggleShuffle,
     ToggleRepeat,
@@ -198,6 +200,7 @@ impl App {
             Command::SeekBy(seconds) => {
                 self.seek(self.engine.position().as_secs_f32() + seconds);
             }
+            Command::SeekTo(seconds) => self.seek(seconds),
             Command::ChangeVolume(change) => {
                 self.config.volume = (self.config.volume + change).clamp(0.0, 1.0);
                 self.apply_sound();

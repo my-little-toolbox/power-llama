@@ -7,6 +7,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A single player at a time: files opened from elsewhere go to the one that is already open.
 - Options of the command line drive it: `--play`, `--pause`, `--play-pause`, `--stop`, `--next`,
   `--previous`, and `--add` to add files to the playlist.
+- The media keys and the controls of the desktop drive the player, and show what plays: MPRIS on Linux, and
+  those of Windows and macOS.
 
 ## [0.7.4] - 2026-12-31
 

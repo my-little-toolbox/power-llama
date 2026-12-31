@@ -36,6 +36,7 @@ use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
+use crate::media::Controls;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
@@ -192,6 +193,8 @@ struct App {
     preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
     instance: Instance,
+    /// `None` until the main window is known.
+    media: Option<Controls>,
     updater: Updater,
     seen_update: update::State,
 }
@@ -266,6 +269,7 @@ impl App {
             preset_window: None,
             dialogs: Dialogs::new(wake()),
             instance,
+            media: None,
             updater,
             seen_update: update::State::Idle,
             config,
@@ -831,6 +835,7 @@ impl App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.poll();
         self.poll_requests(ctx);
+        self.update_media(ctx);
         self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);
