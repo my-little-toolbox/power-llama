@@ -126,6 +126,37 @@ fn changes_while_it_plays() {
     assert_eq!(rack.next(), Some(0.5));
 }
 
+/// The audio thread only tries the lock: a block without effects would be heard.
+#[test]
+fn values_do_not_wait_for_the_sound() {
+    let plugin = plugin("values");
+    let mut effects = Effects::default();
+    effects.change(vec![wanted(&plugin, GAIN, 0.5)], None);
+    let (mut rack, mut running) = effects.add_to(sound(1, 44100, vec![0.5; 4410]));
+    let slot = running.slot.clone();
+    let units = slot.lock();
+    effects.change(vec![wanted(&plugin, GAIN, 2.0)], Some(&mut running));
+    drop(units);
+    assert_eq!(rack.next(), Some(1.0));
+}
+
+#[test]
+fn keeps_the_effects_until_the_sound_ends() {
+    let plugin = plugin("leaves");
+    let mut effects = Effects::default();
+    effects.change(vec![wanted(&plugin, GAIN, 0.5)], None);
+    let (mut rack, running) = effects.add_to(sound(1, 44100, vec![0.5; 4410]));
+    effects.leave(running);
+    effects.free();
+    assert!(effects.are_leaving());
+    assert_eq!(rack.next(), Some(0.25));
+    drop(rack);
+    // Until then, the engine holds them: the audio thread frees nothing.
+    assert_eq!(effects.leaving[0].lock().list.len(), 1);
+    effects.free();
+    assert!(!effects.are_leaving());
+}
+
 #[test]
 fn goes_on_without_those_that_fail() {
     let plugin = plugin("fails");

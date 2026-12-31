@@ -13,7 +13,6 @@ use std::time::Duration;
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
-use super::replay::{BLOCK, Performer, Replay};
 use codec::Codec;
 use pages::{Page, Pages};
 
@@ -196,33 +195,6 @@ impl<R: Read + Seek> Ogg<R> {
         self.block.truncate(within(self.end.unwrap_or(i64::MAX)));
         self.at = within(self.from);
         Some(())
-    }
-}
-
-impl<R: Read + Seek + Send + 'static> Ogg<R> {
-    /// What plays it: a plugin decodes in a thread of its own.
-    pub fn into_source(self) -> Result<Box<dyn Source + Send>, String> {
-        if !self.codec.is_of_plugin() {
-            return Ok(Box::new(self));
-        }
-        let (channels, rate) = (self.codec.channels, self.codec.rate);
-        let length = self.end.map(|end| (end - self.first).max(0) as u64);
-        Ok(Box::new(Replay::new(self, channels, rate, length)?))
-    }
-}
-
-impl<R: Read + Seek + Send + 'static> Performer for Ogg<R> {
-    fn render(&mut self, block: &mut Vec<Sample>) {
-        let samples = BLOCK * usize::from(self.codec.channels.get());
-        block.extend(self.take(samples));
-    }
-
-    fn seek(&mut self, now: &dyn Fn() -> Option<u64>) -> Option<u64> {
-        let frame = now()?;
-        let seconds = frame as f64 / f64::from(self.codec.rate.get());
-        let position = Duration::try_from_secs_f64(seconds).ok()?;
-        self.try_seek(position).ok()?;
-        Some(frame)
     }
 }
 
