@@ -124,10 +124,12 @@ cargo run --example export_skin -- my-skin
 
 ## Radios
 
-`Ctrl+R`, or the menu, finds Internet radios by name, genre and country, the most popular ones first. They come from
-[Radio Browser](https://www.radio-browser.info/), a free directory that anyone can complete. It receives
-what is searched and which radio plays from this window, and nothing while the window is closed. Radios
-that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
+The [plugin](#plugins) `Radios` finds Internet radios by name, genre and country, the most popular ones first: `Ctrl+R`, or
+the menu. They come from [Radio Browser](https://www.radio-browser.info/), a free directory that anyone can complete. It
+receives what is searched and which radio plays from this window, and nothing while the window is closed. Radios
+that this program cannot play are left out. Not all of them have a genre.
+
+Without any plugin, `Ctrl+L` plays a radio from its address, and so do playlists and bookmarks.
 
 ## Preferences
 
@@ -204,7 +206,8 @@ size and its SHA-256 are those of the list.
 
 A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
 window or giving it on the command line also installs it. The code of a plugin only reaches the file that it plays: neither
-the others, nor the network. The program compiles it once, in the folder `compiled` beside it.
+the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
+`Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
 
 The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
 versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is
@@ -230,7 +233,7 @@ otherwise, and when the page opens. The requests say nothing about you.
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 | `Ctrl+L` | play an address (add it, in the playlist) | `Ctrl+Shift+K` | visualization window |
-| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
+| `Ctrl+R` | with the plugin `Radios`, find some: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
 | `Ctrl+P` | preferences | | |
 
 ## Development

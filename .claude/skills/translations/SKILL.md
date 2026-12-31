@@ -5,21 +5,23 @@ description: How to add, change or remove texts of the interface of Power Llama,
 
 # Texts
 
-The source is `locales/en/main.ftl`, in [Fluent](https://projectfluent.org); names of countries are in
-`countries.ftl`. The program has no other language: the translations are in
+The source is `locales/en/main.ftl`, in [Fluent](https://projectfluent.org).
+The program has no other language: the translations are in
 [power-llama/i18n](https://github.com/power-llama/i18n).
 
 ## A text
 
 1. Add it to `en`. The start of the key says where it is shown: `menu-`,
-   `prefs-`, `display-` (in place of the title), `dialog-`, `info-`, `update-`, `error-`, or the name of its
+   `prefs-`, `display-` (in place of the title), `dialog-`, `info-`, `update-`, `error-`, `sources-`, or the name of its
    window.
 2. Use `i18n.text("key")`, or `i18n.format("key", &[("name", value)])`.
 3. The name of a setting is the same in the menu and in the preferences: use the same key.
 
 A test looks for unknown keys in the code, but only for the prefixes listed in `the_code_only_uses_known_keys`
 (`src/i18n.rs`). Add yours to this list when you create one. A key built from pieces is not seen: give it a
-test of its own, as presets and genres have.
+test of its own, as presets have.
+
+What only a plugin says is in the plugin, with its translations: names of genres and countries are in that of radios.
 
 Remove the keys that nothing uses any more.
 

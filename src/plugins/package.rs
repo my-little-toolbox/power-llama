@@ -17,16 +17,14 @@ use crate::i18n;
 /// What plugins may ask of the program. It grows by one when they get something that the program did not
 /// give before: they name the first one that suits them.
 ///
-/// 1: effects of the visualization window. 2: decoders.
-pub const INTERFACE: u32 = 2;
+/// 1: effects of the visualization window. 2: decoders. 3: sources.
+pub const INTERFACE: u32 = 3;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 
 /// Of the files.
 pub const EXTENSION: &str = "llama";
 
-/// The code of a plugin of formats, in WebAssembly.
-const CODE: &str = "decoder.wasm";
 /// Where the code that was compiled is, in the folder of the plugins.
 const COMPILED: &str = "compiled";
 
@@ -50,6 +48,17 @@ pub enum Kind {
     Pictures,
 }
 
+impl Kind {
+    /// The file with its code, in WebAssembly.
+    fn code(self) -> Option<&'static str> {
+        match self {
+            Self::Formats => Some("decoder.wasm"),
+            Self::Sources => Some("source.wasm"),
+            _ => None,
+        }
+    }
+}
+
 /// Also what the catalog says of a plugin. Fields that are not known are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Description {
@@ -69,6 +78,9 @@ pub struct Description {
     /// Names of its effects, sources or pictures.
     #[serde(default)]
     pub offers: Vec<String>,
+    /// Those that the program asks for it: `example.com`, or `*.example.com` for all that is below.
+    #[serde(default)]
+    pub servers: Vec<String>,
     /// By code of the language.
     #[serde(default)]
     pub translations: BTreeMap<String, Texts>,
@@ -196,7 +208,8 @@ impl Plugin {
     /// What it runs, compiled if it is not yet.
     pub fn code(&self) -> Result<Code, String> {
         let damaged = || "the plugin is damaged".to_owned();
-        let code = self.file(CODE).map_err(|_| damaged())?;
+        let file = self.description.kind.code().ok_or_else(damaged)?;
+        let code = self.file(file).map_err(|_| damaged())?;
         let folder = self.path.parent().ok_or_else(damaged)?;
         Code::load(&code, &folder.join(COMPILED), &self.description.id)
     }
@@ -211,10 +224,10 @@ impl Plugin {
 /// Compiles the code of a plugin before it is installed in `folder`: a plugin that has none, or a wrong one, is
 /// damaged.
 pub fn compile(folder: &Path, description: &Description, bytes: &[u8]) -> Result<(), Error> {
-    if description.kind != Kind::Formats {
+    let Some(file) = description.kind.code() else {
         return Ok(());
-    }
-    let code = unpack(&mut archive(Cursor::new(bytes))?, CODE, LARGEST)?;
+    };
+    let code = unpack(&mut archive(Cursor::new(bytes))?, file, LARGEST)?;
     let code = Code::load(&code, &folder.join(COMPILED), &description.id);
     code.map(|_| ()).map_err(|_| Error::Damaged)
 }

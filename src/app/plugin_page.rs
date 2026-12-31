@@ -37,6 +37,7 @@ impl App {
     /// Uses the plugins that are there now.
     pub(super) fn take_plugins(&mut self) {
         self.read_scenes();
+        self.check_source();
         let mut plugins = self.plugins_in_use();
         plugins.retain(|plugin| plugin.description.kind == Kind::Formats);
         let files = Files::of(plugins.iter().map(|plugin| &plugin.description));
@@ -209,7 +210,7 @@ impl App {
                 let (key, detail) = error.message();
                 let error = self.i18n.format(key, &[("detail", &detail)]);
                 ui.horizontal(|ui| {
-                    if look.button(ui, &self.i18n.text("radios-again")) {
+                    if look.button(ui, &self.i18n.text("sources-again")) {
                         commands.push(Command::ListPlugins);
                     }
                     ui.add(egui::Label::new(&error).truncate())
@@ -301,6 +302,10 @@ impl App {
         ui.label(&texts.description);
         for (key, list) in supports(&description.formats, &texts.offers) {
             ui.label(self.i18n.format(key, &[("list", &list)]));
+        }
+        if !description.servers.is_empty() {
+            let list = [("list", &*description.servers.join(", "))];
+            ui.label(self.i18n.format("prefs-plugin-servers", &list));
         }
         let values = [
             ("version", &*description.version.to_string()),

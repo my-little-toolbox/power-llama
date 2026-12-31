@@ -14,11 +14,7 @@ use unic_langid::LanguageIdentifier;
 
 /// The language of the program. It fills in for the others.
 const SOURCE: &str = "en";
-const TEXTS: &str = concat!(
-    include_str!("../locales/en/main.ftl"),
-    "\n",
-    include_str!("../locales/en/countries.ftl"),
-);
+const TEXTS: &str = include_str!("../locales/en/main.ftl");
 
 /// What translators copy, in the folder of the user. It is written again each time, and never read.
 const MODEL: &str = "en.ftl";
@@ -227,7 +223,7 @@ pub fn write_model(folder: &Path) -> io::Result<()> {
     let help = "# Copy this file, and name the copy after the code of your language: de.ftl, pt-BR.ftl...\n\
                 # Translate what follows each \"=\", then choose the language in the preferences, again after each change.\n\
                 # Texts that are missing are in English. This file is written again: do not change it.\n\n";
-    fs::write(folder.join(MODEL), format!("{help}{}", TEXTS))
+    fs::write(folder.join(MODEL), format!("{help}{TEXTS}"))
 }
 
 #[cfg(test)]
@@ -267,6 +263,7 @@ mod tests {
                 for word in code.split('"') {
                     let prefixes = [
                         "menu-", "display-", "dialog-", "info-", "update-", "error-", "prefs-",
+                        "sources-",
                     ];
                     let is_key = prefixes.iter().any(|p| word.starts_with(p) && word != *p);
                     // Programs of the desktop, not texts.
