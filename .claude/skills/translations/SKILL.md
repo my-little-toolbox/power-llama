@@ -28,7 +28,8 @@ Remove the keys that nothing uses any more, in all languages.
 - Short, no full stop at the end of a label, `...` when a window follows.
 - No sentence cut in pieces, nor put together in the code: each language orders words in its own way. Plurals
   are for Fluent: `{ $count -> [one] ... *[other] ... }`.
-- `display-` texts are drawn with the font of the skin: a few words, and no rare characters.
+- `display-` texts are drawn with the font of the skin: a few words. A font of the system
+  draws the characters that it lacks, except those that need their neighbors, such as Arabic.
 - French: a space before `:`, `;`, `?` and `!`, infinitives for commands (`Ouvrir`), `vous` for sentences, and
   the words that are already there: thème, liste de lecture, égaliseur, préréglage.
 - Not translated: the texts drawn on skins, the motto of the splash screen, `--help`, and the names of
@@ -42,13 +43,17 @@ The other languages are in [power-llama/i18n](https://github.com/power-llama/i18
 says how to add one, and its `check.py` compares them with the English texts of `develop` here. Add them there,
 not to `LANGUAGES`.
 
+The program downloads the language that it needs (`src/translations.rs`) from the branch `main` there, and keeps
+it in `translations`, next to the folder `languages` of the user, whose files win. `closest` (`src/i18n.rs`)
+chooses the file for a system, never in another script.
+
 Look at the windows with it: copy the file to `target/try/home/.local/share/power-llama/languages/`, and set
-`language` in the `config.toml` of `try-app`. Look for texts that are too long, and characters that the fonts lack:
-the font of skins has no Japanese nor Chinese, and leaves blanks in the title. Say in the pull request who read it, or
+`language` in the `config.toml` of `try-app`. Look for texts that are too long, and characters that the fonts
+lack. Say in the pull request who read it, or
 that nobody who speaks it did.
 
 A change of the English texts here makes the check fail there, until its files follow: once it is merged into
 `develop`, open a pull request there too, in all the languages.
 
-French is in both places until #161: change both. #159 to #161 make the program download the languages, and only
-leave English here. Read them before working on how languages are loaded, and update this skill with them.
+French is in both places until #161: change both. #160 updates the languages that are
+already there, and #161 only leaves English here: update this skill with them.

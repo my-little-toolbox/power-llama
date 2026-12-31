@@ -41,7 +41,10 @@ use `NEAREST`. Check the double size, and the windowshade mode, which has its ow
 
 - Never add someone else's skin, not even for a test, nor copy its drawings into the default one. `.gitignore`
   refuses `.wsz` files: do not go around it.
-- Texts drawn with the font of a skin are not translated.
+- The texts of the bitmaps are not translated.
+- The font of a skin draws every character that it has, or its closest neighbor. For the others only,
+  `text::missing` gives their places, two cells for Chinese, Japanese and Korean, and `App::paint_glyphs` draws
+  them with a font of the system.
 - The default skin must have every sheet: `cargo run --example export_skin -- target/my-skin` writes them, to
   look at.
 

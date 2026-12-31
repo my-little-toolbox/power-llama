@@ -16,7 +16,7 @@ use crate::render::layout::{self, PlaylistSize, Widget};
 use crate::render::main_window::{self, MainView, Playback};
 use crate::render::playlist::{self, PlaylistView};
 use crate::skin::canvas::{Canvas, Color, Rect as PixelRect};
-use crate::skin::text::CHAR_WIDTH;
+use crate::skin::text::{self, CHAR_WIDTH, Glyph};
 
 /// Between two moves of a title too long for the display.
 pub(super) const TITLE_STEP: Duration = Duration::from_millis(220);
@@ -24,6 +24,9 @@ pub(super) const TITLE_STEP: Duration = Duration::from_millis(220);
 const FRAME: Duration = Duration::from_millis(33);
 /// Height of the titles of the playlist, in pixels of the skin, for a size of font.
 const FONT_HEIGHT: f32 = 0.95;
+/// Size of the font of the characters that the skin lacks, in its pixels: those that take two cells, and
+/// the others.
+const GLYPHS: (f32, f32) = (10.0, 8.0);
 
 /// Points of egui for a pixel of the skin.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -276,12 +279,12 @@ impl App {
         let room = (layout::TITLE_TEXT.w / CHAR_WIDTH) as usize;
         if self.message.as_ref().is_some_and(|(text, since)| {
             // Long enough to read the end, which scrolls.
-            let hidden = text.chars().count().saturating_sub(room) as u32;
+            let hidden = text::width(text).saturating_sub(room) as u32;
             since.elapsed() > MESSAGE + TITLE_STEP * hidden
         }) {
             self.message = None;
         }
-        if self.message.is_some() || self.title().chars().count() > room {
+        if self.message.is_some() || text::width(&self.title()) > room {
             ctx.request_repaint_after(TITLE_STEP);
         }
         self.scroll = self.scroll.min(self.scroll_max());
@@ -296,26 +299,37 @@ impl App {
         let pointer = ctx.input(|input| input.pointer.latest_pos());
         for (panel, place) in surface.panels.iter().copied() {
             let focused = has_focus && self.active == panel;
-            let canvas = match panel {
-                Panel::Main => main_window::draw(
-                    &self.skin,
-                    &self.main_view(focused, pointer.and_then(|pos| surface.locate(pos))),
-                    &self.visualizer,
-                ),
-                Panel::Equalizer => equalizer::draw(&self.skin, &self.equalizer_view(focused)),
+            let none = (Vec::new(), place);
+            let (canvas, (glyphs, room)) = match panel {
+                Panel::Main => {
+                    let under = pointer.and_then(|pos| surface.locate(pos));
+                    let view = self.main_view(focused, under);
+                    let glyphs = (main_window::title_glyphs(&view), layout::TITLE_GLYPHS);
+                    (
+                        main_window::draw(&self.skin, &view, &self.visualizer),
+                        glyphs,
+                    )
+                }
+                Panel::Equalizer => {
+                    let view = self.equalizer_view(focused);
+                    (equalizer::draw(&self.skin, &view), none)
+                }
                 Panel::Playlist => {
                     let pointer = pointer.map(|pos| {
                         let (x, y) = scale.pixel(pos);
                         (x - place.x, y - place.y)
                     });
                     let view = self.playlist_view(focused, pointer);
-                    playlist::draw(&self.skin, &view, &self.visualizer)
+                    let room = PixelRect::new(0, 0, place.w, place.h);
+                    let glyphs = (playlist::shade_glyphs(&view), room);
+                    (playlist::draw(&self.skin, &view, &self.visualizer), glyphs)
                 }
             };
             let texture = self.texture(&ctx, panel, &canvas);
             let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
             ui.painter()
                 .image(texture, scale.rect(place), whole, Color32::WHITE);
+            self.paint_glyphs(ui, scale, place, &glyphs, room);
             if panel == Panel::Playlist && !self.config.playlist.shade {
                 self.read_shown();
                 self.paint_titles(ui, scale, place);
@@ -334,6 +348,40 @@ impl App {
             None => slot
                 .insert(ctx.load_texture(format!("{panel:?}"), image, TextureOptions::NEAREST))
                 .id(),
+        }
+    }
+
+    /// The characters that the font of the skin lacks, in `room`. Both are in the pixels of the part, which
+    /// is at `place`.
+    fn paint_glyphs(
+        &self,
+        ui: &egui::Ui,
+        scale: Scale,
+        place: PixelRect,
+        glyphs: &[Glyph],
+        room: PixelRect,
+    ) {
+        if glyphs.is_empty() {
+            return;
+        }
+        let there = |rect: PixelRect| {
+            scale.rect(PixelRect::new(
+                place.x + rect.x,
+                place.y + rect.y,
+                rect.w,
+                rect.h,
+            ))
+        };
+        let color = color(self.skin.text_color());
+        let painter = ui.painter().with_clip_rect(there(room));
+        for glyph in glyphs {
+            let wide = glyph.place.w > CHAR_WIDTH;
+            let size = if wide { GLYPHS.0 } else { GLYPHS.1 };
+            let font = FontId::proportional(size * scale.0);
+            let at = there(glyph.place).center();
+            // As the skin: without capitals.
+            let c = glyph.c.to_lowercase();
+            painter.text(at, Align2::CENTER_CENTER, c, font, color);
         }
     }
 

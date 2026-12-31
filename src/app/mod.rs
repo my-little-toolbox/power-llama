@@ -50,6 +50,7 @@ use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
 use crate::shortcuts::Shortcuts;
 use crate::skin::Skin;
+use crate::translations::Translations;
 use crate::tray::Tray;
 use crate::update::{self, Updater};
 use crate::visualizer::Visualizer;
@@ -216,6 +217,7 @@ struct App {
     media: Option<Controls>,
     updater: Updater,
     seen_update: update::State,
+    translations: Translations,
 }
 
 impl App {
@@ -225,6 +227,7 @@ impl App {
         config: Config,
         (request, instance): (Request, Instance),
         updater: Updater,
+        translations: Translations,
     ) -> Self {
         let wake = || {
             let ctx = ctx.clone();
@@ -238,7 +241,7 @@ impl App {
             titles_changed: false,
             presets: Library::default(),
             first_gains: Preset::default(),
-            i18n: I18n::new(config.language.as_deref(), &folders.languages()),
+            i18n: I18n::new(config.language.as_deref(), &folders.texts()),
             folders,
             skin: Skin::builtin(),
             engine: Engine::new(wake()),
@@ -300,6 +303,7 @@ impl App {
             media: None,
             updater,
             seen_update: update::State::Idle,
+            translations,
             config,
         };
         app.visualizer.mode = app.config.visualizer;
@@ -620,6 +624,15 @@ impl App {
             }
             self.seen_update = update;
         }
+        if self.translations.take_arrived() {
+            self.read_texts();
+        }
+    }
+
+    /// Takes the language that was chosen, or what can be read of it until it is downloaded.
+    fn read_texts(&mut self) {
+        let code = self.config.language.as_deref();
+        self.i18n = I18n::new(code, &self.folders.texts());
     }
 
     /// Plays the playlist that the address of the current entry leads to, in its place.

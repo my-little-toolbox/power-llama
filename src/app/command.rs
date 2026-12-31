@@ -13,7 +13,7 @@ use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::config::{Place, TitleScroll};
-use crate::i18n::{I18n, write_model};
+use crate::i18n::write_model;
 use crate::instance::Request;
 use crate::playlist::Step;
 use crate::radios::{Filter, Radio};
@@ -382,8 +382,10 @@ impl App {
                 }
             }
             Command::SetLanguage(code) => {
-                self.i18n = I18n::new(code.as_deref(), &self.folders.languages());
+                self.translations.need(code.as_deref());
+                self.translations.list();
                 self.config.language = code;
+                self.read_texts();
             }
             Command::OpenLanguagesFolder => {
                 let folder = self.folders.languages();
