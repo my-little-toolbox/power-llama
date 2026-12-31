@@ -53,7 +53,8 @@ Checked in Xvfb: ...
 - When it needs another one that is not merged, start from its branch, and say it first:
   `Stacked on #M: merge that one first.`
 - Put the label `awaiting merge` on the issue once the pull request is open, and remove it after the merge.
-- Wait for the CI: Windows and macOS are only built there.
+- Wait for the CI. It only checks pull requests on Linux x86_64: when the change touches ARM, Windows or macOS,
+  also run `gh workflow run ci.yml --ref BRANCH`, which uses all the machines.
 
 ## Not without the owner
 

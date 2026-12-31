@@ -37,8 +37,8 @@ Every feature exists on Linux, Windows and macOS, or the README says where it do
 
 This computer only builds for its own system. For the others:
 
-- the CI builds, runs clippy and the tests on the four machines: wait for it before saying that something
-  compiles;
+- `gh workflow run ci.yml --ref BRANCH` builds, runs clippy and the tests on all the machines, which pull
+  requests do not: wait for it before saying that something compiles;
 - to see something, a workflow on a throwaway branch can start the program on `windows-latest` or
   `macos-latest`, and send screenshots as artifacts. Pushing it needs the agreement of the owner; delete the
   branch after;

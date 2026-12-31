@@ -46,7 +46,8 @@ Every package has the texts of what it contains, and the build stops when one is
 
 ## Workflows
 
-- `ci.yml` runs on pull requests and `develop`; `release.yml` on tags. The steps to build are in the scripts,
+- `ci.yml` runs on pull requests (Linux x86_64 only), `develop` and `master` (all the machines), or by hand on
+  a branch (all too); `release.yml` on tags. The steps to build are in the scripts,
   not in the YAML: they can then be run by hand. What both need goes in `.github/actions/`.
 - Only `develop` saves the caches. Permissions stay `contents: read`, except for the job that publishes.
 - A red CI: `gh pr checks N`, then `gh run view ID --log-failed`. Find the cause: do not run it again hoping
