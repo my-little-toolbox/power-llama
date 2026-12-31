@@ -18,6 +18,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The left and the right are no longer swapped after a slow seek, and a seek at the very end of a song no longer blocks
   the player.
 - A server that sends less than it says is asked a few times again, and no longer without end.
+- Files are read two seconds in advance: a network drive or a slow disk that stops for a moment is no longer heard, and a
+  longer stop gives silence instead of losing the sound output.
+- Pause and stop answer at once while a file opens, also with a slow plugin.
 
 ## [0.9.3] - 2026-12-31
 

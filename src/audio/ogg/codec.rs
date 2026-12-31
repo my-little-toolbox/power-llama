@@ -64,11 +64,6 @@ impl Codec {
         header.starts_with(b"OpusHead") || decoders::knows_packets(header)
     }
 
-    /// It may take long: not for the thread of the sound.
-    pub fn is_of_plugin(&self) -> bool {
-        matches!(self.decoder, Decoder::Other(_))
-    }
-
     /// RFC 7845, section 5.1.
     fn opus(header: &[u8]) -> Result<Self, String> {
         let &[

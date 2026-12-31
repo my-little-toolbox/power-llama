@@ -36,7 +36,7 @@ use gain::{Gains, Levelled};
 use ogg::Ogg;
 use output::Output;
 use queue::{Following, Progress, Queue};
-use replay::guard;
+use replay::{Replay, Sound, guard};
 use stream::{About, Cancel, Found, Status, is_address};
 use trim::{Range, Trimmed};
 
@@ -65,7 +65,11 @@ enum Command {
     /// The first number is the session, the second one comes back in the events.
     Play(u64, u64, PathBuf),
     /// The stream of this session, from its thread.
-    Opened(u64, Result<Found, String>),
+    Connected(u64, Result<Found, String>),
+    /// The file of this session, from its thread.
+    Opened(u64, Result<LevelledTrack, String>),
+    /// The file that follows in this session, with its number.
+    Prepared(u64, u64, Result<LevelledTrack, String>),
     /// What follows the current file.
     Follow(Option<Next>),
     Pause(bool),
@@ -267,7 +271,7 @@ struct Worker {
     shared: Arc<Shared>,
     position: Arc<AtomicU64>,
     buffering: Arc<AtomicU8>,
-    /// For the threads of the streams.
+    /// For the threads that open.
     commands: Sender<Command>,
     send: Box<dyn Fn((u64, Event)) + Send>,
     /// Opened with the first file. It must stay in this thread.
@@ -277,16 +281,19 @@ struct Worker {
     effects: Effects,
 }
 
-/// A stream that connects.
+/// A stream that connects, or a file that opens: a disk may be far away, and the code of a plugin slow.
 struct Opening {
     session: u64,
     id: u64,
+    /// What was asked since.
     paused: bool,
+    next: Option<Next>,
+    position: Option<Duration>,
+    /// Of a stream.
     cancel: Cancel,
 }
 
-type Track = Trimmed<Box<dyn Source + Send>>;
-type LevelledTrack = Levelled<Track>;
+type LevelledTrack = Levelled<Sound>;
 
 struct Playing {
     session: u64,
@@ -298,9 +305,11 @@ struct Playing {
     following: Sender<Option<Following<LevelledTrack>>>,
     /// What to open before the end.
     next: Option<Next>,
+    /// What opens, with its number.
+    preparing: Option<(u64, Next)>,
     /// Sent to `Queue`: the numbers there, the ids and the durations.
     sent: Vec<(u64, u64, Option<Duration>)>,
-    /// The last number used in `sent`.
+    /// The last number used in `sent` and `preparing`.
     last: u64,
     /// See `Chain::stopping`.
     stopping: Arc<AtomicU32>,
@@ -321,32 +330,53 @@ impl Worker {
     fn run(&mut self, commands: &Receiver<Command>) {
         loop {
             // Nothing to watch while nothing plays.
-            let received = if self.current.is_some() {
+            let received = if self.current.is_some() || self.effects.are_leaving() {
                 commands.recv_timeout(Duration::from_millis(20))
             } else {
                 commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
             };
             match received {
                 Ok(Command::Play(session, id, path)) => {
-                    self.current = None;
-                    self.opening = None;
-                    if is_address(&path) {
-                        self.connect(session, id, &path);
-                        continue;
-                    }
-                    let event = match self.play(session, id, &path) {
-                        Ok(playing) => {
-                            let duration = playing.duration;
-                            self.current = Some(playing);
-                            Event::Started(id, duration)
-                        }
-                        Err(e) => Event::Failed(id, e),
+                    self.leave();
+                    let opening = Opening {
+                        session,
+                        id,
+                        paused: false,
+                        next: None,
+                        position: None,
+                        cancel: Cancel::default(),
                     };
-                    (self.send)((session, event));
+                    if is_address(&path) {
+                        self.connect(&opening, &path);
+                    } else {
+                        let done = move |track| Command::Opened(session, track);
+                        open_apart(path, &self.shared, &self.commands, done);
+                    }
+                    self.opening = Some(opening);
                 }
-                Ok(Command::Opened(session, opened)) => self.opened(session, opened),
+                Ok(Command::Connected(session, found)) => self.connected(session, found),
+                Ok(Command::Opened(session, track)) => {
+                    // Something else may play since.
+                    if let Some(opening) = self.opening.take_if(|o| o.session == session) {
+                        let id = opening.id;
+                        let event = match track.and_then(|track| self.start(opening, track, None)) {
+                            Ok(duration) => Event::Started(id, duration),
+                            Err(e) => Event::Failed(id, e),
+                        };
+                        (self.send)((session, event));
+                    }
+                }
+                Ok(Command::Prepared(session, number, track)) => {
+                    if let Some(playing) = &mut self.current
+                        && playing.session == session
+                    {
+                        playing.prepared(number, track);
+                    }
+                }
                 Ok(Command::Follow(next)) => {
-                    if let Some(playing) = &mut self.current {
+                    if let Some(opening) = &mut self.opening {
+                        opening.next = next;
+                    } else if let Some(playing) = &mut self.current {
                         playing.follow(next);
                     }
                 }
@@ -375,6 +405,11 @@ impl Worker {
                 }
                 Ok(Command::Seek(id, position)) => {
                     self.watch();
+                    if let Some(opening) = &mut self.opening
+                        && opening.id == id
+                    {
+                        opening.position = Some(position);
+                    }
                     if let Some(playing) = &self.current
                         && playing.id == id
                     {
@@ -393,23 +428,16 @@ impl Worker {
         }
     }
 
-    /// `Command::Opened` comes once it is done.
-    fn connect(&mut self, session: u64, id: u64, address: &Path) {
-        let cancel = Cancel::default();
-        let commands = self.commands.clone();
+    /// `Command::Connected` comes once it is done.
+    fn connect(&mut self, opening: &Opening, address: &Path) {
+        let (session, commands) = (opening.session, self.commands.clone());
         let address = address.to_string_lossy().into_owned();
-        stream::open(address, &cancel, move |opened| {
-            let _ = commands.send(Command::Opened(session, opened));
-        });
-        self.opening = Some(Opening {
-            session,
-            id,
-            paused: false,
-            cancel,
+        stream::open(address, &opening.cancel, move |found| {
+            let _ = commands.send(Command::Connected(session, found));
         });
     }
 
-    fn opened(&mut self, session: u64, found: Result<Found, String>) {
+    fn connected(&mut self, session: u64, found: Result<Found, String>) {
         // Something else may play since.
         let Some(opening) = self.opening.take_if(|opening| opening.session == session) else {
             return;
@@ -424,23 +452,13 @@ impl Worker {
             Err(e) => Err(e),
         };
         let started = opened.and_then(|opened| {
-            let track = Trimmed::new(Box::new(opened.stream) as _, None);
             let gains = self.shared.replay_gain.clone();
-            let track = Levelled::new(track, Gains::default(), gains);
-            let mut playing = self.start(session, id, track)?;
-            if opening.paused {
-                playing.player.pause();
-            }
-            playing.stream = Some(Streaming {
-                status: opened.status,
-                titles: opened.titles,
-                _cancel: opening.cancel,
-            });
-            Ok((playing, opened.about))
+            let track = Levelled::new(Box::new(opened.stream) as _, Gains::default(), gains);
+            self.start(opening, track, Some((opened.status, opened.titles)))?;
+            Ok(opened.about)
         });
         match started {
-            Ok((playing, about)) => {
-                self.current = Some(playing);
+            Ok(about) => {
                 (self.send)((session, Event::Stream(id, about)));
                 (self.send)((session, Event::Started(id, None)));
             }
@@ -451,15 +469,24 @@ impl Worker {
     /// The sound fades out by itself, whatever plays next.
     fn stop(&mut self) {
         self.opening = None;
-        if let Some(playing) = self.current.take()
-            && !playing.player.is_paused()
-        {
-            playing.stopping.store(SHORT_FADE, Relaxed);
-            playing.player.detach();
+        if let Some(playing) = self.current.take() {
+            if !playing.player.is_paused() {
+                playing.stopping.store(SHORT_FADE, Relaxed);
+                playing.player.detach();
+            }
+            self.effects.leave(playing.effects);
+        }
+    }
+
+    /// What plays ends at once.
+    fn leave(&mut self) {
+        if let Some(playing) = self.current.take() {
+            self.effects.leave(playing.effects);
         }
     }
 
     fn watch(&mut self) {
+        self.effects.free();
         let Some(playing) = &mut self.current else {
             return;
         };
@@ -485,7 +512,7 @@ impl Worker {
                 Event::Finished(playing.id)
             };
             (self.send)((playing.session, event));
-            self.current = None;
+            self.leave();
         } else if let Some(Streaming { status, titles, .. }) = &playing.stream {
             if let Some(title) = titles.try_iter().last() {
                 (self.send)((playing.session, Event::Title(playing.id, title)));
@@ -497,37 +524,53 @@ impl Worker {
         } else {
             let position = playing.progress.position.load(Relaxed);
             self.position.store(position, Relaxed);
-            playing.prepare(Duration::from_millis(position));
+            playing.prepare(Duration::from_millis(position), &self.commands);
         }
     }
 
-    fn play(&mut self, session: u64, id: u64, path: &Path) -> Result<Playing, String> {
-        self.start(session, id, open_levelled(path, &self.shared)?)
-    }
-
-    fn start(&mut self, session: u64, id: u64, track: LevelledTrack) -> Result<Playing, String> {
+    /// Plays what opened, and does what was asked meanwhile. Returns its duration.
+    fn start(
+        &mut self,
+        opening: Opening,
+        track: LevelledTrack,
+        stream: Option<(Arc<Status>, Receiver<String>)>,
+    ) -> Result<Option<Duration>, String> {
         let duration = track.total_duration();
         let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
         let (rack, effects) = self.effects.add_to(queue);
         let chain = Chain::new(rack, self.shared.clone());
         let stopping = chain.stopping();
+        if opening.paused {
+            player.pause();
+        }
         player.append(chain);
-        Ok(Playing {
-            session,
-            id,
+        if let Some(position) = opening.position {
+            self.output.seek(&player, position);
+        }
+        let mut playing = Playing {
+            session: opening.session,
+            id: opening.id,
             duration,
             player,
             progress,
             following,
             next: None,
+            preparing: None,
             sent: Vec::new(),
             last: 0,
             stopping,
             shared: self.shared.clone(),
             effects,
-            stream: None,
-        })
+            stream: stream.map(|(status, titles)| Streaming {
+                status,
+                titles,
+                _cancel: opening.cancel,
+            }),
+        };
+        playing.follow(opening.next);
+        self.current = Some(playing);
+        Ok(duration)
     }
 }
 
@@ -540,11 +583,12 @@ impl Playing {
         if !self.sent.is_empty() {
             let _ = self.following.send(None);
         }
+        self.preparing = None;
         self.next = next;
     }
 
     /// Opens the next file when the end is near, or when it is not known.
-    fn prepare(&mut self, position: Duration) {
+    fn prepare(&mut self, position: Duration, commands: &Sender<Command>) {
         let fade = self.next.as_ref().map_or(Duration::ZERO, |next| next.fade);
         if self
             .duration
@@ -552,17 +596,27 @@ impl Playing {
         {
             return;
         }
-        // When it does not open, the current file just ends: playing the next one tells why.
-        if let Some(next) = self.next.take()
-            && let Ok(source) = open_levelled(&next.path, &self.shared)
-        {
+        if let Some(next) = self.next.take() {
             self.last += 1;
+            let (session, number) = (self.session, self.last);
+            let done = move |track| Command::Prepared(session, number, track);
+            open_apart(next.path.clone(), &self.shared, commands, done);
+            self.preparing = Some((number, next));
+        }
+    }
+
+    fn prepared(&mut self, number: u64, track: Result<LevelledTrack, String>) {
+        // Something else may follow since. When it does not open, the current file just ends: playing the next one
+        // tells why.
+        if let Some((_, next)) = self.preparing.take_if(|(wanted, _)| *wanted == number)
+            && let Ok(source) = track
+        {
             let duration = source.total_duration();
-            self.sent.push((self.last, next.id, duration));
+            self.sent.push((number, next.id, duration));
             // Most of a short file must be heard alone.
             let shortest = self.duration.into_iter().chain(duration).min();
             let _ = self.following.send(Some(Following {
-                number: self.last,
+                number,
                 source,
                 fade: next.fade.min(shortest.unwrap_or_default() / 3),
             }));
@@ -582,22 +636,42 @@ impl Playing {
     }
 }
 
-fn open_levelled(path: &Path, shared: &Shared) -> Result<LevelledTrack, String> {
-    let track = open(path)?;
-    let gains = Gains::read(path);
-    Ok(Levelled::new(track, gains, shared.replay_gain.clone()))
+/// Opens a file in a thread of its own, which sends the command that `done` makes of it.
+fn open_apart(
+    path: PathBuf,
+    shared: &Shared,
+    commands: &Sender<Command>,
+    done: impl FnOnce(Result<LevelledTrack, String>) -> Command + Send + 'static,
+) {
+    let (gains, commands) = (shared.replay_gain.clone(), commands.clone());
+    std::thread::Builder::new()
+        .name("opener".to_owned())
+        .spawn(move || {
+            let track =
+                guard(|| open(&path)).unwrap_or_else(|| Err("the file is damaged".to_owned()));
+            let track = track.map(|track| Levelled::new(track, Gains::read(&path), gains));
+            let _ = commands.send(done(track));
+        })
+        .expect("a thread for the file");
 }
 
-/// A file, without the silence added by its encoder.
-fn open(path: &Path) -> Result<Track, String> {
-    guard(|| open_unguarded(path)).unwrap_or_else(|| Err("the file is damaged".to_owned()))
-}
-
-fn open_unguarded(path: &Path) -> Result<Track, String> {
-    let mut file = File::open(song::file(path)).map_err(|e| e.to_string())?;
+/// A file, which another thread reads.
+fn open(path: &Path) -> Result<Sound, String> {
+    File::open(song::file(path)).map_err(|e| e.to_string())?;
     if let Some(sound) = decoders::open(path) {
-        return Ok(Trimmed::new(Box::new(sound?), None));
+        return Ok(Box::new(sound?));
     }
+    let path = path.to_owned();
+    Ok(Box::new(Replay::of_file(move || read(&path))?))
+}
+
+/// The sound of a file, without the silence added by its encoder.
+fn read(path: &Path) -> Result<Sound, String> {
+    guard(|| read_unguarded(path)).unwrap_or_else(|| Err("the file is damaged".to_owned()))
+}
+
+fn read_unguarded(path: &Path) -> Result<Sound, String> {
+    let mut file = File::open(path).map_err(|e| e.to_string())?;
     let range = trim::mp4_range(&mut file);
     file.rewind().map_err(|e| e.to_string())?;
     let mut magic = [0; 4];
@@ -606,7 +680,7 @@ fn open_unguarded(path: &Path) -> Result<Track, String> {
     if ogg {
         let copy = file.try_clone().map_err(|e| e.to_string())?;
         if let Some(sound) = Ogg::open(copy) {
-            return Ok(Trimmed::new(sound?.into_source()?, None));
+            return Ok(Box::new(sound?));
         }
         file.rewind().map_err(|e| e.to_string())?;
     }
@@ -622,7 +696,7 @@ fn open_unguarded(path: &Path) -> Result<Track, String> {
         })
     };
     let range = if ogg { end() } else { range };
-    Ok(Trimmed::new(Box::new(decoder), range))
+    Ok(Box::new(Trimmed::new(decoder, range)))
 }
 
 fn decode(path: &Path, file: File) -> Result<Decoder<BufReader<File>>, String> {

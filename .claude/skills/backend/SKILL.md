@@ -14,16 +14,16 @@ comes to read it.
 | --- | --- |
 | the interface | no: a file on a slow disk would freeze the windows |
 | the sound card (`Chain`, and every `Source` it reads) | **never**: no file, no network, no lock that someone may hold for long, as little memory taken as possible |
-| `audio` (`Worker`, `src/audio/mod.rs`) | a little: it opens and seeks |
+| `audio` (`Worker`, `src/audio/mod.rs`) | a little: it opens the outputs and seeks, but files open in threads of their own (`open_apart`) |
 | one for each stream, reading of tags, sources | yes, with a limit of time |
 
 - `Engine` sends commands and receives events. Each event has the number of its session: those of a file that
   is no longer playing are ignored. Keep this for any new event.
 - Values that the sound reads at each moment are atomics in `chain::Shared`.
-- What takes long while the sound plays, and all that the code of a plugin does, except effects, goes to another thread, which gives
-  silence when it is late: `Replay`, in `replay.rs`.
-- Two things still break these rules, see #209: rodio and `ogg.rs` read their file in the thread of the sound card, and a
-  plugin opens its file in that of the engine. Do not add others.
+- What reads a file, what takes long while the sound plays, and all that the code of a plugin does, except effects, goes to
+  another thread, which gives silence when it is late: `Replay`, in `replay.rs`. It has two seconds of files in advance.
+- What is slow to free is not freed in the thread of the sound card either: `Effects::leave` keeps the effects until the
+  sound that used them is gone.
 
 ## Files come from anywhere
 

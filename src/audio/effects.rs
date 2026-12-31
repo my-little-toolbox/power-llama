@@ -116,14 +116,16 @@ pub struct Stopped {
 /// Rate and channels.
 type Format = (u32, u16);
 
+/// Of the parameters, as bits of `f32`: the settings change them while it plays.
+type Values = Arc<[AtomicU32]>;
+
 /// An effect that runs, for a format.
 struct Unit {
     wanted: Wanted,
     machine: Machine,
     /// Of the samples, in its memory.
     place: usize,
-    /// As bits of `f32`: the settings change them while it plays.
-    values: Arc<[AtomicU32]>,
+    values: Values,
     /// What it was told.
     told: Vec<Option<u32>>,
     /// To measure how fast it is.
@@ -256,13 +258,17 @@ pub struct Effects {
     /// By identifier.
     codes: HashMap<String, (Arc<Plugin>, Code)>,
     stopped: Vec<Stopped>,
+    /// Of the sounds that end: what they hold takes time to free, which is not for the audio thread.
+    leaving: Vec<Arc<Slot>>,
 }
 
 /// The effects of a sound that plays.
 pub struct Running {
     slot: Arc<Slot>,
-    /// What `slot` was given.
     format: Format,
+    /// What `slot` was given, and for which format.
+    given: Vec<(Wanted, Values)>,
+    given_for: Option<Format>,
 }
 
 impl Effects {
@@ -281,9 +287,9 @@ impl Effects {
             self.build(running);
             return;
         }
-        for unit in &running.slot.lock().list {
-            if let Some(wanted) = wanted.iter().find(|wanted| wanted.is_same(&unit.wanted)) {
-                give(&unit.values, &wanted.values);
+        for (given, values) in &running.given {
+            if let Some(wanted) = wanted.iter().find(|wanted| wanted.is_same(given)) {
+                give(values, &wanted.values);
             }
         }
     }
@@ -296,6 +302,8 @@ impl Effects {
         let mut running = Running {
             slot: slot.clone(),
             format,
+            given: Vec::new(),
+            given_for: None,
         };
         self.build(&mut running);
         (Rack::new(source, slot), running)
@@ -319,6 +327,20 @@ impl Effects {
             running.format = running.slot.told();
             self.build(running);
         }
+    }
+
+    /// The sound ends, maybe a little later.
+    pub fn leave(&mut self, running: Running) {
+        self.leaving.push(running.slot);
+    }
+
+    pub fn are_leaving(&self) -> bool {
+        !self.leaving.is_empty()
+    }
+
+    /// Frees what the sounds that ended held.
+    pub fn free(&mut self) {
+        self.leaving.retain(|slot| Arc::strong_count(slot) > 1);
     }
 
     /// Those that stopped since the last call.
@@ -351,14 +373,13 @@ impl Effects {
     /// Starts those that are missing. The others go on: a reverb does not stop because another effect comes.
     fn build(&mut self, running: &mut Running) {
         let format = running.format;
-        let there: Vec<Wanted> = {
-            let units = running.slot.lock();
-            let there = units.list.iter().filter(|_| units.format == Some(format));
-            there.map(|unit| unit.wanted.clone()).collect()
+        let there = |wanted: &Wanted| {
+            running.given_for == Some(format)
+                && running.given.iter().any(|(given, _)| given.is_same(wanted))
         };
         let mut new = Vec::new();
         for wanted in self.wanted.clone() {
-            if there.iter().any(|there| there.is_same(&wanted)) {
+            if there(&wanted) {
                 continue;
             }
             let started = self.code(&wanted.plugin);
@@ -367,6 +388,20 @@ impl Effects {
                 Err(error) => self.stop(&wanted, Trouble::Failed(error)),
             }
         }
+        // All that takes time is done before the lock.
+        if running.given_for.replace(format) != Some(format) {
+            running.given.clear();
+        }
+        let started = new
+            .iter()
+            .map(|unit| (unit.wanted.clone(), unit.values.clone()));
+        running.given.extend(started);
+        running.given.retain(|(given, values)| {
+            let wanted = self.wanted.iter().find(|wanted| wanted.is_same(given));
+            wanted
+                .inspect(|wanted| give(values, &wanted.values))
+                .is_some()
+        });
         let mut list = Vec::with_capacity(self.wanted.len());
         let mut units = running.slot.lock();
         let mut old = std::mem::take(&mut units.list);
@@ -375,11 +410,7 @@ impl Effects {
         }
         for wanted in &self.wanted {
             let found = new.iter().position(|unit| unit.wanted.is_same(wanted));
-            if let Some(i) = found {
-                let unit = new.remove(i);
-                give(&unit.values, &wanted.values);
-                list.push(unit);
-            }
+            list.extend(found.map(|i| new.remove(i)));
         }
         running.slot.is_used.store(!list.is_empty(), Relaxed);
         *units = Units {
