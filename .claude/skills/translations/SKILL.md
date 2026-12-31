@@ -1,0 +1,46 @@
+---
+name: translations
+description: How to add, change or remove texts of the interface of Power Llama, and to add a language. Use whenever a text that users read changes ("ajoute un libellé", "traduis", "wrong plural"), and for work on src/i18n.rs or locales/.
+---
+
+# Texts
+
+The source is `locales/en/main.ftl`, in [Fluent](https://projectfluent.org); names of countries are in
+`countries.ftl`. French comes next, in the same change. A test refuses a key or a variable that is missing in
+a language.
+
+## A text
+
+1. Add it to `en`, then to the same place in the others. The start of the key says where it is shown: `menu-`,
+   `prefs-`, `display-` (in place of the title), `dialog-`, `info-`, `update-`, `error-`, or the name of its
+   window.
+2. Use `i18n.text("key")`, or `i18n.format("key", &[("name", value)])`.
+3. The name of a setting is the same in the menu and in the preferences: use the same key.
+
+A test looks for unknown keys in the code, but only for the prefixes listed in `the_code_only_uses_known_keys`
+(`src/i18n.rs`). Add yours to this list when you create one. A key built from pieces is not seen: give it a
+test of its own, as presets and genres have.
+
+Remove the keys that nothing uses any more, in all languages.
+
+## Writing them
+
+- Short, no full stop at the end of a label, `...` when a window follows.
+- No sentence cut in pieces, nor put together in the code: each language orders words in its own way. Plurals
+  are for Fluent: `{ $count -> [one] ... *[other] ... }`.
+- `display-` texts are drawn with the font of the skin: a few words, and no rare characters.
+- French: a space before `:`, `;`, `?` and `!`, infinitives for commands (`Ouvrir`), `vous` for sentences, and
+  the words that are already there: thème, liste de lecture, égaliseur, préréglage.
+- Not translated: the texts drawn on skins, the motto of the splash screen, `--help`, and the names of
+  programs.
+- Files of the desktop have their own translations: `packaging/linux/power-llama.desktop` and
+  `power-llama.xml`.
+
+## A language
+
+Copy `locales/en`, translate it, and add it to `LANGUAGES` (`src/i18n.rs`). Look at the windows with it: texts
+that are too long, and characters that the fonts lack (Japanese, Chinese). Say in the pull request who read
+it, or that nobody who speaks it did.
+
+#158 to #161 move the translations to their own repository and only leave English here. Read them before
+working on how languages are loaded, and update this skill with them.
