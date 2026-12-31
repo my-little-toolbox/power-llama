@@ -12,8 +12,6 @@ pub const REPOSITORY: &str = "https://github.com/my-little-toolbox/power-llama";
 const API: &str = "https://api.github.com/repos/my-little-toolbox/power-llama/releases";
 /// GitHub demands one. It says nothing about the user.
 const USER_AGENT: &str = "power-llama";
-/// Access to the releases while the repository is private.
-const TOKEN: &str = "POWER_LLAMA_GITHUB_TOKEN";
 
 /// A file of a release, that can be checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,7 +39,7 @@ impl Release {
 pub enum Latest {
     UpToDate,
     Newer(Release),
-    /// Nothing is published, or the repository is private and there is no token.
+    /// Nothing is published.
     NoRelease,
 }
 
@@ -52,18 +50,14 @@ fn get(url: &str, accept: &str, body: Duration) -> Result<ureq::http::Response<u
         .timeout_recv_body(Some(body))
         .https_only(true)
         .http_status_as_error(false)
-        // Files are on another server, which must not receive the token.
-        .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
         .build()
         .into();
-    let mut request = agent
+    agent
         .get(url)
         .header("Accept", accept)
-        .header("User-Agent", USER_AGENT);
-    if let Some(token) = std::env::var(TOKEN).ok().filter(|token| !token.is_empty()) {
-        request = request.header("Authorization", format!("Bearer {token}"));
-    }
-    request.call().map_err(|e| Error::Network(e.to_string()))
+        .header("User-Agent", USER_AGENT)
+        .call()
+        .map_err(|e| Error::Network(e.to_string()))
 }
 
 /// Asks GitHub for the last version.

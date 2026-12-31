@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The updates no longer need a token: the repository is public. `POWER_LLAMA_GITHUB_TOKEN` is ignored.
+
 ## [0.7.4] - 2026-12-31
 
 - `Ctrl+R`, or Radios in the menu, finds Internet radios by name, genre and country in a directory, Radio
