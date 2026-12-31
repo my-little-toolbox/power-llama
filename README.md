@@ -22,25 +22,30 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - no media library, nor plugins;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
-- only Linux is built and tested. The code targets Windows and macOS, but was never run there.
+- the programs for Windows and macOS are recent, and little used yet;
+- on macOS, audio files do not open from the Finder: drop them on the window, or use the menu.
 
 ## Install
 
+The programs are not signed: a certificate is not free. Windows and macOS warn about it, and ask you to accept
+the program the first time. Only do it for a file that comes from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases) of this project.
+
+### Linux
+
 Download the AppImage from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), then:
+[releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
+`aarch64` for those with an ARM processor, then:
 
 ```bash
 chmod +x power-llama-*.AppImage
 ```
 
+Linux does not ask for a signature: this command, which allows the file to run, is enough. File managers can do
+it too, in the properties of the file, under the permissions.
+
 It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
 replaces its own file, and restarts in the new version. The menu turns this off.
-
-**While this repository is private**, GitHub only answers with a token that can read it:
-
-```bash
-POWER_LLAMA_GITHUB_TOKEN=$(gh auth token) ./power-llama-*.AppImage
-```
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
 programs that open audio files, playlists and skins (`.wsz`): it opens those for which no other program was chosen.
@@ -50,6 +55,41 @@ The menu follows it when it is moved, once it is started from its new place. It 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
 - `mime/packages/power-llama.xml`, the type of skins
+
+### Windows
+
+Download `power-llama-X.Y.Z-windows-x86_64.exe` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases), and put it in a folder that you can
+write to: it is the whole program, and it updates itself like the AppImage. It needs a graphics driver with
+OpenGL.
+
+To accept it, the first time:
+
+1. If the browser holds the download back, choose to keep the file.
+2. Open the program. Windows shows "Windows protected your PC".
+3. Click "More info", then "Run anyway".
+
+When Smart App Control is on, Windows 11 blocks unsigned programs, and has no button to accept a single one.
+
+Its settings, playlist and skins are in `%APPDATA%\power-llama`.
+
+### macOS
+
+Download `power-llama-X.Y.Z-macos-aarch64.zip` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases) (`x86_64` for Macs with an Intel
+processor), open it, and move `Power Llama` to the Applications folder: it only updates itself once it was
+moved.
+
+To accept it, the first time:
+
+1. Open `Power Llama`. macOS refuses, as it does not know its developer: close this message, without moving the
+   application to the trash.
+2. Open System Settings, then Privacy & Security, and scroll down to Security.
+3. Click "Open Anyway", next to the name of the application. This button stays for about an hour after the
+   first step.
+4. Confirm, with your password if macOS asks for it.
+
+Its settings, playlist and skins are in `~/Library/Application Support/power-llama`.
 
 ## Command line
 

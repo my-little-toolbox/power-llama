@@ -139,13 +139,16 @@ fn window_of(handles: Handles) -> *mut std::ffi::c_void {
     }
 }
 
-pub(super) fn raise(ctx: &egui::Context) {
-    for command in [
-        // It may have been hidden: see `App::minimize`.
-        ViewportCommand::Visible(true),
-        ViewportCommand::Minimized(false),
-        ViewportCommand::Focus,
-    ] {
-        ctx.send_viewport_cmd_to(ViewportId::ROOT, command);
+impl App {
+    pub(super) fn raise(&mut self, ctx: &egui::Context) {
+        self.hidden = false;
+        for command in [
+            // It may have been hidden: see `App::minimize`.
+            ViewportCommand::Visible(true),
+            ViewportCommand::Minimized(false),
+            ViewportCommand::Focus,
+        ] {
+            ctx.send_viewport_cmd_to(ViewportId::ROOT, command);
+        }
     }
 }

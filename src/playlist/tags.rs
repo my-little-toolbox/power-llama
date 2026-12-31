@@ -97,8 +97,9 @@ fn change(path: &Path, before: &Texts, after: &Texts) -> Result<(), String> {
     options.use_id3v23(has_id3v23(path).map_err(|e| e.to_string())?);
     file.save_to_path(path, options)
         .map_err(|e| e.to_string())?;
-    fs::File::open(path)
-        .and_then(|file| file.sync_all())
+    // Windows refuses to do it with a file open to be read.
+    let file = fs::OpenOptions::new().write(true).open(path);
+    file.and_then(|file| file.sync_all())
         .map_err(|e| e.to_string())
 }
 

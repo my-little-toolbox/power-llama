@@ -1,5 +1,4 @@
-# Checks every change, and builds the AppImage. Only Linux is built for now: the code also targets
-# Windows and macOS, but nothing is packaged for them.
+# Checks every change, and builds the packages.
 # It also runs on develop after each merge, to fill the cache of the pull requests.
 name: CI
 
@@ -21,12 +20,22 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, machine: ubuntu-latest }
+          - { arch: aarch64, machine: ubuntu-24.04-arm }
+          - { arch: x86_64, machine: windows-latest }
+          - { arch: aarch64, machine: macos-latest }
+    runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
       - name: Install the libraries
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
       - name: Update Rust
+        shell: bash
         run: |
           rustup update stable --no-self-update
           rustup default stable
@@ -41,13 +50,60 @@ jobs:
       - run: cargo test --locked --no-fail-fast
 
   appimage:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, machine: ubuntu-latest }
+          - { arch: aarch64, machine: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/appimage
       - uses: actions/upload-artifact@v7
         with:
-          name: power-llama-linux
+          name: power-llama-linux-${{ matrix.arch }}
           path: target/package/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update Rust
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - run: ./packaging/windows/package.sh
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-windows-x86_64
+          path: target/package/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: aarch64, machine: macos-latest }
+          - { arch: x86_64, machine: macos-15-intel }
+    runs-on: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - run: ./packaging/macos/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-macos-${{ matrix.arch }}
+          path: target/package/*.zip
           if-no-files-found: error
           retention-days: 14
