@@ -1,11 +1,10 @@
 //! Texts of the interface, in the Fluent files of `locales/`.
 //!
-//! English is the source of all the translations. Those of the other languages than French are in
-//! <https://github.com/power-llama/i18n>, which checks them against it.
+//! The program only has English, the source of the translations. These are in
+//! <https://github.com/power-llama/i18n>, which checks them against it: `src/translations.rs` downloads
+//! them in a folder, each one in a file such as `de.ftl`.
 //!
-//! A folder of the user can have others, each one in a file: `de.ftl`. They need no new program, and
-//! also replace the texts of the other languages. Another folder has those that the program
-//! downloaded: `src/translations.rs`.
+//! The user can have others in another folder, which win over them.
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -13,19 +12,13 @@ use std::{fs, io};
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
-/// The files of a language.
-macro_rules! texts {
-    ($code:literal) => {
-        concat!(
-            include_str!(concat!("../locales/", $code, "/main.ftl")),
-            "\n",
-            include_str!(concat!("../locales/", $code, "/countries.ftl")),
-        )
-    };
-}
-
-/// Code and texts of each language. The first one fills in for the others.
-pub const LANGUAGES: [(&str, &str); 2] = [("en", texts!("en")), ("fr", texts!("fr"))];
+/// The language of the program. It fills in for the others.
+const SOURCE: &str = "en";
+const TEXTS: &str = concat!(
+    include_str!("../locales/en/main.ftl"),
+    "\n",
+    include_str!("../locales/en/countries.ftl"),
+);
 
 /// What translators copy, in the folder of the user. It is written again each time, and never read.
 const MODEL: &str = "en.ftl";
@@ -60,7 +53,7 @@ impl I18n {
             .map(|locale| bundles(locale, &outside))
             .find(|bundles| !bundles.is_empty());
         let mut bundles = bundles.unwrap_or_default();
-        bundles.push(bundle(LANGUAGES[0].0, LANGUAGES[0].1));
+        bundles.push(bundle(SOURCE, TEXTS));
         Self { bundles }
     }
 
@@ -139,7 +132,7 @@ pub fn closest<'a>(locale: &str, codes: impl Iterator<Item = &'a str>) -> Option
 
 /// Whether the texts of a locale are the English ones, which only change with the program.
 pub fn is_source(locale: &str) -> bool {
-    code_of(locale).is_none_or(|code| code.language.as_str() == LANGUAGES[0].0)
+    code_of(locale).is_none_or(|code| code.language.as_str() == SOURCE)
 }
 
 /// Whether the program has the texts of a locale, or downloaded them in this folder. `exact`: only those of
@@ -148,12 +141,11 @@ pub fn is_there(locale: &str, exact: bool, downloaded: &Path) -> bool {
     let outside = outside(downloaded);
     if exact {
         let mut codes = outside.iter().map(|(code, _)| code.as_str());
-        return LANGUAGES.iter().any(|(code, _)| *code == locale) || codes.any(|c| c == locale);
+        return locale == SOURCE || codes.any(|code| code == locale);
     }
     let codes = outside.iter().map(|(code, _)| code.as_str());
     // One that cannot be read, such as `C`, has no texts to look for.
-    code_of(locale).is_none()
-        || closest(locale, codes.chain(LANGUAGES.map(|(code, _)| code))).is_some()
+    is_source(locale) || closest(locale, codes).is_some()
 }
 
 /// The texts of a locale: those of the user first, then those that were downloaded. A language does for
@@ -177,8 +169,9 @@ fn bundles(locale: &str, [user, downloaded]: &[Vec<(String, PathBuf)>; 2]) -> Ve
     {
         bundles.push(bundle(code, &text));
     }
-    let known = LANGUAGES.into_iter().find(|(code, _)| *code == language);
-    bundles.extend(known.map(|(code, text)| bundle(code, text)));
+    if language == SOURCE {
+        bundles.push(bundle(SOURCE, TEXTS));
+    }
     bundles
 }
 
@@ -201,9 +194,7 @@ pub fn languages(
     others: impl Iterator<Item = (String, String)>,
 ) -> Vec<(String, String)> {
     let mut languages: Vec<(String, String)> = Vec::new();
-    let known = LANGUAGES
-        .into_iter()
-        .map(|(code, text)| (code.to_owned(), Some(text.to_owned())));
+    let known = [(SOURCE.to_owned(), Some(TEXTS.to_owned()))].into_iter();
     // Those of the user may have no name.
     let outside = outside(downloaded)
         .into_iter()
@@ -226,8 +217,7 @@ pub fn languages(
             languages.push((code, name));
         }
     }
-    let first = LANGUAGES.len();
-    languages[first..].sort_by_key(|(_, name)| name.to_lowercase());
+    languages[1..].sort_by_key(|(_, name)| name.to_lowercase());
     languages
 }
 
@@ -237,17 +227,13 @@ pub fn write_model(folder: &Path) -> io::Result<()> {
     let help = "# Copy this file, and name the copy after the code of your language: de.ftl, pt-BR.ftl...\n\
                 # Translate what follows each \"=\", then choose the language in the preferences, again after each change.\n\
                 # Texts that are missing are in English. This file is written again: do not change it.\n\n";
-    fs::write(folder.join(MODEL), format!("{help}{}", LANGUAGES[0].1))
+    fs::write(folder.join(MODEL), format!("{help}{}", TEXTS))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
-
-    fn nowhere() -> [PathBuf; 2] {
-        Default::default()
-    }
 
     /// Keys of a file, with the variables of each text.
     fn keys(text: &str) -> BTreeMap<String, BTreeSet<String>> {
@@ -266,14 +252,6 @@ mod tests {
             }
         }
         keys
-    }
-
-    #[test]
-    fn languages_have_the_same_texts() {
-        let reference = keys(LANGUAGES[0].1);
-        for (code, text) in LANGUAGES {
-            assert_eq!(keys(text), reference, "{code}");
-        }
     }
 
     #[test]
@@ -299,42 +277,60 @@ mod tests {
                 }
             }
         }
-        visit(std::path::Path::new("src"), &keys(LANGUAGES[0].1));
+        visit(std::path::Path::new("src"), &keys(TEXTS));
+    }
+
+    /// A folder with a file.
+    fn folder(name: &str, file: &str, text: &str) -> PathBuf {
+        let name = format!("power-llama-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(file), text).unwrap();
+        folder
     }
 
     #[test]
     fn translates() {
-        let french = I18n::new(Some("fr"), &nowhere());
-        assert_eq!(
-            french.format("display-volume", &[("percent", "50")]),
-            "Volume : 50 %"
-        );
-        let channels = |n| {
-            let values = [("kbps", "320"), ("hertz", "44100"), ("channels", n)];
-            french.format("info-format-value", &values)
-        };
-        assert!(channels("2").ends_with("stéréo"));
-        assert!(channels("6").ends_with("6 canaux"));
+        let text = "display-volume = Volume : { $percent } %\n\
+                    preset-full-bass-treble = Basses et aigus à fond\n\
+                    info-format-value = { $channels ->\n    [2] stéréo\n   *[other] { $channels } canaux\n}\n";
+        let downloaded = folder("french", "fr.ftl", text);
+        let folders = [PathBuf::new(), downloaded.clone()];
+        let french = I18n::new(Some("fr_CA.UTF-8"), &folders);
+        let volume = french.format("display-volume", &[("percent", "50")]);
+        assert_eq!(volume, "Volume : 50 %");
+        let channels = |n| french.format("info-format-value", &[("channels", n)]);
+        assert_eq!(channels("2"), "stéréo");
+        assert_eq!(channels("6"), "6 canaux");
+        let preset = french.preset("Full Bass & Treble");
+        assert_eq!(preset, "Basses et aigus à fond");
+        assert_eq!(french.text("menu-play"), "Play");
         assert_eq!(french.text("unknown"), "unknown");
         assert_eq!(french.code(), "fr");
-        assert_eq!(
-            french.preset("Full Bass & Treble"),
-            "Basses et aigus à fond"
-        );
+        let _ = fs::remove_dir_all(&downloaded);
+    }
+
+    #[test]
+    fn only_has_english() {
         let texts = |locale| bundles(locale, &Default::default()).len();
-        assert_eq!(texts("fr_CA.UTF-8"), 1);
-        assert_eq!(texts("de-DE"), 0);
-        assert_eq!(texts("C"), 0);
+        assert_eq!(texts("en_GB.UTF-8"), 1);
+        for other in ["fr-FR", "de-DE", "C"] {
+            assert_eq!(texts(other), 0, "{other}");
+        }
+        let nowhere = Path::new("");
+        // French is downloaded again for those who had it in the program, chosen or not.
+        assert!(!is_there("fr", true, nowhere) && !is_there("fr_FR.UTF-8", false, nowhere));
+        assert!(is_there("en", true, nowhere) && is_there("en-GB", false, nowhere));
+        assert!(is_there("C", false, nowhere));
+        assert!(FluentResource::try_new(TEXTS.to_owned()).is_ok());
     }
 
     #[test]
     fn presets_have_names() {
-        for (code, _) in LANGUAGES {
-            let texts = I18n::new(Some(code), &nowhere());
-            for preset in crate::audio::presets::builtin() {
-                let name = texts.preset(&preset.name);
-                assert!(!name.starts_with("preset-"), "{name} in {code}");
-            }
+        let texts = I18n::new(Some(SOURCE), &Default::default());
+        for preset in crate::audio::presets::builtin() {
+            let name = texts.preset(&preset.name);
+            assert!(!name.starts_with("preset-"), "{name}");
         }
     }
 
@@ -375,17 +371,17 @@ mod tests {
         assert_eq!(german.text("menu-next"), "Next");
 
         let names = languages(&folders, std::iter::empty());
-        assert_eq!(names[2], ("de".to_owned(), "Deutsch".to_owned()));
+        assert_eq!(names[1], ("de".to_owned(), "Deutsch".to_owned()));
 
         fs::remove_file(folders[0].join("de.ftl")).unwrap();
         let there = |locale, exact| is_there(locale, exact, &folders[1]);
-        assert!(there("de-CH", false) && there("de", true) && there("fr", true));
+        assert!(there("de-CH", false) && there("de", true) && there("en", true));
         assert!(!there("de-CH", true) && !there("ja", false));
         let others = [("de", "Deutsch"), ("ja", "日本語"), ("es", "Español")];
         let others = others.map(|(code, name)| (code.to_owned(), name.to_owned()));
         let codes = languages(&folders, others.into_iter());
         let codes: Vec<_> = codes.iter().map(|(code, _)| code.as_str()).collect();
-        assert_eq!(codes, ["en", "fr", "de", "es", "ja"]);
+        assert_eq!(codes, ["en", "de", "es", "ja"]);
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -401,10 +397,10 @@ mod tests {
         let folders = [folder.clone(), PathBuf::new()];
         let list = languages(&folders, std::iter::empty());
         let list: Vec<_> = list.iter().map(|(c, n)| (c.as_str(), n.as_str())).collect();
-        let known = [("en", "English"), ("fr", "Français")];
+        let known = [("en", "English"), ("de", "Deutsch")];
         assert_eq!(
             list,
-            [&known[..], &[("de", "Deutsch"), ("pt-BR", "pt-BR")]].concat()
+            [&known[..], &[("fr", "fr"), ("pt-BR", "pt-BR")]].concat()
         );
 
         let play = |code| I18n::new(Some(code), &folders).text("menu-play");
@@ -415,7 +411,7 @@ mod tests {
         // What the file does not have.
         let stop = |code| I18n::new(Some(code), &folders).text("menu-stop");
         assert_eq!(stop("de"), "Stop");
-        assert_eq!(stop("fr"), "Arrêter");
+        assert_eq!(stop("fr"), "Stop");
         let _ = fs::remove_dir_all(&folder);
     }
 }
