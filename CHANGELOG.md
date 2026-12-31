@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-31
+
 - The splash screen also updates the translation in use, without a new version of the program. The preferences
   turn this off, apart from the updates of the program, and have a button to look for a new translation.
 - The program only contains English: French is downloaded like the other languages, by itself, at the first
