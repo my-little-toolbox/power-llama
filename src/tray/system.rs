@@ -1,6 +1,6 @@
 //! The icon of Windows and macOS.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -11,11 +11,21 @@ use crate::media::Order;
 
 const SIZE: u32 = 32;
 
-pub struct Icon {
-    icon: Option<TrayIcon>,
+/// Who hears of the icon. The library only takes one answer for the whole life of the program, while the
+/// icon may go and come back.
+static LISTENER: Mutex<Option<Listener>> = Mutex::new(None);
+
+struct Listener {
     /// The lines of the menu, whose items are named by their number.
-    lines: Arc<Mutex<Vec<Line>>>,
+    lines: Vec<Line>,
+    send: Box<dyn Fn(Option<Order>) + Send>,
 }
+
+fn listener() -> MutexGuard<'static, Option<Listener>> {
+    LISTENER.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub struct Icon(Option<TrayIcon>);
 
 impl Icon {
     pub fn new(
@@ -23,8 +33,6 @@ impl Icon {
         status: Arc<Shared>,
         send: impl Fn(Option<Order>) + Send + Sync + 'static,
     ) -> Self {
-        let send = Arc::new(send);
-        let lines = Arc::new(Mutex::new(face.menu.clone()));
         let picture = tray_icon::Icon::from_rgba(pixels(SIZE), SIZE, SIZE);
         let icon = picture.ok().and_then(|picture| {
             let builder = TrayIconBuilder::new()
@@ -39,42 +47,60 @@ impl Icon {
             Some(_) => Status::Shown,
             None => Status::Absent,
         });
-        let (known, to) = (lines.clone(), send.clone());
-        MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
-            let lines = known.lock().unwrap_or_else(PoisonError::into_inner);
-            let number = event.id().as_ref().parse::<usize>().ok();
-            if let Some(Line::Action(_, order)) = number.and_then(|number| lines.get(number)) {
-                to(Some(order.clone()));
-            }
-        }));
-        TrayIconEvent::set_event_handler(Some(move |event| {
-            if let TrayIconEvent::Click {
-                button,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-                && cfg!(windows)
-            {
-                match button {
-                    MouseButton::Left => send(Some(Order::ShowOrHide)),
-                    MouseButton::Middle => send(Some(Order::Act(Action::PlayPause))),
-                    MouseButton::Right => {}
-                }
-            }
-        }));
-        Self { icon, lines }
+        *listener() = Some(Listener {
+            lines: face.menu,
+            send: Box::new(send),
+        });
+        MenuEvent::set_event_handler(Some(Arc::new(chosen)));
+        TrayIconEvent::set_event_handler(Some(clicked));
+        Self(icon)
     }
 
     pub fn show(&self, face: Face) {
-        let Some(icon) = &self.icon else {
+        let Some(icon) = &self.0 else {
             return;
         };
         let _ = icon.set_tooltip(Some(&face.tip));
-        let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        if *lines != face.menu {
+        if let Some(listener) = &mut *listener()
+            && listener.lines != face.menu
+        {
             icon.set_menu(Some(Box::new(menu(&face.menu))));
-            *lines = face.menu;
+            listener.lines = face.menu;
         }
+    }
+}
+
+impl Drop for Icon {
+    fn drop(&mut self) {
+        *listener() = None;
+    }
+}
+
+fn chosen(event: MenuEvent) {
+    let number = event.id().as_ref().parse::<usize>().ok();
+    if let Some(listener) = &*listener()
+        && let Some(Line::Action(_, order)) = number.and_then(|number| listener.lines.get(number))
+    {
+        (listener.send)(Some(order.clone()));
+    }
+}
+
+fn clicked(event: TrayIconEvent) {
+    let TrayIconEvent::Click {
+        button,
+        button_state: MouseButtonState::Up,
+        ..
+    } = event
+    else {
+        return;
+    };
+    let order = match button {
+        MouseButton::Left if cfg!(windows) => Order::ShowOrHide,
+        MouseButton::Middle => Order::Act(Action::PlayPause),
+        _ => return,
+    };
+    if let Some(listener) = &*listener() {
+        (listener.send)(Some(order));
     }
 }
 
