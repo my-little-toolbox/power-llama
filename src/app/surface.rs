@@ -276,7 +276,7 @@ impl App {
         }
     }
 
-    pub(super) fn window_name(&self, panel: Panel) -> String {
+    fn window_name(&self, panel: Panel) -> String {
         let key = match panel {
             Panel::Main => return NAME.to_owned(),
             Panel::Equalizer => "menu-equalizer",

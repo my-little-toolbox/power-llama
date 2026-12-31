@@ -1,22 +1,19 @@
 //! The window of the settings: a tree of pages, and the page that is chosen.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
 
 use eframe::egui::{self, Event, Key, Modifiers, Rect, Slider, Vec2};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
 use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
 use super::plugin_page;
 use super::sound_effects;
-use super::window::{self, Look, Window};
+use super::window::{self, Look, Outputs, Window, find_outputs, moved};
 use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
-use crate::audio::gain::{self, Settings};
-use crate::audio::output::{self, Device};
+use crate::audio::gain::{self, MAX_PREAMP, Settings};
 use crate::config::{Place, TitleScroll};
 use crate::i18n::{I18n, languages};
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
@@ -30,8 +27,6 @@ const CHOICES: f32 = 200.0;
 const SLIDER: f32 = 130.0;
 /// In seconds.
 const LONGEST_CROSSFADE: u32 = 12;
-/// Of ReplayGain, in decibels.
-const MAX_PREAMP: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -78,7 +73,7 @@ pub struct Preferences {
     page: Page,
     reveal: bool,
     /// Empty until the system answers.
-    outputs: Arc<OnceLock<Vec<Device>>>,
+    outputs: Outputs,
     lists: Lists,
     /// The languages, or one of them.
     downloading: bool,
@@ -110,13 +105,8 @@ struct Form<'a> {
 
 impl Form<'_> {
     fn label(&mut self, key: &str) {
-        let size = Vec2::new(LABELS, self.ui.spacing().interact_size.y);
-        let layout = egui::Layout::left_to_right(egui::Align::Center);
-        let text = self.i18n.text(key);
-        self.ui.allocate_ui_with_layout(size, layout, |ui| {
-            ui.set_min_width(LABELS);
-            ui.add(egui::Label::new(text).truncate());
-        });
+        let height = self.ui.spacing().interact_size.y;
+        window::cell(self.ui, LABELS, height, &self.i18n.text(key));
     }
 
     fn check(&mut self, key: &str, mut on: bool, command: Command) {
@@ -220,12 +210,7 @@ impl App {
 
     pub(super) fn open_preferences(&mut self, ctx: &egui::Context) {
         self.translations.list();
-        let outputs = Arc::new(OnceLock::new());
-        let (found, ctx) = (outputs.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let _ = found.set(output::devices());
-            ctx.request_repaint();
-        });
+        let outputs = find_outputs(ctx);
         self.preferences = Some(Preferences {
             window: Window::default(),
             page: self.last_page,
@@ -359,9 +344,8 @@ impl App {
                 let on = config.auto_update_translations;
                 form.check("prefs-auto-update-translations", on, command);
                 form.button("prefs-check-translations", Command::CheckTranslations);
-                if let Some((key, detail)) = self.translations.message() {
-                    let message = self.i18n.format(key, &[("detail", &detail)]);
-                    form.ui.label(message);
+                if let Some(message) = self.translations.message() {
+                    form.ui.label(self.i18n.explain(&message));
                 }
                 form.space();
                 let command = Command::ToggleAutoUpdate;
@@ -385,11 +369,8 @@ impl App {
                 let (now, command) = (&config.title_scroll, Command::SetTitleScroll);
                 form.choose_text("prefs-title-scroll", &scrolls, now, command);
             }
-            // Not a form: `App::shortcuts_page`.
-            Page::Shortcuts => {}
-            // The same: `App::plugins_page`.
-            Page::Effects => {}
-            Page::Plugins => {}
+            // Not forms: `shortcuts_page`, `effects_page` and `plugins_page`.
+            Page::Shortcuts | Page::Effects | Page::Plugins => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {
                     0 => text("prefs-crossfade-off"),

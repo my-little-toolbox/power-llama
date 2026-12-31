@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::equalizer::{BANDS, MAX_GAIN};
 use crate::config::write_atomically;
+use crate::playlist::formats::decode;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -248,10 +249,7 @@ pub fn read_eqf(bytes: &[u8]) -> Option<Vec<Preset>> {
         let name = &name[..end];
         Preset {
             // Old files have the encoding of their system, most often a Western one.
-            name: match std::str::from_utf8(name) {
-                Ok(name) => name.to_owned(),
-                Err(_) => name.iter().copied().map(char::from).collect(),
-            },
+            name: decode(name),
             bands: std::array::from_fn(|i| from_byte(values[i])),
             preamp: from_byte(values[BANDS]),
         }

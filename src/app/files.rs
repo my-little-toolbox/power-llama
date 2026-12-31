@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rfd::{AsyncFileDialog, FileHandle};
 
+use super::App;
 use crate::audio::{EXTENSIONS, decoders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
@@ -128,4 +129,34 @@ impl Dialogs {
 
 fn paths(files: Vec<FileHandle>) -> Vec<PathBuf> {
     files.into_iter().map(PathBuf::from).collect()
+}
+
+impl App {
+    pub(super) fn chosen(&mut self, choice: Choice) {
+        let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
+            return match choice {
+                Choice::Skin(path) => self.load_skin(&path),
+                Choice::Bank(path) => self.set_bank(Some(path)),
+                Choice::SongList(path) => {
+                    self.config.song_list = Some(path);
+                    self.set_song_lengths();
+                }
+                Choice::SavePlaylist(path) => {
+                    let result = formats::write(&path, self.playlist.entries());
+                    self.report(result);
+                }
+                Choice::SaveHtml(path) => self.save_html(&path),
+                Choice::LoadPreset(path) => self.load_preset(&path),
+                Choice::SavePreset(path) => self.export_preset(&path),
+                Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
+            };
+        };
+        self.config.folder = paths
+            .first()
+            .and_then(|path| Some(path.parent()?.to_owned()));
+        match &choice {
+            Choice::Open(paths) => self.open(paths),
+            _ => _ = self.add(paths),
+        }
+    }
 }

@@ -1,15 +1,19 @@
 //! The windows that are not those of the player: their frame, and the few controls they need.
 
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, ResizeDirection,
-    ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, ViewportBuilder,
-    ViewportCommand, ViewportId,
+    self, Align2, Color32, CornerRadius, CursorIcon, FontId, InputState, Key, Modifiers, Pos2,
+    Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions,
+    Vec2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 
 use eframe::emath::GuiRounding as _;
 
 use super::App;
-use super::view::{self, Scale};
+use super::view::{self, Scale, color};
+use crate::audio::output::{self, Device};
 use crate::render::generic;
 use crate::skin::GenericColors;
 use crate::skin::sprites::{Sheet, generic as sprites};
@@ -48,8 +52,85 @@ pub struct Look {
     controls: TextureHandle,
 }
 
-pub fn color(color: crate::skin::canvas::Color) -> Color32 {
-    view::color(color)
+/// Rows for the keys Page Up and Page Down.
+const PAGE: usize = 10;
+
+/// Where a key leads in a list of `count` rows.
+pub(super) fn moved(key: Key, selected: usize, count: usize) -> Option<usize> {
+    let target = match key {
+        Key::ArrowUp => selected.saturating_sub(1),
+        Key::ArrowDown => selected + 1,
+        Key::PageUp => selected.saturating_sub(PAGE),
+        Key::PageDown => selected + PAGE,
+        Key::Home => 0,
+        Key::End => count,
+        _ => return None,
+    };
+    Some(target.min(count.checked_sub(1)?)).filter(|target| *target != selected)
+}
+
+/// Where the keys lead in a list, also while a field has the keyboard: no one else gets them.
+pub(super) fn list_keys(input: &mut InputState, selected: usize, count: usize) -> Option<usize> {
+    let mut target = None;
+    for key in [Key::ArrowUp, Key::ArrowDown, Key::PageUp, Key::PageDown] {
+        if input.consume_key(Modifiers::NONE, key) {
+            target = moved(key, target.unwrap_or(selected), count).or(target);
+        }
+    }
+    target
+}
+
+/// Text at the left of a line, as wide as those above and below.
+pub(super) fn cell(ui: &mut egui::Ui, width: f32, height: f32, text: &str) {
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(Vec2::new(width, height), layout, |ui| {
+        ui.set_min_width(width);
+        ui.add(egui::Label::new(text).truncate());
+    });
+}
+
+/// Those of the sound, once the system gave them.
+pub(super) type Outputs = Arc<OnceLock<Vec<Device>>>;
+
+/// In a thread: the system may be slow to answer.
+pub(super) fn find_outputs(ctx: &egui::Context) -> Outputs {
+    let outputs = Outputs::default();
+    let (found, ctx) = (outputs.clone(), ctx.clone());
+    std::thread::spawn(move || {
+        let _ = found.set(output::devices());
+        ctx.request_repaint();
+    });
+    outputs
+}
+
+/// Brings in front a window that nobody asked for, once the others are in place.
+pub(super) struct Raise {
+    opened: Instant,
+    done: bool,
+}
+
+impl Raise {
+    const SETTLING: Duration = Duration::from_millis(300);
+
+    pub fn new() -> Self {
+        Self {
+            opened: Instant::now(),
+            done: false,
+        }
+    }
+
+    /// While the window is drawn.
+    pub fn update(&mut self, ctx: &egui::Context) {
+        if self.done {
+            return;
+        }
+        if self.opened.elapsed() >= Self::SETTLING {
+            self.done = true;
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        } else {
+            ctx.request_repaint_after(Self::SETTLING);
+        }
+    }
 }
 
 impl App {
@@ -467,6 +548,16 @@ fn accent(back: Color32, chosen: Color32, front: Color32) -> Color32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_move_the_selection() {
+        assert_eq!(moved(Key::ArrowDown, 0, 3), Some(1));
+        assert_eq!(moved(Key::ArrowDown, 2, 3), None);
+        assert_eq!(moved(Key::ArrowUp, 0, 3), None);
+        assert_eq!(moved(Key::PageDown, 1, 30), Some(11));
+        assert_eq!(moved(Key::End, 0, 30), Some(29));
+        assert_eq!(moved(Key::A, 0, 30), None);
+    }
 
     #[test]
     fn titles_can_always_be_read() {

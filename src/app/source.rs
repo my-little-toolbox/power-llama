@@ -6,10 +6,9 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Key, Label, Layout, Modifiers, Vec2};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
 use super::dialogs::{Paste, only_field};
-use super::window::{self, Look, Window};
+use super::window::{self, Look, Window, list_keys};
 use crate::playlist::formats::Item;
 use crate::playlist::search::simplify;
 use crate::plugins::package::Plugin;
@@ -118,13 +117,9 @@ impl Source {
             asked.add |= input.consume_key(Modifiers::COMMAND, Key::Enter);
             asked.enter |= input.consume_key(Modifiers::NONE, Key::Enter);
             asked.back |= can_go_back && input.consume_key(Modifiers::NONE, Key::Backspace);
-            for key in [Key::ArrowUp, Key::ArrowDown, Key::PageUp, Key::PageDown] {
-                if input.consume_key(Modifiers::NONE, key)
-                    && let Some(target) = moved(key, self.selected, count)
-                {
-                    self.selected = target;
-                    self.reveal = true;
-                }
+            if let Some(target) = list_keys(input, self.selected, count) {
+                self.selected = target;
+                self.reveal = true;
             }
         });
     }
@@ -382,29 +377,6 @@ impl App {
             }
         }
         self.open_item(Item::from(found), plays);
-    }
-
-    /// The same, with something that has a name.
-    pub(super) fn open_item(&mut self, item: Item, plays: bool) {
-        self.open_items(vec![item], plays);
-    }
-
-    fn open_items(&mut self, items: Vec<Item>, plays: bool) {
-        if items.is_empty() {
-            return;
-        }
-        let first = self.playlist.edit(|list| {
-            if plays {
-                list.clear();
-            }
-            let ids = items.into_iter().map(|item| list.add_item(item));
-            ids.collect::<Vec<_>>()[0]
-        });
-        self.playlist_changed = true;
-        if plays {
-            self.scroll = 0;
-            self.play(first);
-        }
     }
 }
 

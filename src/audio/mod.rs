@@ -229,11 +229,7 @@ impl Engine {
         self.send(Command::Effects(effects));
     }
 
-    pub fn latest_samples(&self, samples: &mut [[f32; 2]]) {
-        self.shared.latest(samples);
-    }
-
-    /// The same, for another thread. Silent while a stream waits for the network.
+    /// Gives the latest samples, also to another thread. Silent while a stream waits for the network.
     pub fn listener(&self) -> impl Fn(&mut [[f32; 2]]) + Send + Sync + 'static {
         let (shared, buffering) = (self.shared.clone(), self.buffering.clone());
         move |samples| {

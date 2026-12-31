@@ -471,41 +471,6 @@ impl App {
             Command::Exit => ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close),
         }
     }
-
-    fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
-        self.playlist.edit(edit);
-        self.playlist_changed = true;
-        self.reader.read_later(self.playlist.unknown());
-    }
-
-    fn undo(&mut self) {
-        let Some(back) = self.playlist.undo() else {
-            self.show(self.i18n.text("display-no-undo"));
-            return;
-        };
-        self.playlist_changed = true;
-        self.reader.read_later(self.playlist.unknown());
-        if let Some(first) = back.first() {
-            self.reveal(*first);
-        }
-    }
-
-    /// The current entry, or else the first selected one, or the first.
-    fn play_current(&mut self) {
-        let entries = self.playlist.entries();
-        let entry = self
-            .playlist
-            .current()
-            .or_else(|| self.playlist.selected())
-            .or_else(|| entries.first());
-        match entry.map(|entry| entry.id) {
-            Some(id) => self.play(id),
-            None => {
-                let folder = self.config.folder.as_deref();
-                self.dialogs.ask(Question::OpenFiles, &self.i18n, folder);
-            }
-        }
-    }
 }
 
 /// Shows a folder or a file with the program that the system chooses.

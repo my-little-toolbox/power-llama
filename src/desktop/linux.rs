@@ -1,5 +1,5 @@
 //! Registers the AppImage in the desktop when it starts: launcher of the applications menu, icons,
-//! and audio files that it opens (freedesktop.org). From XFCE Plus!.
+//! and audio files that it opens (freedesktop.org).
 //!
 //! The launcher remembers the AppImage and the version that wrote it. It is only written again
 //! when one of them changes, so that changes made by the user are kept. A launcher without this

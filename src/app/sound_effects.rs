@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use eframe::egui::{self, ScrollArea, Slider, Vec2};
+use eframe::egui::{self, ScrollArea, Slider};
 
 use super::App;
 use super::command::Command;
-use super::window::Look;
+use super::window::{self, Look};
 use crate::audio::effects::{Effect, Layout, Stopped, Trouble, Wanted};
 use crate::config::Applied;
 use crate::plugins::package::{Kind, Plugin};
@@ -225,12 +225,8 @@ impl App {
                 let id = &parameter.id;
                 let name = known.texts.get(&format!("{}-{id}", known.effect.id));
                 ui.horizontal(|ui| {
-                    let size = Vec2::new(LABELS, ui.spacing().interact_size.y);
-                    let layout = egui::Layout::left_to_right(egui::Align::Center);
-                    ui.allocate_ui_with_layout(size, layout, |ui| {
-                        ui.set_min_width(LABELS);
-                        ui.add(egui::Label::new(name.unwrap_or(id)).truncate());
-                    });
+                    let height = ui.spacing().interact_size.y;
+                    window::cell(ui, LABELS, height, name.unwrap_or(id));
                     let mut value = parameter.checked(applied.values.get(id).copied());
                     let slider = Slider::new(&mut value, parameter.min..=parameter.max)
                         .step_by(f64::from(parameter.step))

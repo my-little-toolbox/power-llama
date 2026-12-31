@@ -13,6 +13,7 @@ use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 use serde::{Deserialize, Serialize};
 
+use super::equalizer::decibels;
 use super::replay::guard;
 
 /// Of the preamp, in decibels.
@@ -158,7 +159,7 @@ impl Gains {
         let Some(gain) = gain else {
             return 1.0;
         };
-        let factor = 10.0_f32.powf((gain.decibels + settings.preamp) / 20.0);
+        let factor = decibels(gain.decibels + settings.preamp);
         if settings.prevent_clipping {
             // Without a peak, the file may already use the whole range.
             factor.min(1.0 / gain.peak.unwrap_or(1.0))

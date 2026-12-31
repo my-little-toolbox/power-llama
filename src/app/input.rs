@@ -473,7 +473,7 @@ impl App {
                         modifiers,
                         ..
                     } => Some((*key, *modifiers)),
-                    // Shortcuts that egui turns into something else.
+                    // Not keys.
                     _ => None,
                 })
                 .collect()

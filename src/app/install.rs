@@ -2,17 +2,14 @@
 //! downloaded.
 
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Key, RichText, ScrollArea, Vec2, ViewportCommand};
+use eframe::egui::{self, Key, RichText, ScrollArea, Vec2};
 
 use super::App;
 use super::window::{self, Look};
 use crate::link::{self, Content, Error, Target};
 use crate::update;
 
-/// The window comes in front once the others are in place.
-const SETTLING: Duration = Duration::from_millis(300);
 /// A page can open links by itself: the others wait for the user to ask again.
 const MOST_DOWNLOADS: usize = 4;
 
@@ -20,8 +17,7 @@ const MOST_DOWNLOADS: usize = 4;
 pub(super) struct Question {
     window: window::Window,
     target: Target,
-    opened: Instant,
-    raised: bool,
+    raise: window::Raise,
 }
 
 pub(super) struct Download {
@@ -42,8 +38,7 @@ impl App {
             self.question = Some(Question {
                 window: window::Window::default(),
                 target,
-                opened: Instant::now(),
-                raised: false,
+                raise: window::Raise::new(),
             });
         }
     }
@@ -81,11 +76,7 @@ impl App {
             }
             Ok(Content::Skin(name, bytes)) => match self.folders.add_skin(&name, &bytes) {
                 Ok(path) => return self.load_skin(&path),
-                Err(error) => {
-                    let error = error.to_string();
-                    let error = [("error", &*error)];
-                    return self.show(self.i18n.format("display-cannot-save", &error));
-                }
+                error => return self.report(error.map(drop)),
             },
             Err(Error::Unknown) => self.i18n.text("link-unknown"),
             Err(Error::Download(update::Error::Status(code))) => {
@@ -108,12 +99,7 @@ impl App {
         let mut window = std::mem::take(&mut question.window);
         let (mut accept, mut refuse) = (false, false);
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
-            if !question.raised && question.opened.elapsed() >= SETTLING {
-                question.raised = true;
-                ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
-            } else if !question.raised {
-                ui.ctx().request_repaint_after(SETTLING);
-            }
+            question.raise.update(ui.ctx());
             (accept, refuse) = self.question_content(ui, &look, &question.target);
         });
         question.window = window;

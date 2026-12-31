@@ -294,38 +294,33 @@ mod tests {
 
     #[test]
     fn seeks_to_the_exact_frame() {
-        {
-            let mut ogg = open(OPUS);
-            let rate = ogg.sample_rate().get() as usize;
-            let all: Vec<f32> = ogg.by_ref().collect();
-            for thousandths in [900, 0, 500, 1000, 250] {
-                ogg.try_seek(Duration::from_millis(thousandths)).unwrap();
-                let rest: Vec<f32> = ogg.by_ref().collect();
-                let start = 2 * (rate * thousandths as usize / 1000);
-                let expected = &all[start.min(all.len())..];
-                assert_eq!(rest.len(), expected.len(), "at {thousandths}");
-                let far = |(a, b): (&f32, &f32)| (a - b).abs() > 0.01;
-                assert!(!rest.iter().zip(expected).any(far), "at {thousandths}");
-            }
+        let mut ogg = open(OPUS);
+        let rate = ogg.sample_rate().get() as usize;
+        let all: Vec<f32> = ogg.by_ref().collect();
+        for thousandths in [900, 0, 500, 1000, 250] {
+            ogg.try_seek(Duration::from_millis(thousandths)).unwrap();
+            let rest: Vec<f32> = ogg.by_ref().collect();
+            let start = 2 * (rate * thousandths as usize / 1000);
+            let expected = &all[start.min(all.len())..];
+            assert_eq!(rest.len(), expected.len(), "at {thousandths}");
+            let far = |(a, b): (&f32, &f32)| (a - b).abs() > 0.01;
+            assert!(!rest.iter().zip(expected).any(far), "at {thousandths}");
         }
     }
 
     #[test]
     fn survives_damaged_files() {
-        {
-            let data = OPUS;
-            let length = open(data).count();
-            for at in (0..data.len()).step_by(97) {
-                if let Some(Ok(ogg)) = Ogg::open(Cursor::new(&data[..at])) {
-                    assert!(ogg.count() <= length);
-                }
-                let mut damaged = data.to_vec();
-                damaged[at] ^= 0x55;
-                if let Some(Ok(mut ogg)) = Ogg::open(Cursor::new(damaged.as_slice())) {
-                    assert!(ogg.by_ref().count() <= length);
-                    let _ = ogg.try_seek(Duration::from_millis(500));
-                    assert!(ogg.count() <= length);
-                }
+        let length = open(OPUS).count();
+        for at in (0..OPUS.len()).step_by(97) {
+            if let Some(Ok(ogg)) = Ogg::open(Cursor::new(&OPUS[..at])) {
+                assert!(ogg.count() <= length);
+            }
+            let mut damaged = OPUS.to_vec();
+            damaged[at] ^= 0x55;
+            if let Some(Ok(mut ogg)) = Ogg::open(Cursor::new(damaged.as_slice())) {
+                assert!(ogg.by_ref().count() <= length);
+                let _ = ogg.try_seek(Duration::from_millis(500));
+                assert!(ogg.count() <= length);
             }
         }
     }

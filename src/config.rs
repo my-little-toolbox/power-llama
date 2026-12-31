@@ -85,7 +85,6 @@ pub struct Config {
     pub folder: Option<PathBuf>,
 }
 
-/// Where the desktop shows the player.
 /// An effect of a plugin.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -98,6 +97,7 @@ pub struct Applied {
     pub values: BTreeMap<String, f32>,
 }
 
+/// Where the desktop shows the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {

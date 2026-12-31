@@ -49,6 +49,7 @@ pub struct Settings {
     pub bands: [f32; BANDS],
 }
 
+/// The factor of a gain.
 pub fn decibels(gain: f32) -> f32 {
     10_f32.powf(gain / 20.0)
 }

@@ -281,7 +281,6 @@ impl Effects {
             self.build(running);
             return;
         }
-        // Their handles, for the audio thread not to find it locked while a slider moves.
         for unit in &running.slot.lock().list {
             if let Some(wanted) = wanted.iter().find(|wanted| wanted.is_same(&unit.wanted)) {
                 give(&unit.values, &wanted.values);
