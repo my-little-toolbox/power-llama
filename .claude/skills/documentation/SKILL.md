@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: How to write and keep right the documentation of Power Llama - README.md, docs/, AGENTS.md, the skills, comments, the screenshot, the future website. Use when a change makes a page wrong, when asked to document something, or to review the documentation ("mets à jour la doc", "documente les raccourcis").
+description: How to write and keep right the documentation of Power Llama - README.md, docs/, AGENTS.md, the skills, comments, the screenshot, the website. Use when a change makes a page wrong, when asked to document something, or to review the documentation ("mets à jour la doc", "documente les raccourcis").
 ---
 
 # Documentation
@@ -41,6 +41,7 @@ Name Winamp only to say which skins are supported, or that the project is not af
 | a file written on the computer of the user | the README says where |
 | a folder or a rule of the code | `AGENTS.md` |
 | a way of working | the skill |
+| what the website says or shows: a key, a menu, a window, a format, a limit | its manual, see [Website](#website) |
 
 ## Screenshot
 
@@ -59,4 +60,12 @@ of files and functions must exist: check them. If one grows beyond 100 lines, cu
 
 ## Website
 
-#56 plans one, made with Hugo. It does not exist yet.
+<https://power-llama.github.io/>, made with Hugo in
+[power-llama/power-llama.github.io](https://github.com/power-llama/power-llama.github.io). Its README says how to change it, and
+how a script takes the pictures of the manual in every language.
+
+- The manual describes the published version: change it when a version comes out, not when a pull request is merged.
+- The English pages come first, then the five others. `tools/translations.py` compares them, and the names of the buttons
+  with those of the program.
+- It takes the last release and the list of the plugins by itself, each night. To publish them at once:
+  `gh workflow run site.yml -R power-llama/power-llama.github.io`.
