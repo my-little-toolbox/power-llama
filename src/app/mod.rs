@@ -13,6 +13,7 @@ mod menu;
 mod pointer;
 mod presets;
 mod radios;
+mod remote;
 mod screens;
 mod search;
 mod shape;
@@ -34,6 +35,7 @@ use crate::audio::stream::{self, is_address};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
+use crate::instance::{Instance, Request};
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
@@ -54,7 +56,8 @@ const ICON: &[u8] = include_bytes!("../../assets/power-llama.png");
 /// How long a message replaces the title, when it fits there.
 const MESSAGE: Duration = Duration::from_secs(4);
 
-pub fn run(files: Vec<PathBuf>) -> eframe::Result {
+/// `request`: what the command line asked.
+pub fn run(request: Request, instance: Instance) -> eframe::Result {
     let folders = Folders::new();
     let mut config = Config::load(&folders.config_file());
     let icon = eframe::icon_data::from_png_bytes(ICON);
@@ -76,7 +79,7 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     };
     let create = move |context: &eframe::CreationContext<'_>| {
         config.system_places = shape::system_places(context);
-        let app = splash::Program::new(&context.egui_ctx, folders, config, files);
+        let app = splash::Program::new(&context.egui_ctx, folders, config, (request, instance));
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     eframe::run_native(APP_ID, options, Box::new(create))
@@ -188,6 +191,7 @@ struct App {
     browser: Option<browser::Browser>,
     preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
+    instance: Instance,
     updater: Updater,
     seen_update: update::State,
 }
@@ -197,7 +201,7 @@ impl App {
         ctx: &egui::Context,
         folders: Folders,
         config: Config,
-        files: Vec<PathBuf>,
+        (request, instance): (Request, Instance),
         updater: Updater,
     ) -> Self {
         let wake = || {
@@ -261,6 +265,7 @@ impl App {
             browser: None,
             preset_window: None,
             dialogs: Dialogs::new(wake()),
+            instance,
             updater,
             seen_update: update::State::Idle,
             config,
@@ -293,18 +298,14 @@ impl App {
                     .format("display-cannot-load-skin", &[("error", &e.to_string())]),
             );
         }
-        let (skins, music): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| config::is_skin(p));
-        if let Some(skin) = skins.first() {
-            app.load_skin(skin);
-        }
-        if music.is_empty() {
+        let replaces = |path: &PathBuf| !request.add && !config::is_skin(path);
+        if !request.paths().iter().any(replaces) {
             app.add(&[app.folders.playlist_file()]);
             // That of the last time is where changes start.
             app.playlist.forget_changes();
             app.playlist_changed = false;
-        } else {
-            app.open(&music);
         }
+        app.receive(ctx, &request);
         app
     }
 
@@ -829,6 +830,7 @@ impl App {
 impl App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.poll();
+        self.poll_requests(ctx);
         self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);

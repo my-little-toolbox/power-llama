@@ -50,6 +50,21 @@ The menu follows it when it is moved, once it is started from its new place. It 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
 
+## Command line
+
+```bash
+power-llama [OPTION]... [FILE|ADDRESS]...
+```
+
+There is a single player for each user: when it is already open, it receives the files and the options, and
+the command ends at once. Without any, it comes to the front.
+
+| Option | Action |
+| --- | --- |
+| `--add` | add the files to the playlist, instead of replacing it |
+| `--play`, `--pause`, `--play-pause`, `--stop` | what they say; `--play` and `--play-pause` open the player if needed |
+| `--next`, `--previous` | play another file |
+
 ## Skins
 
 Load one from the menu (button at the top left, or right click), drop it on the window, or give it

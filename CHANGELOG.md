@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- A single player at a time: files opened from elsewhere go to the one that is already open.
+- Options of the command line drive it: `--play`, `--pause`, `--play-pause`, `--stop`, `--next`,
+  `--previous`, and `--add` to add files to the playlist.
+
 ## [0.7.4] - 2026-12-31
 
 - `Ctrl+R`, or Radios in the menu, finds Internet radios by name, genre and country in a directory, Radio
