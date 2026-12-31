@@ -23,10 +23,13 @@ pub enum Order {
     SeekTo(f32),
     /// From 0 to 1.
     SetVolume(f32),
+    VolumeBy(f32),
     SetShuffle(bool),
     SetRepeat(bool),
     /// A file or an address, in the place of the playlist.
     Open(PathBuf),
+    /// The windows.
+    ShowOrHide,
     Quit,
 }
 

@@ -22,6 +22,7 @@ mod snap;
 mod splash;
 mod surface;
 mod title;
+mod tray;
 mod view;
 mod visuals;
 mod window;
@@ -46,6 +47,7 @@ use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
 use crate::skin::Skin;
+use crate::tray::Tray;
 use crate::update::{self, Updater};
 use crate::visualizer::Visualizer;
 use crate::visuals::renderer::Renderer;
@@ -198,6 +200,10 @@ struct App {
     dialogs: Dialogs,
     instance: Instance,
     /// `None` until the main window is known.
+    tray: Option<Tray>,
+    /// The user just chose to have it: a failure is told.
+    tray_asked: bool,
+    out_of_taskbar: bool,
     media: Option<Controls>,
     updater: Updater,
     seen_update: update::State,
@@ -275,6 +281,9 @@ impl App {
             preset_window: None,
             dialogs: Dialogs::new(wake()),
             instance,
+            tray: None,
+            tray_asked: false,
+            out_of_taskbar: false,
             media: None,
             updater,
             seen_update: update::State::Idle,
@@ -844,6 +853,7 @@ impl App {
         self.poll();
         self.poll_requests(ctx);
         self.update_media(ctx);
+        self.update_tray(ctx);
         self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);

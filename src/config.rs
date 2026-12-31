@@ -43,6 +43,7 @@ pub struct Config {
     /// In the windowshade mode.
     pub shade_visualizer: Mode,
     pub title_scroll: TitleScroll,
+    pub place: Place,
     pub double_size: bool,
     pub always_on_top: bool,
     /// Installs new versions without asking.
@@ -66,6 +67,17 @@ pub struct Config {
     pub playlist: Playlist,
     /// Last folder of the file dialogs.
     pub folder: Option<PathBuf>,
+}
+
+/// Where the desktop shows the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    #[default]
+    Taskbar,
+    /// The notification area.
+    Tray,
+    Both,
 }
 
 /// How a title too long for the taskbar moves.
@@ -148,6 +160,7 @@ impl Default for Config {
             visualizer: Mode::default(),
             shade_visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
+            place: Place::default(),
             double_size: false,
             always_on_top: false,
             auto_update: true,

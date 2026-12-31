@@ -17,6 +17,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A new description, in the window about Power Llama and in the applications menu on Linux.
 - Languages can be added without building the program: `Add a language...`, in the menu, opens their folder.
 - The names of the equalizer presets are translated.
+- An icon in the notification area, with a menu: a click shows or hides the player, the middle button pauses,
+  the wheel changes the volume. `Taskbar`, in the menu, chooses between the taskbar, the notification area
+  and both.
 
 ## [0.7.4] - 2026-12-31
 

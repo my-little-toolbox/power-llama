@@ -217,6 +217,7 @@ impl App {
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handles = Handles::of(frame);
+        self.update_taskbar(frame);
         self.watch_screens(&ctx, frame);
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));

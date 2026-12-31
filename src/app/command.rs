@@ -12,7 +12,7 @@ use crate::audio::equalizer::{BANDS, Frequencies};
 use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
-use crate::config::TitleScroll;
+use crate::config::{Place, TitleScroll};
 use crate::i18n::{I18n, write_model};
 use crate::instance::Request;
 use crate::playlist::Step;
@@ -67,6 +67,7 @@ pub enum Command {
     StepScene(isize),
     ToggleSceneChanges,
     SetTitleScroll(TitleScroll),
+    SetPlace(Place),
 
     Ask(Question),
     /// Asks for an address, to play it.
@@ -256,6 +257,7 @@ impl App {
             Command::SetScene(scene) => self.show_scene(ctx, scene),
             Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
             Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
+            Command::SetPlace(place) => self.set_place(place),
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 
             Command::Ask(request) => {
@@ -352,9 +354,7 @@ impl App {
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
             Command::ToggleAttached => self.toggle_attached(),
-            Command::Minimize => {
-                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(true))
-            }
+            Command::Minimize => self.minimize(ctx),
             Command::Raise => super::remote::raise(ctx),
             Command::SetSkin(None) => {
                 self.config.skin = None;
