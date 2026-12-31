@@ -14,7 +14,7 @@ use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
 use crate::audio::presets::{self, Preset};
-use crate::config::TitleScroll;
+use crate::config::{Place, TitleScroll};
 use crate::i18n::languages;
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
@@ -85,7 +85,7 @@ pub enum Page {
     ReplayGain,
     Bank,
     Output,
-    TitleScroll,
+    Taskbar,
     Language,
     Presets,
     Sort,
@@ -223,7 +223,7 @@ impl App {
                     Submenu(text("menu-crossfade"), Page::Crossfade),
                     Submenu(text("menu-replay-gain"), Page::ReplayGain),
                     Submenu(text("menu-bank"), Page::Bank),
-                    Submenu(text("menu-title-scroll"), Page::TitleScroll),
+                    Submenu(text("menu-taskbar"), Page::Taskbar),
                     Submenu(text("menu-language"), Page::Language),
                     Separator,
                     Check(
@@ -497,16 +497,34 @@ impl App {
                 ));
                 items
             }
-            Page::TitleScroll => [
-                ("menu-title-scroll-off", TitleScroll::Off),
-                ("menu-title-scroll-loop", TitleScroll::Loop),
-                ("menu-title-scroll-bounce", TitleScroll::Bounce),
-            ]
-            .map(|(key, scroll)| {
-                let chosen = config.title_scroll == scroll;
-                Check(text(key), chosen, Command::SetTitleScroll(scroll))
-            })
-            .into(),
+            Page::Taskbar => {
+                let places = [
+                    ("menu-place-taskbar", Place::Taskbar),
+                    ("menu-place-tray", Place::Tray),
+                    ("menu-place-both", Place::Both),
+                ];
+                // Wayland does not let windows leave the taskbar.
+                let places = places
+                    .into_iter()
+                    .filter(|(_, place)| *place != Place::Tray || !config.system_places);
+                let scrolls = [
+                    ("menu-title-scroll-off", TitleScroll::Off),
+                    ("menu-title-scroll-loop", TitleScroll::Loop),
+                    ("menu-title-scroll-bounce", TitleScroll::Bounce),
+                ];
+                let mut items: Vec<_> = places
+                    .map(|(key, place)| {
+                        let chosen = config.place == place;
+                        Check(text(key), chosen, Command::SetPlace(place))
+                    })
+                    .collect();
+                items.push(Separator);
+                items.extend(scrolls.map(|(key, scroll)| {
+                    let chosen = config.title_scroll == scroll;
+                    Check(text(key), chosen, Command::SetTitleScroll(scroll))
+                }));
+                items
+            }
             Page::Language => {
                 let system = config.language.is_none();
                 let mut items = vec![Check(

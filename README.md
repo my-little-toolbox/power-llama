@@ -108,6 +108,12 @@ They are drawn by this program, with OpenGL 3.1 or later: it does not read MilkD
 
 The other keys are those of the main window.
 
+## Notification area
+
+`Taskbar`, in the menu, shows the player in the taskbar, in the notification area, or in both. There, a click
+shows or hides it, the middle button pauses, the wheel changes the volume (Linux), and the right button opens
+a menu. GNOME needs an extension for these icons. On Wayland, the window cannot leave the taskbar.
+
 ## Languages
 
 The interface is in English and French. To translate it, `Language` > `Add a language...` in the menu opens a

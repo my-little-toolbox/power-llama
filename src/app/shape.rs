@@ -41,6 +41,31 @@ impl Handles {
         _ = set_owner(self.window, owner.window);
     }
 
+    /// The main window, that the frame has too. Nothing on Wayland, which leaves this to the user.
+    pub fn set_in_taskbar(self, frame: &eframe::Frame, shown: bool) {
+        #[cfg(target_os = "linux")]
+        if let Some(window) = x11_id(self.window) {
+            _ = set_in_taskbar(window, shown);
+        }
+        #[cfg(windows)]
+        if let Some(window) = frame.winit_window() {
+            use winit::platform::windows::WindowExtWindows as _;
+            window.set_skip_taskbar(!shown);
+        }
+        // The whole program, there.
+        #[cfg(target_os = "macos")]
+        if let Some(thread) = objc2::MainThreadMarker::new() {
+            use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy as Policy};
+            NSApplication::sharedApplication(thread).setActivationPolicy(if shown {
+                Policy::Regular
+            } else {
+                Policy::Accessory
+            });
+        }
+        #[cfg(not(windows))]
+        let _ = frame;
+    }
+
     /// Puts a new window of this program, that is always on top, before the others that are too.
     /// `false`: the system is still placing it, and should be asked again.
     pub fn bring_to_front(self, title: &str) -> bool {
@@ -153,10 +178,7 @@ fn set_owner(
     window: RawWindowHandle,
     owner: RawWindowHandle,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use x11rb::connection::Connection as _;
-    use x11rb::protocol::xproto::{
-        AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask, PropMode,
-    };
+    use x11rb::protocol::xproto::{AtomEnum, PropMode};
     use x11rb::wrapper::ConnectionExt as _;
 
     let Some((window, owner)) = x11_id(window).zip(x11_id(owner)) else {
@@ -168,11 +190,20 @@ fn set_owner(
         .change_property32(PropMode::REPLACE, window, property, kind, &[owner])?
         .check()?;
 
-    // Some taskbars, such as that of Xfce, still show a window that has an owner. Its state belongs
-    // to the window manager, which is asked to change it.
+    // Some taskbars, such as that of Xfce, still show a window that has an owner.
+    set_in_taskbar(window, false)
+}
+
+/// The state of a window belongs to the window manager, which is asked to change it.
+#[cfg(target_os = "linux")]
+fn set_in_taskbar(window: u32, shown: bool) -> Result<(), Box<dyn std::error::Error>> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt as _, EventMask};
+
+    let (connection, _) = x11rb::connect(None)?;
     let atom = |name: &str| connection.intern_atom(false, name.as_bytes());
     let (state, skip) = (atom("_NET_WM_STATE")?, atom("_NET_WM_STATE_SKIP_TASKBAR")?);
-    let (add, from_program) = (1, 1);
+    let (add, from_program) = (u32::from(!shown), 1);
     let data = [add, skip.reply()?.atom, 0, from_program, 0];
     let message = ClientMessageEvent::new(32, window, state.reply()?.atom, data);
     let root = connection.get_geometry(window)?.reply()?.root;

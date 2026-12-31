@@ -89,12 +89,14 @@ impl App {
         }
     }
 
-    fn obey(&mut self, ctx: &egui::Context, order: Order) {
+    pub(super) fn obey(&mut self, ctx: &egui::Context, order: Order) {
         let command = match order {
             Order::Act(action) => return self.act(ctx, action),
             Order::SeekBy(seconds) => Command::SeekBy(seconds),
             Order::SeekTo(seconds) => Command::SeekTo(seconds),
             Order::SetVolume(volume) => Command::ChangeVolume(volume - self.config.volume),
+            Order::VolumeBy(change) => Command::ChangeVolume(change),
+            Order::ShowOrHide => return self.show_or_hide(ctx),
             Order::SetShuffle(on) if on == self.config.shuffle => return,
             Order::SetShuffle(_) => Command::ToggleShuffle,
             Order::SetRepeat(on) if on == self.config.repeat => return,
@@ -138,7 +140,12 @@ fn window_of(handles: Handles) -> *mut std::ffi::c_void {
 }
 
 pub(super) fn raise(ctx: &egui::Context) {
-    for command in [ViewportCommand::Minimized(false), ViewportCommand::Focus] {
+    for command in [
+        // It may have been hidden: see `App::minimize`.
+        ViewportCommand::Visible(true),
+        ViewportCommand::Minimized(false),
+        ViewportCommand::Focus,
+    ] {
         ctx.send_viewport_cmd_to(ViewportId::ROOT, command);
     }
 }

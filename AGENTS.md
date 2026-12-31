@@ -30,6 +30,7 @@ GitHub milestones what is left to do.
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
 | `src/instance.rs` | keeps a single player: the others give it their command line |
 | `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
+| `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
 | `src/desktop/` | tells the desktop which files the program opens: `linux.rs` adds the AppImage to the applications menu, with its icon and its types; `windows.rs` writes in the registry |
 | `src/update/` | looks for a release, checks it and installs it |
 
