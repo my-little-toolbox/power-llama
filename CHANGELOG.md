@@ -15,11 +15,13 @@ Versions follow [Semantic Versioning](https://semver.org).
   in the menu, and `Ctrl+Alt+I` opens a window to name, order and remove them.
 - The llama has something to say on the splash screen, when there is no update.
 - A new description, in the window about Power Llama and in the applications menu on Linux.
-- Languages can be added without building the program: `Add a language...`, in the menu, opens their folder.
+- Languages can be added without building the program: `Add a language...`, in the preferences, opens their folder.
 - The names of the equalizer presets are translated.
 - An icon in the notification area, with a menu: a click shows or hides the player, the middle button pauses,
-  the wheel changes the volume. `Taskbar`, in the menu, chooses between the taskbar, the notification area
+  the wheel changes the volume. `Taskbar`, in the preferences, chooses between the taskbar, the notification area
   and both.
+- `Ctrl+P` opens the preferences, with a tree of pages. The language, crossfade, ReplayGain, MIDI sound bank,
+  title in the taskbar and automatic updates are now there, and no longer in the menu, which was too long.
 
 ## [0.7.4] - 2026-12-31
 

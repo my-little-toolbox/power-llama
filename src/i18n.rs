@@ -163,7 +163,7 @@ pub fn languages(folder: &Path) -> Vec<(String, String)> {
 pub fn write_model(folder: &Path) -> io::Result<()> {
     fs::create_dir_all(folder)?;
     let help = "# Copy this file, and name the copy after the code of your language: de.ftl, pt-BR.ftl...\n\
-                # Translate what follows each \"=\", then choose the language in the menu, again after each change.\n\
+                # Translate what follows each \"=\", then choose the language in the preferences, again after each change.\n\
                 # Texts that are missing are in English. This file is written again: do not change it.\n\n";
     fs::write(folder.join(MODEL), format!("{help}{}", LANGUAGES[0].1))
 }
@@ -211,7 +211,9 @@ mod tests {
                 }
                 let code = std::fs::read_to_string(&path).unwrap();
                 for word in code.split('"') {
-                    let prefixes = ["menu-", "display-", "dialog-", "info-", "update-", "error-"];
+                    let prefixes = [
+                        "menu-", "display-", "dialog-", "info-", "update-", "error-", "prefs-",
+                    ];
                     let is_key = prefixes.iter().any(|p| word.starts_with(p) && word != *p);
                     // Programs of the desktop, not texts.
                     let is_key = is_key && !word.ends_with("-database");
