@@ -12,6 +12,7 @@ mod input;
 mod menu;
 mod pointer;
 mod presets;
+mod radios;
 mod screens;
 mod search;
 mod shape;
@@ -183,6 +184,7 @@ struct App {
     editor: Option<dialogs::Editor>,
     address: Option<dialogs::Address>,
     search: Option<search::Search>,
+    radios: Option<radios::Radios>,
     browser: Option<browser::Browser>,
     preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
@@ -255,6 +257,7 @@ impl App {
             editor: None,
             address: None,
             search: None,
+            radios: None,
             browser: None,
             preset_window: None,
             dialogs: Dialogs::new(wake()),

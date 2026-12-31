@@ -15,6 +15,7 @@ use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
+use crate::radios::Radio;
 use crate::render::main_window::Playback;
 use crate::skin::Skin;
 use crate::update::install;
@@ -69,6 +70,11 @@ pub enum Command {
     OpenAddress,
     /// The same, to add it to the playlist.
     AddAddress,
+    /// Finds radios in a directory.
+    ShowRadios,
+    PlayRadio(Radio),
+    /// To the playlist.
+    AddRadio(Radio),
     ClearPlaylist,
     RemoveSelected,
     CropToSelected,
@@ -238,6 +244,9 @@ impl App {
             }
             Command::OpenAddress => self.open_address(true),
             Command::AddAddress => self.open_address(false),
+            Command::ShowRadios => self.open_radios(ctx),
+            Command::PlayRadio(radio) => self.open_radio(radio, true),
+            Command::AddRadio(radio) => self.open_radio(radio, false),
             Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),

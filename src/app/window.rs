@@ -18,6 +18,8 @@ const MARGIN: f32 = 10.0;
 const FONT_SIZE: f32 = 12.0;
 /// Height of a line of a list.
 const ROW: f32 = 17.0;
+/// Room for the one of a list, which is above its lines.
+const SCROLL_BAR: f32 = 12.0;
 /// Around the text of a button.
 const PADDING: f32 = 10.0;
 
@@ -155,6 +157,20 @@ impl Look {
         reveal: &mut bool,
         text: impl Fn(usize) -> String,
     ) -> Option<(usize, bool)> {
+        let text = |row| (text(row), String::new());
+        self.detailed_list(ui, place, count, selected, reveal, text)
+    }
+
+    /// The same, with a second text at the right of each line, which is never cut.
+    pub fn detailed_list(
+        &self,
+        ui: &mut egui::Ui,
+        place: Rect,
+        count: usize,
+        selected: usize,
+        reveal: &mut bool,
+        text: impl Fn(usize) -> (String, String),
+    ) -> Option<(usize, bool)> {
         let colors = &self.colors;
         ui.painter()
             .rect_filled(place, CornerRadius::ZERO, color(colors.item_bg));
@@ -188,8 +204,18 @@ impl Look {
                     }
                     let at = Pos2::new(place.left() + 5.0, place.center().y);
                     let font = FontId::proportional(FONT_SIZE);
-                    let painter = ui.painter().with_clip_rect(place.intersect(ui.clip_rect()));
-                    painter.text(at, Align2::LEFT_CENTER, text(row), font, color(text_color));
+                    let (text, details) = text(row);
+                    let text_color = color(text_color);
+                    let mut room = place.intersect(ui.clip_rect());
+                    if !details.is_empty() {
+                        let end = Pos2::new(place.right() - SCROLL_BAR, place.center().y);
+                        let align = Align2::RIGHT_CENTER;
+                        let painter = ui.painter().with_clip_rect(room);
+                        let details = painter.text(end, align, details, font.clone(), text_color);
+                        room.max.x = details.left() - PADDING;
+                    }
+                    let painter = ui.painter().with_clip_rect(room);
+                    painter.text(at, Align2::LEFT_CENTER, text, font, text_color);
                     if response.is_pointer_button_down_on() || response.clicked() {
                         clicked = Some((row, response.double_clicked()));
                     }

@@ -5,6 +5,7 @@ menu-back = Retour
 menu-open-files = Lire des fichiers...
 menu-open-folder = Lire un dossier...
 menu-open-address = Lire une adresse...
+menu-radios = Radios...
 menu-file-info = Informations sur le fichier...
 menu-main-window = Fenêtre principale
 menu-equalizer = Égaliseur
@@ -208,6 +209,19 @@ address-text = Adresse d'une radio ou d'un fichier :
 address-wrong = Ce n'est pas une adresse http ou https.
 address-play = Lire
 address-add = Ajouter
+
+# Directory of radios
+radios-title = Radios
+radios-name = Nom d'une radio (vide : les plus populaires) :
+radios-play = Lire
+radios-add = Ajouter
+radios-again = Réessayer
+radios-searching = Recherche...
+radios-failed = L'annuaire ne répond pas
+radios-found = { $count ->
+    [one] { $count } radio
+   *[other] { $count } radios
+}
 
 # The playlist as a web page
 html-summary = { $count ->
