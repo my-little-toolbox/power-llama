@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-31
+
 - Visualizations in a window or in full screen: `Ctrl+Shift+K`, or Visualization in the menu. Eight effects
   follow the bass, the trebles and the beats, and fade into one another by themselves or with `Space`.
 - The other windows (about, file info, searches, skin browser...) have a thin border of our own, the same
