@@ -45,8 +45,9 @@ impl System {
         let track = now.track.clone().unwrap_or_default();
         let _ = self.controls.set_metadata(MediaMetadata {
             title: Some(&track.title),
-            album: track.album.as_deref(),
-            artist: track.artist.as_deref(),
+            // Windows keeps what it is not given: that of the file before.
+            album: Some(track.album.as_deref().unwrap_or_default()),
+            artist: Some(track.artist.as_deref().unwrap_or_default()),
             cover_url: None,
             duration: track.duration,
         });
