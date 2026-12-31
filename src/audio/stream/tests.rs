@@ -306,3 +306,18 @@ fn stops_with_its_reader() {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+/// What reads a stream may ask again after its end.
+#[test]
+fn stays_at_its_end() {
+    let length = format!("Content-Length: {}", MP3.len());
+    let (address, _) = serve(vec![answer("HTTP/1.1 200 OK", &[&length], MP3)]);
+    let cancel = Cancel::default();
+    let mut opened = open(&address, &cancel).unwrap();
+    let start = Instant::now();
+    while opened.stream.next().is_some() {
+        assert!(start.elapsed() < Duration::from_secs(20), "it never ends");
+    }
+    assert_eq!(opened.stream.current_span_len(), Some(0));
+    assert_eq!(opened.stream.next(), None);
+}
