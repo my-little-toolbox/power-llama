@@ -15,6 +15,8 @@ pub const BALANCE_TRAVEL: i32 = 24;
 pub const VISUALIZER: Rect = Rect::new(24, 43, 76, 16);
 pub const TIME: Rect = Rect::new(36, 26, 63, 13);
 pub const TITLE_TEXT: Rect = Rect::new(111, 27, 154, 6);
+/// The room of the characters that the font of the skin lacks, which are taller.
+pub const TITLE_GLYPHS: Rect = Rect::new(111, 24, 154, 12);
 pub const SHADE_POSITION: Rect = Rect::new(226, 4, 17, 7);
 pub const SHADE_POSITION_TRAVEL: i32 = 14;
 pub const SHADE_VISUALIZER: Rect = Rect::new(79, 5, 38, 5);

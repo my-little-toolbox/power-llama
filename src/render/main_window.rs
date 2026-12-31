@@ -3,7 +3,7 @@ use super::{level, minutes_seconds, offset, window};
 use crate::skin::Skin;
 use crate::skin::canvas::Canvas;
 use crate::skin::sprites::{Sheet, main as sprites};
-use crate::skin::text::{self, CHAR_WIDTH};
+use crate::skin::text::{self, CHAR_WIDTH, Glyph};
 use crate::visualizer::Visualizer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -218,24 +218,38 @@ fn draw_time(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
     }
 }
 
-fn draw_title_text(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
+/// The cells of the title that are on the display.
+fn title_columns(view: &MainView) -> Vec<(char, usize)> {
     let place = layout::TITLE_TEXT;
     // The last character is cut.
     let room = (place.w as usize).div_ceil(CHAR_WIDTH as usize);
-    let length = view.title.chars().count();
-    let text: String = if length as i32 * CHAR_WIDTH <= place.w {
-        format!("{:<room$}", view.title)
-    } else {
-        let looped = format!("{}  ***  ", view.title);
-        let start = view.title_offset % looped.chars().count();
-        looped.chars().cycle().skip(start).take(room).collect()
-    };
-    for (i, c) in text.chars().enumerate() {
+    let mut title = text::columns(&view.title);
+    if title.len() as i32 * CHAR_WIDTH <= place.w {
+        title.resize(room, (' ', 0));
+        return title;
+    }
+    title.extend(text::columns("  ***  "));
+    let start = view.title_offset % title.len();
+    title.into_iter().cycle().skip(start).take(room).collect()
+}
+
+fn draw_title_text(canvas: &mut Canvas, skin: &Skin, view: &MainView) {
+    let place = layout::TITLE_TEXT;
+    for (i, (c, _)) in title_columns(view).into_iter().enumerate() {
         let x = i as i32 * CHAR_WIDTH;
         let mut cell = text::cell(c);
         cell.w = cell.w.min(place.w - x);
         canvas.blit(skin.sheet(Sheet::Text), cell, place.x + x, place.y);
     }
+}
+
+/// What the font of the skin lacks in the title. The interface draws it, in `layout::TITLE_GLYPHS`.
+pub fn title_glyphs(view: &MainView) -> Vec<Glyph> {
+    if view.shade {
+        return Vec::new();
+    }
+    let place = layout::TITLE_TEXT;
+    text::missing(&title_columns(view), place.x, place.y)
 }
 
 fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Visualizer) {
@@ -318,5 +332,25 @@ mod tests {
         assert_eq!(shot("short", 0), shot("short", 3));
         let long = "a title that is far too long for the display";
         assert_ne!(shot(long, 0), shot(long, 3));
+    }
+
+    #[test]
+    fn gives_the_characters_that_the_skin_lacks() {
+        let glyphs = |title: &str, title_offset, shade| {
+            title_glyphs(&MainView {
+                title: title.to_owned(),
+                title_offset,
+                shade,
+                ..MainView::default()
+            })
+        };
+        assert_eq!(glyphs("1. Title", 0, false), []);
+        let found = glyphs("1. 音楽", 3, false);
+        let places: Vec<_> = found.iter().map(|glyph| (glyph.c, glyph.place.x)).collect();
+        assert_eq!(places, [('音', 126), ('楽', 136)]);
+        assert_eq!(glyphs("1. 音楽", 0, true), []);
+        // Too long: it scrolls by half a character.
+        let long = "音".repeat(20);
+        assert_eq!(glyphs(&long, 1, false)[0].place.x, 106);
     }
 }
