@@ -18,7 +18,8 @@ use crate::i18n;
 /// give before: they name the first one that suits them.
 ///
 /// 1: effects of the visualization window. 2: decoders. 3: sources. 4: effects applied to the sound.
-pub const INTERFACE: u32 = 4;
+/// 5: files with several songs.
+pub const INTERFACE: u32 = 5;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 

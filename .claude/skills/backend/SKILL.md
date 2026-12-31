@@ -63,6 +63,9 @@ left out: their plugins are native programs, one for each system, which could re
 program refuses any server that the description does not name, and follows no redirection. `docs/sources.md` says how accounts
 would fit in, for online storage.
 
+A file with several songs is an entry for each one, once it was read: `tune.sid#3` (`src/audio/song.rs`). The path of an
+entry is thus not always that of a file: `song::file` gives it before any access to the disk.
+
 ## Network
 
 - Nothing is sent without the user asking for it, or the README saying it. Never anything about them: the

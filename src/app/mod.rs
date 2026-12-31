@@ -41,7 +41,7 @@ use eframe::egui;
 
 use crate::audio::presets::{Library, Preset};
 use crate::audio::stream::{self, is_address};
-use crate::audio::{Engine, Event, Next, bank, decoders};
+use crate::audio::{Engine, Event, Next, bank, decoders, lengths, song};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
@@ -264,6 +264,7 @@ impl App {
             move || ctx.request_repaint()
         };
         bank::choose(config.sound_bank.clone());
+        lengths::choose(config.song_lengths());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -420,7 +421,7 @@ impl App {
     ) -> usize {
         let paths = paths
             .iter()
-            .filter(|path| is_address(path) || path.exists());
+            .filter(|path| is_address(path) || song::file(path).exists());
         let count = self.playlist.edit(|list| {
             prepare(list);
             let end = list.entries().len();
@@ -642,6 +643,13 @@ impl App {
                 continue;
             }
             self.titles_changed |= self.playlist.set_metadata(id, &metadata);
+            if let Some((number, count)) = metadata.song
+                && song::split(&path).1.is_none()
+            {
+                let others = self.playlist.split_songs(id, number, count);
+                self.reader.read_also(others);
+                self.playlist_changed = true;
+            }
             if self.playlist.current().is_some_and(|entry| entry.id == id) {
                 let seconds = metadata.seconds.or(self.metadata.seconds);
                 self.metadata = Metadata {
@@ -712,6 +720,16 @@ impl App {
         }
     }
 
+    /// What plays keeps the duration that it had.
+    fn set_song_lengths(&mut self) {
+        lengths::choose(self.config.song_lengths());
+        for entry in self.playlist.entries() {
+            if decoders::has_songs(&entry.path) {
+                self.reader.request(entry.id, &entry.path);
+            }
+        }
+    }
+
     fn failed(&mut self, error: &str) {
         if !self.offer_plugin(error) {
             self.cannot_play(error);
@@ -748,6 +766,10 @@ impl App {
             return match choice {
                 Choice::Skin(path) => self.load_skin(&path),
                 Choice::Bank(path) => self.set_bank(Some(path)),
+                Choice::SongList(path) => {
+                    self.config.song_list = Some(path);
+                    self.set_song_lengths();
+                }
                 Choice::SavePlaylist(path) => {
                     let result = formats::write(&path, self.playlist.entries());
                     self.report(result);

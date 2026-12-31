@@ -45,6 +45,7 @@ pub enum Page {
     Equalizer,
     Effects,
     Midi,
+    Songs,
     Display,
     Skins,
     Visualizer,
@@ -52,7 +53,7 @@ pub enum Page {
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 13] = [
+const PAGES: [(Page, usize, &str); 14] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -62,11 +63,15 @@ const PAGES: [(Page, usize, &str); 13] = [
     (Page::Equalizer, 1, "menu-equalizer"),
     (Page::Effects, 1, "prefs-effects"),
     (Page::Midi, 1, "prefs-bank"),
+    (Page::Songs, 1, "prefs-songs"),
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
     (Page::Visualizer, 1, "menu-visualizer"),
     (Page::Plugins, 0, "prefs-plugins"),
 ];
+
+/// Durations of the songs that never end by themselves.
+const SONG_MINUTES: [u32; 6] = [1, 2, 3, 5, 10, 20];
 
 pub struct Preferences {
     window: Window,
@@ -253,11 +258,13 @@ impl App {
             }
             // The page of what only a plugin uses leaves with it.
             let with_bank = decoders::use_a_bank();
+            let with_songs = decoders::have_songs();
             let with_effects = !self.sound_effects.is_empty();
             let pages: Vec<_> = PAGES
                 .iter()
                 .filter(|(page, ..)| match page {
                     Page::Midi => with_bank,
+                    Page::Songs => with_songs,
                     Page::Effects => with_effects,
                     _ => true,
                 })
@@ -472,6 +479,30 @@ impl App {
                 let now = &config.sound_bank;
                 form.choose("prefs-bank", &choices, now, Command::SetBank);
                 form.button("prefs-bank-load", Command::Ask(Request::LoadBank));
+            }
+            Page::Songs => {
+                let name = |seconds: u32| {
+                    let minutes = (seconds / 60).to_string();
+                    let minutes = [("minutes", minutes.as_str())];
+                    self.i18n.format("prefs-songs-minutes", &minutes)
+                };
+                let mut lengths = SONG_MINUTES.map(|minutes| 60 * minutes).to_vec();
+                let now = config.song_seconds;
+                if !lengths.contains(&now) {
+                    // Written by hand.
+                    lengths.push(now);
+                    lengths.sort_unstable();
+                }
+                let lengths: Vec<_> = lengths.iter().map(|time| (*time, name(*time))).collect();
+                form.choose("prefs-songs-usual", &lengths, &now, Command::SetSongSeconds);
+                let mut lists = vec![(None, text("prefs-songs-collection"))];
+                if let Some(path) = &config.song_list {
+                    let name = path.file_name().unwrap_or(path.as_os_str());
+                    lists.push((Some(path.clone()), name.to_string_lossy().into_owned()));
+                }
+                let now = &config.song_list;
+                form.choose("prefs-songs-list", &lists, now, Command::SetSongList);
+                form.button("prefs-bank-load", Command::Ask(Request::LoadSongList));
             }
             Page::Display => {
                 let command = Command::ToggleDoubleSize;

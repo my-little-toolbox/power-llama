@@ -191,10 +191,17 @@ share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so t
 ## Formats
 
 The program plays MP3, MP2, MP1, FLAC, AAC, ALAC, Vorbis, Opus, WAV and AIFF. [Plugins](#plugins) add others: modules of
-trackers (MOD, S3M, XM, IT), MIDI and Speex. When a file needs one, a window offers to download it, and the file plays at
+trackers (MOD, S3M, XM, IT), MIDI, SID and Speex. When a file needs one, a window offers to download it, and the file plays at
 once. Refused, a plugin is not offered again until the next launch.
 
 MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
+
+SID files, the music of the Commodore 64, often have several songs: each one gets its own line in the playlist, and the one that the
+file names plays first. In playlists and on the command line, `tune.sid#3` is the third song. They never end by themselves: the
+program takes their durations from `DOCUMENTS/Songlengths.md5` when the files are in the
+[High Voltage SID Collection](https://www.hvsc.c64.org), or from a copy of this list chosen in the preferences. The others play
+for three minutes, or another time chosen there. Files that need the programs of the computer itself do not play well, and those
+in BASIC not at all: these programs are not free.
 
 ## Effects
 

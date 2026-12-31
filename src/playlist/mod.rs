@@ -12,8 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::audio::is_audio;
 use crate::audio::stream::is_address;
+use crate::audio::{is_audio, song};
 use metadata::Job;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -323,6 +323,46 @@ impl Playlist {
         (count > 0).then_some(first)
     }
 
+    /// Gives a line to each song of a file, whose entry becomes that of the song `number`. This is not a change of
+    /// the user: undoing the one that brought the entry takes all of them back. Returns the new entries.
+    pub fn split_songs(&mut self, id: u64, number: u32, count: u32) -> Vec<Job> {
+        let Some(index) = self.index(id) else {
+            return Vec::new();
+        };
+        let file = self.entries[index].path.clone();
+        let paths: Option<Vec<_>> = (1..=count).map(|song| song::of(&file, song)).collect();
+        // Its path cannot be written with a number.
+        let Some(paths) = paths else {
+            return Vec::new();
+        };
+        let own = number as usize - 1;
+        let mut songs = Vec::new();
+        for (place, path) in paths.into_iter().enumerate() {
+            if place == own {
+                self.entries[index].path = path;
+            } else {
+                self.last_id += 1;
+                songs.push(Entry::new(self.last_id, path));
+            }
+        }
+        let jobs = songs.iter().map(Entry::job).collect();
+        let ids: Vec<u64> = songs.iter().map(|entry| entry.id).collect();
+        for before in &mut self.undo {
+            if let Some(at) = before.order.iter().position(|other| *other == id) {
+                before.order.splice(at + 1..at + 1, ids[own..].to_vec());
+                before.order.splice(at..at, ids[..own].to_vec());
+            }
+        }
+        let after = songs.split_off(own);
+        self.entries.splice(index + 1..index + 1, after);
+        self.entries.splice(index..index, songs);
+        self.anchor = None;
+        self.shuffled.clear();
+        self.shuffled_next.clear();
+        self.version += 1;
+        jobs
+    }
+
     /// What a file says. Returns whether its line changes.
     pub fn set_metadata(&mut self, id: u64, metadata: &metadata::Metadata) -> bool {
         let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
@@ -396,7 +436,7 @@ impl Playlist {
     }
 
     pub fn remove_missing(&mut self) {
-        self.retain(|entry, _| is_address(&entry.path) || entry.path.exists());
+        self.retain(|entry, _| is_address(&entry.path) || song::file(&entry.path).exists());
     }
 
     /// Keeps a single entry for each file: the current one, or else the first.
@@ -486,7 +526,8 @@ impl Playlist {
     }
 
     pub fn sort_by_path(&mut self) {
-        self.entries.sort_by(|a, b| a.path.cmp(&b.path));
+        self.entries
+            .sort_by(|a, b| song::split(&a.path).cmp(&song::split(&b.path)));
         self.anchor = None;
     }
 
@@ -937,6 +978,40 @@ mod tests {
         let mut list = list(5);
         list.move_last(2, 1);
         assert_eq!(ids(&list), [1, 4, 5, 2, 3]);
+    }
+
+    #[test]
+    fn songs_of_a_file_have_their_lines() {
+        let paths = |list: &Playlist| -> Vec<String> {
+            let entries = list.entries().iter();
+            entries.map(|e| e.path.display().to_string()).collect()
+        };
+        let mut list = Playlist::default();
+        list.edit(|list| list.add(Path::new("a.mp3")));
+        list.edit(|list| list.add(Path::new("b.sid")) + list.add(Path::new("c.mp3")));
+        list.set_current(2);
+        list.click(2, false, false);
+        list.edit(Playlist::remove_selected);
+        let jobs = list.split_songs(2, 2, 3);
+        assert_eq!(jobs, [(4, "b.sid#1".into()), (5, "b.sid#3".into())]);
+        let split = ["a.mp3", "b.sid#1", "b.sid#2", "b.sid#3"];
+        assert_eq!(paths(&list), split);
+        // What plays goes on.
+        assert_eq!(list.current_index(), Some(2));
+        assert_eq!(list.neighbor(Step::Next, false, false), Some(5));
+        // They stay when the change after them is undone, and leave with the file.
+        list.undo();
+        assert_eq!(paths(&list), [&split[..], &["c.mp3"]].concat());
+        list.undo();
+        assert_eq!(paths(&list), ["a.mp3"]);
+        assert!(list.split_songs(2, 1, 3).is_empty());
+
+        for song in ["x.sid#10", "x.sid#9", "x.sid"] {
+            list.add(Path::new(song));
+        }
+        list.sort_by_path();
+        assert_eq!(paths(&list), ["a.mp3", "x.sid", "x.sid#9", "x.sid#10"]);
+        assert_eq!(list.entries()[3].title, "x (10)");
     }
 
     #[test]

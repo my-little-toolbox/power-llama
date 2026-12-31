@@ -10,6 +10,7 @@ use super::command::Command;
 use super::dialogs::{Paste, only_field};
 use super::window::{self, Window};
 use crate::audio::presets::{self, Library, Preset};
+use crate::audio::song;
 use crate::audio::stream::is_address;
 use crate::playlist::metadata;
 
@@ -80,7 +81,7 @@ impl App {
         if is_address(path) {
             return Some(metadata::file_title(path));
         }
-        let name = path.file_name()?;
+        let name = song::file(path).file_name()?;
         Some(name.to_string_lossy().into_owned())
     }
 

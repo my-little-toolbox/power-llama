@@ -8,7 +8,7 @@ use super::App;
 use super::browser::moved;
 use super::command::Command;
 use super::window::{self, Look};
-use crate::audio::decoders;
+use crate::audio::{decoders, song};
 use crate::desktop;
 use crate::plugins::package::{Format, Kind, Plugin};
 use crate::plugins::{Files, Job, Known};
@@ -53,7 +53,7 @@ impl App {
         // What was read without them said nothing.
         let extensions = &files.extensions;
         self.playlist.read_again(|path| {
-            let extension = path.extension().and_then(|e| e.to_str());
+            let extension = song::file(path).extension().and_then(|e| e.to_str());
             extension.is_some_and(|e| extensions.contains(&e.to_lowercase()))
         });
         self.reader.read_later(self.playlist.unknown());

@@ -186,6 +186,7 @@ impl App {
             {
                 380.0
             }
+            Some(content) if content.metadata.copyright.is_some() => 215.0,
             Some(_) => 190.0,
             // Most files have tags: the window keeps its size.
             None => 340.0,
@@ -237,6 +238,9 @@ impl App {
                         line(ui, "info-artist", text(&metadata.artist));
                         line(ui, "info-song", text(&metadata.title));
                         line(ui, "info-album", text(&metadata.album));
+                    }
+                    if let Some(copyright) = &metadata.copyright {
+                        line(ui, "info-copyright", copyright.clone());
                     }
                     let seconds = metadata.seconds.or(entry.seconds);
                     let duration = seconds.map(duration_text).unwrap_or_default();

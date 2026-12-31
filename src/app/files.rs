@@ -22,6 +22,7 @@ pub enum Request {
     SaveHtml,
     LoadSkin,
     LoadBank,
+    LoadSongList,
     LoadPreset,
     SavePreset,
 }
@@ -34,6 +35,7 @@ pub enum Choice {
     SaveHtml(PathBuf),
     Skin(PathBuf),
     Bank(PathBuf),
+    SongList(PathBuf),
     LoadPreset(PathBuf),
     SavePreset(PathBuf),
 }
@@ -80,6 +82,7 @@ impl Dialogs {
             Request::SaveHtml => of("dialog-html", &["html"]).set_file_name("playlist.html"),
             Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
             Request::LoadBank => of("dialog-banks", &["sf2"]),
+            Request::LoadSongList => of("dialog-song-list", &["md5"]),
             Request::LoadPreset => of("dialog-presets", &["eqf", "q1"]),
             Request::SavePreset => of("dialog-presets", &["eqf"]).set_file_name("preset.eqf"),
         };
@@ -102,6 +105,7 @@ impl Dialogs {
             Request::SaveHtml => self.wait(dialog.save_file(), |f| Choice::SaveHtml(f.into())),
             Request::LoadSkin => self.wait(dialog.pick_file(), |f| Choice::Skin(f.into())),
             Request::LoadBank => self.wait(dialog.pick_file(), |f| Choice::Bank(f.into())),
+            Request::LoadSongList => self.wait(dialog.pick_file(), |f| Choice::SongList(f.into())),
             Request::LoadPreset => self.wait(dialog.pick_file(), |f| Choice::LoadPreset(f.into())),
             Request::SavePreset => self.wait(dialog.save_file(), |f| Choice::SavePreset(f.into())),
         }
