@@ -1,6 +1,6 @@
 //! Settings kept between two launches.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,9 +13,9 @@ use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
-use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::shortcuts;
+use crate::sources::Choices;
 use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,8 +67,8 @@ pub struct Config {
     pub system_places: bool,
     pub visualizer_options: visualizer::Options,
     pub visuals: Visuals,
-    /// Of the window that finds them.
-    pub radios: Filter,
+    /// What was chosen in the windows of the sources, by plugin.
+    pub sources: BTreeMap<String, Choices>,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -184,7 +184,7 @@ impl Default for Config {
             system_places: false,
             visualizer_options: visualizer::Options::default(),
             visuals: Visuals::default(),
-            radios: Filter::default(),
+            sources: BTreeMap::new(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),

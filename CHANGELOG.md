@@ -19,6 +19,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   visualizers of the skins do not change.
 - Modules (MOD, S3M, XM, IT), MIDI and Speex are plugins too. When a file needs one, a window offers to download it, and the
   file plays at once: one question for a whole playlist. The page of the MIDI sound bank comes with its plugin.
+- The search for radios is a plugin too. Without it, neither the menu nor `Ctrl+R` shows it; addresses, playlists and
+  bookmarks still play radios. The page of the plugins says to which servers each one connects.
+- Plugins can also list folders on the Internet, at any depth, and add one with all those below. None does yet.
 - The file dialogs, and the files that the system opens with the program, follow the plugins that are installed.
 - A file played from an Internet address always ends, and the next entry plays. Some of them repeated their
   last moment for ever.

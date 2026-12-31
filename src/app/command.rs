@@ -16,10 +16,10 @@ use crate::config::{Place, TitleScroll};
 use crate::i18n::write_model;
 use crate::instance::Request;
 use crate::playlist::Step;
-use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
 use crate::shortcuts::keys::Keys;
 use crate::skin::Skin;
+use crate::sources::{Choices, Found};
 use crate::update::install;
 use crate::update::release::Release;
 use crate::visualizer::{self, Mode};
@@ -75,13 +75,13 @@ pub enum Command {
     OpenAddress,
     /// The same, to add it to the playlist.
     AddAddress,
-    /// Finds radios in a directory.
-    ShowRadios,
+    /// Finds things to play with this plugin.
+    ShowSource(String),
     /// Which ones it finds.
-    FilterRadios(Filter),
-    PlayRadio(Radio),
+    FilterSource(Choices),
+    PlayFound(Found),
     /// To the playlist.
-    AddRadio(Radio),
+    AddFound(Found),
     /// The selected lines of the playlist, or what plays.
     AddBookmarks,
     ShowBookmarks,
@@ -286,10 +286,10 @@ impl App {
             }
             Command::OpenAddress => self.open_address(true),
             Command::AddAddress => self.open_address(false),
-            Command::ShowRadios => self.open_radios(ctx),
-            Command::FilterRadios(filter) => self.filter_radios(filter),
-            Command::PlayRadio(radio) => self.open_radio(radio, true),
-            Command::AddRadio(radio) => self.open_radio(radio, false),
+            Command::ShowSource(id) => self.open_source(ctx, &id),
+            Command::FilterSource(choices) => self.filter_source(choices),
+            Command::PlayFound(found) => self.open_found(found, true),
+            Command::AddFound(found) => self.open_found(found, false),
             Command::AddBookmarks => self.add_bookmarks(),
             Command::ShowBookmarks => self.open_bookmarks(),
             Command::OpenBookmark(path) => self.open_bookmark(&path, true),

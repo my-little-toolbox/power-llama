@@ -21,7 +21,7 @@ fn description(id: &str) -> Value {
     })
 }
 
-fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, bytes) in files {
         zip.start_file(*name, SimpleFileOptions::default()).unwrap();

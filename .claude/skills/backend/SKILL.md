@@ -1,6 +1,6 @@
 ---
 name: backend
-description: How to work on what is behind the interface of Power Llama - audio engine, decoders and file formats, equalizer, ReplayGain, Internet streams, radios, playlists, tags, bookmarks, settings files. Use for any work in src/audio, src/playlist, src/radios.rs or src/config.rs, such as "add a format", "le son coupe", "a file does not play".
+description: How to work on what is behind the interface of Power Llama - audio engine, decoders and file formats, equalizer, ReplayGain, Internet streams, sources such as radios, playlists, tags, bookmarks, settings files. Use for any work in src/audio, src/playlist, src/sources.rs or src/config.rs, such as "add a format", "le son coupe", "a file does not play".
 ---
 
 # Behind the interface
@@ -15,7 +15,7 @@ comes to read it.
 | the interface | no: a file on a slow disk would freeze the windows |
 | the sound card (`Chain`, and every `Source` it reads) | **never**: no file, no network, no lock that someone may hold for long, as little memory taken as possible |
 | `audio` (`Worker`, `src/audio/mod.rs`) | a little: it opens and seeks |
-| one for each stream, reading of tags, radios | yes, with a limit of time |
+| one for each stream, reading of tags, sources | yes, with a limit of time |
 
 - `Engine` sends commands and receives events. Each event has the number of its session: those of a file that
   is no longer playing are ignored. Keep this for any new event.
@@ -51,6 +51,10 @@ see the skill `updater`. In the program:
 and after an error the plugin is not called again. What it answers is not trusted: places in its memory, sizes, rates and
 samples are checked. A function that plugins did not have before needs a new `INTERFACE` (`src/plugins/package.rs`), and a
 word in the README there.
+
+`sources.rs` calls those that find things on the Internet. They never reach it: each answer is what to ask next, or a list. The
+program refuses any server that the description does not name, and follows no redirection. `docs/sources.md` says how accounts
+would fit in, for online storage.
 
 ## Network
 

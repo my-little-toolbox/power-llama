@@ -5,7 +5,6 @@ menu-back = Back
 menu-open-files = Play files...
 menu-open-folder = Play folder...
 menu-open-address = Play address...
-menu-radios = Radios...
 menu-file-info = File info...
 menu-main-window = Main window
 menu-equalizer = Equalizer
@@ -131,6 +130,7 @@ prefs-plugin-remove = Remove
 prefs-plugin-failed = It could not be installed: { $error }
 prefs-plugin-formats = Plays: { $list }
 prefs-plugin-offers = Has: { $list }
+prefs-plugin-servers = Connects to: { $list }
 prefs-plugin-about = Version { $version }, { $size }, license { $license }
 prefs-size-kb = { $size } KB
 prefs-size-mb = { $size } MB
@@ -228,6 +228,7 @@ display-no-undo = Nothing to undo in the playlist
 display-lost = the connection was lost
 display-empty-list = the playlist has no address
 display-hls = radios in HLS are not supported
+display-folders-unread = Some folders could not be read
 display-buffering = [Buffering: { $percent }%] { $title }
 display-auto = Automatic presets: { $state }
 display-preset-saved-no-auto = Preset saved for { $name }: turn AUTO on to use it
@@ -308,55 +309,18 @@ address-wrong = This is not an http or https address.
 address-play = Play
 address-add = Add
 
-# Directory of radios
-radios-title = Radios
-radios-name = Name of a radio (empty: the most popular ones):
-radios-all-genres = All genres
-radios-all-countries = All countries
-radios-play = Play
-radios-add = Add
-radios-again = Try again
-radios-searching = Searching...
-radios-failed = The directory does not answer
-radios-found = { $count ->
-    [one] { $count } radio
-   *[other] { $count } radios
+# The windows where plugins find things to play
+sources-play = Play
+sources-add = Add
+sources-back = Back
+sources-again = Try again
+sources-searching = Searching...
+sources-reading = Reading the folders...
+sources-failed = The server does not answer
+sources-found = { $count ->
+    [one] { $count } result
+   *[other] { $count } results
 }
-
-# Genres of the radios
-genre-pop = Pop
-genre-rock = Rock
-genre-metal = Metal
-genre-punk = Punk
-genre-indie = Indie
-genre-electro = Electro
-genre-house = House
-genre-techno = Techno
-genre-dance = Dance
-genre-disco = Disco
-genre-hiphop = Hip hop
-genre-rap = Rap
-genre-rnb = R&B
-genre-soul = Soul
-genre-funk = Funk
-genre-jazz = Jazz
-genre-blues = Blues
-genre-classical = Classical
-genre-country = Country
-genre-folk = Folk
-genre-reggae = Reggae
-genre-latin = Latin
-genre-chill = Chillout
-genre-ambient = Ambient
-genre-oldies = Oldies
-genre-seventies = 1970s
-genre-eighties = 1980s
-genre-nineties = 1990s
-genre-noughties = 2000s
-genre-news = News
-genre-talk = Talk
-genre-sport = Sport
-genre-christian = Christian
 
 # The playlist as a web page
 html-summary = { $count ->

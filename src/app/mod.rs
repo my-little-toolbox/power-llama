@@ -16,13 +16,13 @@ mod plugin_page;
 mod pointer;
 mod preferences;
 mod presets;
-mod radios;
 mod remote;
 mod screens;
 mod search;
 mod shape;
 mod shortcuts;
 mod snap;
+mod source;
 mod splash;
 mod surface;
 mod title;
@@ -55,6 +55,7 @@ use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
 use crate::shortcuts::Shortcuts;
 use crate::skin::Skin;
+use crate::sources::Session;
 use crate::translations::Translations;
 use crate::tray::Tray;
 use crate::update::{self, Updater};
@@ -204,7 +205,9 @@ struct App {
     editor: Option<dialogs::Editor>,
     address: Option<dialogs::Address>,
     search: Option<search::Search>,
-    radios: Option<radios::Radios>,
+    source: Option<source::Source>,
+    /// Of windows that were closed while folders were being read, until they are.
+    gathering: Vec<Session>,
     browser: Option<browser::Browser>,
     bookmarks: Bookmarks,
     bookmark_window: Option<bookmarks::List>,
@@ -308,7 +311,8 @@ impl App {
             offer: None,
             declined: BTreeSet::new(),
             search: None,
-            radios: None,
+            source: None,
+            gathering: Vec::new(),
             browser: None,
             bookmarks: Bookmarks::default(),
             bookmark_window: None,

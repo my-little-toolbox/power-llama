@@ -152,11 +152,16 @@ impl App {
         let config = &self.config;
         let mut items = match menu.page {
             Page::Main => {
-                return vec![
+                let sources = self.sources().into_iter().map(|plugin| {
+                    let description = &plugin.description;
+                    let name = description.texts(&self.i18n.code()).name;
+                    let command = Command::ShowSource(description.id.clone());
+                    Action(format!("{name}..."), command)
+                });
+                let mut items = vec![
                     Action(text("menu-open-files"), Command::Ask(Request::OpenFiles)),
                     Action(text("menu-open-folder"), Command::Ask(Request::OpenFolder)),
                     Action(text("menu-open-address"), Command::OpenAddress),
-                    Action(text("menu-radios"), Command::ShowRadios),
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
                     Check(
@@ -212,6 +217,9 @@ impl App {
                     Separator,
                     Action(text("menu-exit"), Command::Exit),
                 ];
+                // After the addresses.
+                items.splice(3..3, sources);
+                return items;
             }
             Page::Playback => vec![
                 Action(text("menu-previous"), Command::Previous),
