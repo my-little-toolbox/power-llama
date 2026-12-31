@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   `--previous`, and `--add` to add files to the playlist.
 - The media keys and the controls of the desktop drive the player, and show what plays: MPRIS on Linux, and
   those of Windows and macOS.
+- A double click on a skin (`.wsz`) in the file manager loads it. Windows is told about the audio files,
+  playlists and skins that the program opens too.
 
 ## [0.7.4] - 2026-12-31
 

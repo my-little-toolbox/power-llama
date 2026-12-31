@@ -283,10 +283,8 @@ impl App {
         let output = app.config.output.as_ref();
         app.engine
             .set_output(output.map(|output| output.id.clone()));
-        // The other systems have no AppImage: there, an installer does this.
-        #[cfg(target_os = "linux")]
-        if let Some(appimage) = &app.updater.program
-            && let Err(e) = crate::desktop::register(appimage)
+        if let Some(program) = &app.updater.program
+            && let Err(e) = crate::desktop::register(program)
         {
             let error = e.to_string();
             app.show(
