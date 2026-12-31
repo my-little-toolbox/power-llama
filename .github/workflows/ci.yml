@@ -1,5 +1,4 @@
-# Checks every change, and builds the AppImages. Only Linux is built for now: the code also targets
-# Windows and macOS, but nothing is packaged for them.
+# Checks every change, and builds the packages.
 # It also runs on develop after each merge, to fill the cache of the pull requests.
 name: CI
 
@@ -27,12 +26,15 @@ jobs:
         include:
           - { arch: x86_64, machine: ubuntu-latest }
           - { arch: aarch64, machine: ubuntu-24.04-arm }
+          - { arch: x86_64, machine: windows-latest }
     runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
       - name: Install the libraries
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
       - name: Update Rust
+        shell: bash
         run: |
           rustup update stable --no-self-update
           rustup default stable
@@ -61,5 +63,24 @@ jobs:
         with:
           name: power-llama-linux-${{ matrix.arch }}
           path: target/package/*.AppImage
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update Rust
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - run: ./packaging/windows/package.sh
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-windows-x86_64
+          path: target/package/*
           if-no-files-found: error
           retention-days: 14
