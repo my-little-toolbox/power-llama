@@ -7,7 +7,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Visualizations in a window or in full screen: `Ctrl+Shift+K`, or Visualization in the menu. Eight effects
   follow the bass, the trebles and the beats, and fade into one another by themselves or with `Space`.
 - The other windows (about, file info, searches, skin browser...) have a thin border of our own, the same
-  all around, with the colors of the skin. The main window, the equalizer and the playlist do not change.
+  all around, under a title bar with three lines. Their colors are those of the skin. The main window, the
+  equalizer and the playlist do not change.
 
 ## [0.7.2] - 2026-12-30
 

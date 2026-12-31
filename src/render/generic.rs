@@ -31,6 +31,16 @@ pub fn title_bar(width: i32) -> Rect {
     Rect::new(0, 0, width, TOP)
 }
 
+/// The three lines on each side of a title of this width: where they start, and their length.
+pub fn title_lines(width: i32, title: i32) -> impl Iterator<Item = (i32, i32, i32)> {
+    const MARGIN: i32 = 8;
+    let start = (width - title) / 2 - MARGIN;
+    let end = (width + title + 1) / 2 + MARGIN;
+    let sides = [(MARGIN, start), (end, close_button(width).x - 4)];
+    let sides = sides.into_iter().filter(|(from, to)| from < to);
+    sides.flat_map(|(from, to)| [8, 10, 12].map(|y| (from, y, to - from)))
+}
+
 pub fn close_button(width: i32) -> Rect {
     Rect::new(width - BORDER - 13, 4, 13, 13)
 }
@@ -58,6 +68,16 @@ mod tests {
         assert_eq!((inside.w, inside.h), (300, 200));
         let (right, bottom) = (inside.x + inside.w, inside.y + inside.h);
         assert_eq!([inside.x, size.0 - right, size.1 - bottom], [BORDER; 3]);
+    }
+
+    #[test]
+    fn lines_leave_room_for_the_title() {
+        let lines: Vec<_> = title_lines(300, 100).collect();
+        assert_eq!(lines.len(), 6);
+        for (x, _, length) in lines {
+            assert!(x + length <= 100 || x >= 200 && x + length < close_button(300).x);
+        }
+        assert_eq!(title_lines(160, 150).count(), 0);
     }
 
     #[test]

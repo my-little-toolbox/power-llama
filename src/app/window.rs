@@ -335,12 +335,14 @@ fn paint_frame(
     let (back, front) = (color(colors.window_bg), color(colors.window_fg));
     let line = back.lerp_to_gamma(front, 0.3);
     let text = if focused {
-        front
+        accent(back, color(colors.selected_bg), front)
     } else {
         back.lerp_to_gamma(front, 0.55)
     };
     let (painter, area) = (ui.painter(), ui.max_rect());
     painter.rect_filled(area, CornerRadius::ZERO, back);
+    let bar = scale.rect(generic::title_bar(size.0));
+    painter.rect_filled(bar, CornerRadius::ZERO, back.lerp_to_gamma(front, 0.08));
     let edge = Stroke::new(scale.points(), line);
     painter.rect_stroke(area, CornerRadius::ZERO, edge, StrokeKind::Inside);
 
@@ -355,12 +357,44 @@ fn paint_frame(
     painter.line_segment([cross.left_bottom(), cross.right_top()], stroke);
 
     // In the middle, and never under the button.
-    let bar = scale.rect(generic::title_bar(size.0));
     let room = bar.shrink2(Vec2::new(area.right() - close.left() + scale.points(), 0.0));
     let font = FontId::proportional(FONT_SIZE);
     let title = egui::WidgetText::from(egui::RichText::new(title).font(font).color(text));
     let wrap = Some(egui::TextWrapMode::Truncate);
     let title = title.into_galley(ui, wrap, room.width(), egui::FontSelection::Default);
     let at = Align2::CENTER_CENTER.anchor_size(bar.center(), title.size());
+    for (x, y, width) in
+        generic::title_lines(size.0, (title.size().x / scale.points()).ceil() as i32)
+    {
+        let line = scale.rect(crate::skin::canvas::Rect::new(x, y, width, 1));
+        painter.rect_filled(line, CornerRadius::ZERO, text);
+    }
     painter.galley(at.min.round_to_pixels(ui.pixels_per_point()), title, text);
+}
+
+/// The color of the skin for what is chosen, or that of the texts where it would not be seen.
+fn accent(back: Color32, chosen: Color32, front: Color32) -> Color32 {
+    let light = |color: Color32| {
+        let [r, g, b, _] = color.to_array().map(f32::from);
+        0.3 * r + 0.59 * g + 0.11 * b
+    };
+    if (light(chosen) - light(back)).abs() > 70.0 {
+        chosen
+    } else {
+        front
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_can_always_be_read() {
+        let (dark, light) = (Color32::from_rgb(56, 51, 68), Color32::WHITE);
+        let amber = Color32::from_rgb(255, 180, 50);
+        assert_eq!(accent(dark, amber, light), amber);
+        let blue = Color32::from_rgb(0, 0, 198);
+        assert_eq!(accent(Color32::BLACK, blue, light), light);
+    }
 }
