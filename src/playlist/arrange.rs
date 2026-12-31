@@ -27,16 +27,6 @@ impl Playlist {
         self.forget_order();
     }
 
-    /// Removes what was there before the `count` last entries. With none, nothing changes.
-    pub fn keep_last(&mut self, count: usize) {
-        if count == 0 {
-            return;
-        }
-        let before = self.entries.len() - count;
-        let old: HashSet<u64> = self.entries[..before].iter().map(|e| e.id).collect();
-        self.retain(|entry, _| !old.contains(&entry.id));
-    }
-
     pub fn remove_selected(&mut self) {
         self.retain(|_, selected| !selected);
     }
@@ -114,14 +104,11 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_list_when_nothing_replaces_it() {
+    fn takes_back_the_list_that_another_replaced() {
         let mut list = list(2);
-        list.edit(|list| list.keep_last(0));
-        assert_eq!(ids(&list), [1, 2]);
-        assert_eq!(list.undo(), None);
         list.edit(|list| {
-            let count = list.add(Path::new("new.mp3"));
-            list.keep_last(count);
+            list.clear();
+            list.add(Path::new("new.mp3"));
         });
         assert_eq!(ids(&list), [3]);
         list.undo();

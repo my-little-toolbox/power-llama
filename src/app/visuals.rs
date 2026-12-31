@@ -264,16 +264,24 @@ impl App {
         });
     }
 
-    fn close_visuals(&mut self) {
-        let Some(visuals) = self.visuals.take() else {
+    /// The effect and the size of the window that is open, for the next time.
+    pub(super) fn keep_visuals(&mut self) {
+        let Some(visuals) = &self.visuals else {
             return;
         };
-        let mut stage = lock(&visuals.stage);
+        let stage = lock(&visuals.stage);
         self.config.visuals.scene = stage.director.scene().id.clone();
         if let Some(size) = stage.size {
             self.config.visuals.size = Some(size.into());
         }
-        self.old_renderers.extend(stage.renderer.take());
+    }
+
+    fn close_visuals(&mut self) {
+        self.keep_visuals();
+        if let Some(visuals) = self.visuals.take() {
+            let renderer = lock(&visuals.stage).renderer.take();
+            self.old_renderers.extend(renderer);
+        }
     }
 
     pub(super) fn toggle_visuals(&mut self, ctx: &egui::Context) {

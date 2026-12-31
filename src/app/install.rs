@@ -71,8 +71,7 @@ impl App {
     fn downloaded(&mut self, target: &Target, content: Result<Content, Error>) {
         let error = match content {
             Ok(Content::Plugin(bytes)) => {
-                let added = self.plugins.add(&bytes);
-                return self.plugin_added(added);
+                return self.plugins.open(move |plugins| plugins.add(&bytes));
             }
             Ok(Content::Skin(name, bytes)) => match self.folders.add_skin(&name, &bytes) {
                 Ok(path) => return self.load_skin(&path),

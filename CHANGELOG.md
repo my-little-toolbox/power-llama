@@ -26,6 +26,13 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Playlist files no longer lose the songs whose names start with `#` or a space, those that come after a missing number in
   a PLS, nor those written as `file://` addresses. Large PLS files open at once.
 - A link to a folder inside itself no longer adds its songs several times.
+- Large folders are listed, and opened plugins prepared, without freezing the windows.
+- The size and the effect of the visualization window are also kept when the player quits with it open.
+- A folder of a radio plugin plays at once, even if the player is minimized just after.
+- Windows with a field for a text no longer use the processor all the time.
+- A plugin or a skin of a link has an hour to arrive on a slow connection, and no longer 30 seconds.
+- "Stop after current" is no longer forgotten when a plugin is offered, a right click no longer blocks the position slide
+  that is held, and the rate of high resolution files (192 kHz) stays in its place.
 
 ## [0.9.3] - 2026-12-31
 

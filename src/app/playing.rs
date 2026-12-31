@@ -162,6 +162,7 @@ impl App {
         self.playback = Playback::Stopped;
         self.stop_after = false;
         self.fading = false;
+        self.failures = 0;
         self.seeking = None;
         self.visualizer.clear();
     }
@@ -233,7 +234,6 @@ impl App {
         if self.failures < self.playlist.entries().len() {
             self.ended();
         } else {
-            self.failures = 0;
             self.stop();
         }
     }

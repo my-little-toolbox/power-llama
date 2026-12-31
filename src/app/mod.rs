@@ -37,7 +37,7 @@ mod view;
 mod visuals;
 mod window;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -122,6 +122,7 @@ impl Panel {
 }
 
 struct App {
+    ctx: egui::Context,
     config: Config,
     /// What the file has.
     saved: Config,
@@ -158,6 +159,8 @@ struct App {
     /// About a link.
     question: Option<install::Question>,
     downloads: Vec<install::Download>,
+    /// In the order in which they were asked.
+    coming: VecDeque<entries::Coming>,
     /// Those of the plugins, for the sound.
     sound_effects: Vec<sound_effects::Known>,
     /// Of the closed windows, until OpenGL can free them.
@@ -259,6 +262,7 @@ impl App {
         bank::choose(config.sound_bank.clone());
         lengths::choose(config.song_lengths());
         let mut app = Self {
+            ctx: ctx.clone(),
             saved: config.clone(),
             changed: None,
             playlist_changed: false,
@@ -282,6 +286,7 @@ impl App {
             scenes: Vec::new(),
             question: None,
             downloads: Vec::new(),
+            coming: VecDeque::new(),
             sound_effects: Vec::new(),
             old_renderers: Vec::new(),
             active: Panel::Main,
@@ -376,7 +381,9 @@ impl App {
 }
 
 impl App {
-    fn poll(&mut self) {
+    fn poll(&mut self, ctx: &egui::Context) {
+        self.poll_coming(ctx);
+        self.take_gathered();
         self.poll_engine();
         self.follow();
         self.poll_reader();
@@ -393,6 +400,9 @@ impl App {
         if self.translations.take_arrived() {
             self.read_texts();
         }
+        for opened in self.plugins.take_opened() {
+            self.plugin_added(opened);
+        }
         if self.plugins.take_changed() {
             self.take_plugins();
         }
@@ -401,7 +411,7 @@ impl App {
     }
 
     fn logic(&mut self, ctx: &egui::Context) {
-        self.poll();
+        self.poll(ctx);
         self.poll_requests(ctx);
         self.update_media(ctx);
         self.update_tray(ctx);

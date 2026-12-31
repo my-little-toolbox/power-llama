@@ -25,6 +25,8 @@ impl App {
 
     pub(super) fn save(&mut self) {
         self.changed = None;
+        // The program may be about to quit.
+        self.keep_visuals();
         if self.config != self.saved {
             let result = self.config.save(&self.folders.config_file());
             self.report(result);

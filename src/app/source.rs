@@ -198,7 +198,6 @@ impl App {
     }
 
     pub(super) fn show_source(&mut self, ctx: &egui::Context) {
-        self.take_gathered();
         let Some(mut source) = self.source.take() else {
             return;
         };
@@ -265,7 +264,7 @@ impl App {
     }
 
     /// Puts what was in the folders in the playlist.
-    fn take_gathered(&mut self) {
+    pub(super) fn take_gathered(&mut self) {
         let sessions = self.source.iter().map(|source| &source.session);
         let gathered: Vec<_> = sessions
             .chain(&self.gathering)

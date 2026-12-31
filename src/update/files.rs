@@ -8,13 +8,13 @@ use super::Error;
 use super::install;
 use super::release::get;
 
-const PATIENCE: Duration = Duration::from_secs(30);
+pub const PATIENCE: Duration = Duration::from_secs(30);
 /// For large files and slow connections.
-const LONG_PATIENCE: Duration = Duration::from_secs(3600);
+pub const LONG_PATIENCE: Duration = Duration::from_secs(3600);
 
-/// `limit`: in bytes. Longer answers are errors.
-pub fn receive(url: &str, limit: u64) -> Result<Vec<u8>, Error> {
-    let mut response = get(url, "*/*", PATIENCE)?;
+/// `limit`: in bytes. Longer answers are errors. `patience`: until all of it is there.
+pub fn receive(url: &str, limit: u64, patience: Duration) -> Result<Vec<u8>, Error> {
+    let mut response = get(url, "*/*", patience)?;
     match response.status().as_u16() {
         200 => {}
         code => return Err(Error::Status(code)),
