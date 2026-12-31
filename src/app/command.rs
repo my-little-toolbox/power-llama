@@ -211,8 +211,9 @@ impl App {
                 _ => self.play_current(),
             },
             Command::PlayIndex(index) => {
-                if let Some(entry) = self.playlist.entries().get(index) {
-                    self.play(entry.id);
+                if let Some(id) = self.playlist.entries().get(index).map(|entry| entry.id) {
+                    self.playlist.bring_forward(id);
+                    self.play(id);
                 }
             }
             Command::Pause => match self.playback {
@@ -233,6 +234,7 @@ impl App {
                     _ => entries.last(),
                 };
                 if let Some(id) = entry.map(|entry| entry.id) {
+                    self.playlist.bring_forward(id);
                     self.go_to(id);
                 }
             }

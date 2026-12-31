@@ -25,9 +25,9 @@ impl Playlist {
         self.set_playing(None);
     }
 
-    /// Puts an entry just after the current one in the order of the shuffle: those that it jumps over
-    /// still come.
-    fn bring_forward(&mut self, id: u64) {
+    /// Puts an entry that the user chose just after the current one in the order of the shuffle: those that it
+    /// jumps over still come.
+    pub fn bring_forward(&mut self, id: u64) {
         if self.current == Some(id) {
             return;
         }
@@ -36,6 +36,8 @@ impl Playlist {
             self.shuffled.remove(from);
             let after = self.current.and_then(|current| place(self, current));
             self.shuffled.insert(after.map_or(0, |at| at + 1), id);
+            // It could start with this entry, which would play twice in a row.
+            self.shuffled_next.clear();
         }
     }
 
@@ -230,6 +232,51 @@ mod tests {
         }
         assert_eq!(played.len(), 20);
         assert_eq!(played.iter().collect::<HashSet<_>>().len(), 20);
+    }
+
+    #[test]
+    fn shuffle_plays_the_rest_after_a_chosen_entry() {
+        let mut list = list(20);
+        list.set_current(7);
+        list.neighbor(Step::Next, true, false);
+        let mut played = vec![7];
+        for _ in 0..4 {
+            // The last one, after which nothing would come.
+            let last = *list.shuffled.last().unwrap();
+            list.bring_forward(last);
+            list.set_current(last);
+            assert_eq!(
+                list.neighbor(Step::Previous, true, false),
+                played.last().copied()
+            );
+            played.push(last);
+        }
+        // One that has already played does not take the others back.
+        list.bring_forward(7);
+        list.set_current(7);
+        while let Some(id) = list.neighbor(Step::Next, true, false) {
+            played.push(id);
+            list.set_current(id);
+        }
+        assert_eq!(played.len(), 20);
+        assert_eq!(played.iter().collect::<HashSet<_>>().len(), 20);
+    }
+
+    #[test]
+    fn a_chosen_entry_does_not_play_twice_in_a_row() {
+        for _ in 0..20 {
+            let mut list = list(3);
+            list.set_current(1);
+            for _ in 0..2 {
+                let next = list.neighbor(Step::Next, true, true).unwrap();
+                list.set_current(next);
+            }
+            // The first one of the next round.
+            let next = list.neighbor(Step::Next, true, true).unwrap();
+            list.bring_forward(next);
+            list.set_current(next);
+            assert_ne!(list.neighbor(Step::Next, true, true), Some(next));
+        }
     }
 
     #[test]

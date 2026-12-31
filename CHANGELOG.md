@@ -35,6 +35,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   that is held, and the rate of high resolution files (192 kHz) stays in its place.
 - The media controls of Windows no longer show the artist and the album of the file before with a radio or a file without
   tags.
+- With shuffle, choosing a song no longer skips those that were still to come: they play after it.
 
 ## [0.9.3] - 2026-12-31
 
