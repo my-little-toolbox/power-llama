@@ -514,10 +514,17 @@ impl App {
                     system,
                     Command::SetLanguage(None),
                 )];
-                items.extend(languages().into_iter().map(|(code, name)| {
-                    let chosen = config.language.as_deref() == Some(code);
-                    Check(name, chosen, Command::SetLanguage(Some(code)))
-                }));
+                items.extend(languages(&self.folders.languages()).into_iter().map(
+                    |(code, name)| {
+                        let chosen = config.language.as_ref() == Some(&code);
+                        Check(name, chosen, Command::SetLanguage(Some(code)))
+                    },
+                ));
+                items.push(Separator);
+                items.push(Action(
+                    text("menu-languages-folder"),
+                    Command::OpenLanguagesFolder,
+                ));
                 items
             }
             Page::Presets => {
@@ -560,7 +567,10 @@ impl App {
                 if !self.presets.presets().is_empty() {
                     items.push(Separator);
                 }
-                items.extend(presets::builtin().map(item));
+                items.extend(presets::builtin().map(|preset| {
+                    let name = self.i18n.preset(&preset.name);
+                    Check(name, same(&preset), Command::SetPreset(preset))
+                }));
                 return items;
             }
             Page::Remove => {

@@ -13,7 +13,10 @@ Versions follow [Semantic Versioning](https://semver.org).
   playlists and skins that the program opens too.
 - Bookmarks for files and addresses: `Alt+I` adds what plays, or the selected lines of the playlist. They are
   in the menu, and `Ctrl+Alt+I` opens a window to name, order and remove them.
-- The llama has something to say on the splash screen, when no update is looked for.
+- The llama has something to say on the splash screen, when there is no update.
+- A new description, in the window about Power Llama and in the applications menu on Linux.
+- Languages can be added without building the program: `Add a language...`, in the menu, opens their folder.
+- The names of the equalizer presets are translated.
 
 ## [0.7.4] - 2026-12-31
 

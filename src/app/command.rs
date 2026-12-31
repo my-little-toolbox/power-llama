@@ -13,7 +13,7 @@ use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
-use crate::i18n::I18n;
+use crate::i18n::{I18n, write_model};
 use crate::instance::Request;
 use crate::playlist::Step;
 use crate::radios::{Filter, Radio};
@@ -153,7 +153,9 @@ pub enum Command {
     ShowSkins,
     OpenSkinsFolder,
     /// `None`: that of the system.
-    SetLanguage(Option<&'static str>),
+    SetLanguage(Option<String>),
+    /// Where the user adds some.
+    OpenLanguagesFolder,
     OpenMenu(Page),
     ShowInfo,
     /// Those of the window about a file.
@@ -372,8 +374,15 @@ impl App {
                 }
             }
             Command::SetLanguage(code) => {
-                self.config.language = code.map(str::to_owned);
-                self.i18n = I18n::new(code);
+                self.i18n = I18n::new(code.as_deref(), &self.folders.languages());
+                self.config.language = code;
+            }
+            Command::OpenLanguagesFolder => {
+                let folder = self.folders.languages();
+                match write_model(&folder) {
+                    Ok(()) => open(&folder),
+                    error => self.report(error),
+                }
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
             Command::ShowInfo => self.open_info(ctx),

@@ -89,6 +89,7 @@ menu-title-scroll-loop = Défilement
 menu-title-scroll-bounce = Rebond
 menu-language = Langue
 menu-language-system = Langue du système
+menu-languages-folder = Ajouter une langue...
 menu-auto-update = Mettre à jour automatiquement
 menu-check-updates = Rechercher des mises à jour...
 menu-about = À propos de Power Llama...
@@ -189,6 +190,22 @@ presets-replace = Remplacer
 presets-load = Charger
 presets-remove = Supprimer
 presets-remove-sure = Vraiment supprimer ?
+preset-flat = Neutre
+preset-classical = Classique
+preset-club = Club
+preset-dance = Dance
+preset-full-bass = Basses à fond
+preset-full-bass-treble = Basses et aigus à fond
+preset-full-treble = Aigus à fond
+preset-headphones = Casque
+preset-large-hall = Grande salle
+preset-live = Concert
+preset-party = Fête
+preset-pop = Pop
+preset-reggae = Reggae
+preset-rock = Rock
+preset-soft = Doux
+preset-techno = Techno
 
 # Jump to time
 jump-title = Aller à un temps
@@ -307,9 +324,8 @@ info-not-valid = La date s'écrit 1999 ou 1999-12-31, et la piste est un nombre
 
 # About and updates
 about-title = À propos de Power Llama
-about-description = Un lecteur audio aux thèmes classiques.
+about-description = Le lecteur de musique qui vous a manqué.
 about-disclaimer = Sans lien avec Winamp ni ses propriétaires.
-splash-up-to-date = À jour
 update-check = Rechercher des mises à jour
 update-checking = Recherche de mises à jour...
 update-up-to-date = Cette version est la plus récente.

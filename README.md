@@ -108,6 +108,13 @@ They are drawn by this program, with OpenGL 3.1 or later: it does not read MilkD
 
 The other keys are those of the main window.
 
+## Languages
+
+The interface is in English and French. To translate it, `Language` > `Add a language...` in the menu opens a
+folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
+and choose the language in the menu: again after each change. Texts that are missing stay in English. Please
+share your work in an issue, so that everyone gets it.
+
 ## Keys
 
 | Key | Action | Key | Action |
