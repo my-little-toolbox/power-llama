@@ -12,6 +12,7 @@ use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
 use super::plugin_page;
 use super::window::{self, Look, Window};
+use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
@@ -245,9 +246,14 @@ impl App {
             if std::mem::replace(&mut state.downloading, downloading) && !downloading {
                 state.lists.languages = self.languages();
             }
-            let pages = PAGES.iter();
+            // The page of what only a plugin uses leaves with it.
+            let with_bank = decoders::use_a_bank();
+            let pages: Vec<_> = PAGES
+                .iter()
+                .filter(|(page, ..)| *page != Page::Midi || with_bank)
+                .collect();
             let mut row = pages
-                .clone()
+                .iter()
                 .position(|(page, ..)| *page == state.page)
                 .unwrap_or(0);
             let busy = state.is_choosing()
@@ -257,7 +263,7 @@ impl App {
                 if !busy
                     && !state.plugins.has_keys
                     && ui.input_mut(|input| input.consume_key(Modifiers::NONE, key))
-                    && let Some(target) = moved(key, row, PAGES.len())
+                    && let Some(target) = moved(key, row, pages.len())
                 {
                     row = target;
                     state.reveal = true;
@@ -266,13 +272,13 @@ impl App {
             let area = ui.available_rect_before_wrap();
             let tree = Rect::from_min_size(area.min, Vec2::new(TREE, area.height()));
             let name = |row: usize| {
-                let (_, depth, key) = PAGES[row];
+                let (_, depth, key) = *pages[row];
                 format!("{}{}", "      ".repeat(depth), self.i18n.text(key))
             };
             let mut tree_ui = ui.new_child(egui::UiBuilder::new().max_rect(tree));
             let reveal = &mut state.reveal;
-            let clicked = look.list(&mut tree_ui, tree, PAGES.len(), row, reveal, name);
-            let page = PAGES[clicked.map_or(row, |(row, _)| row)].0;
+            let clicked = look.list(&mut tree_ui, tree, pages.len(), row, reveal, name);
+            let page = pages[clicked.map_or(row, |(row, _)| row)].0;
             if page != state.page || !ui.input(|input| input.focused) {
                 state.choosing = None;
             }

@@ -185,6 +185,14 @@ To translate the interface, `Add a language...`, in the preferences, opens a fol
 again after each change. Your file wins over the one that is downloaded. Texts that are missing stay in English. Please
 share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
 
+## Formats
+
+The program plays MP3, MP2, MP1, FLAC, AAC, ALAC, Vorbis, Opus, WAV and AIFF. [Plugins](#plugins) add others: modules of
+trackers (MOD, S3M, XM, IT), MIDI and Speex. When a file needs one, a window offers to download it, and the file plays at
+once. Refused, a plugin is not offered again until the next launch.
+
+MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
+
 ## Plugins
 
 What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
@@ -195,7 +203,8 @@ made for another version of the program is shown, but cannot be installed. What 
 size and its SHA-256 are those of the list.
 
 A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
-window or giving it on the command line also installs it.
+window or giving it on the command line also installs it. The code of a plugin only reaches the file that it plays: neither
+the others, nor the network. The program compiles it once, in the folder `compiled` beside it.
 
 The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
 versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is

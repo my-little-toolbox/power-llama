@@ -105,6 +105,7 @@ impl App {
         self.show_jump(ctx);
         self.show_editor(ctx);
         self.show_address(ctx);
+        self.show_offer(ctx);
         self.show_search(ctx);
         self.show_radios(ctx);
         self.show_browser(ctx);

@@ -7,13 +7,14 @@ use std::path::Path;
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegGetValueW, RegSetKeyValueW,
+    HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
+    RegSetKeyValueW,
 };
 use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 
 use crate::audio::EXTENSIONS;
 use crate::playlist::formats;
-use crate::plugins::package;
+use crate::plugins::{Files, package};
 
 const CLASSES: &str = r"Software\Classes";
 const PROGRAM: &str = r"Software\PowerLlama";
@@ -21,11 +22,14 @@ const FILE: &str = "PowerLlama.File";
 const SKIN: &str = "PowerLlama.Skin";
 const PLUGIN: &str = "PowerLlama.Plugin";
 
-/// Registers this program, if not already done: only again for a new version, or another place.
-pub fn register(program: &Path) -> io::Result<()> {
+/// Registers this program, if not already done: only again for a new version, another place, or when plugins that
+/// play other files come or go.
+pub fn register(program: &Path, files: &Files) -> io::Result<()> {
     let program = program.display().to_string();
     let mark = format!("{} {program}", env!("CARGO_PKG_VERSION"));
-    if read(HKEY_CURRENT_USER, PROGRAM, "Registered").as_ref() == Some(&mark) {
+    let added = files.extensions.join(",");
+    let before = read(HKEY_CURRENT_USER, PROGRAM, "Added").unwrap_or_default();
+    if read(HKEY_CURRENT_USER, PROGRAM, "Registered").as_ref() == Some(&mark) && before == added {
         return Ok(());
     }
     let command = format!("\"{program}\" \"%1\"");
@@ -49,9 +53,25 @@ pub fn register(program: &Path) -> io::Result<()> {
     let capabilities = format!(r"{PROGRAM}\Capabilities");
     write(&capabilities, "ApplicationName", "Power Llama")?;
     write(&capabilities, "ApplicationDescription", "Audio player")?;
-    let files = EXTENSIONS.iter().chain(&formats::EXTENSIONS);
+    let files_added = &files.extensions;
+    let is_added = |extension: &str| files_added.iter().any(|added| added == extension);
+    let gone = before.split(',').filter(|extension| {
+        let is_ours = extension.chars().all(|c| c.is_ascii_alphanumeric());
+        !extension.is_empty() && is_ours && !is_added(extension) && !EXTENSIONS.contains(extension)
+    });
+    for extension in gone {
+        let extension = format!(".{extension}");
+        let key = format!(r"{CLASSES}\{extension}");
+        remove(&format!(r"{key}\OpenWithProgids"), FILE)?;
+        remove(&format!(r"{capabilities}\FileAssociations"), &extension)?;
+        if read(HKEY_CURRENT_USER, &key, "").as_deref() == Some(FILE) {
+            remove(&key, "")?;
+        }
+    }
+    let files = EXTENSIONS.iter().chain(&formats::EXTENSIONS).copied();
+    let files = files.chain(files_added.iter().map(String::as_str));
     let ours = [("wsz", SKIN), (package::EXTENSION, PLUGIN)];
-    for (extension, class) in files.map(|e| (*e, FILE)).chain(ours) {
+    for (extension, class) in files.map(|e| (e, FILE)).chain(ours) {
         let extension = format!(".{extension}");
         let key = format!(r"{CLASSES}\{extension}");
         write(&format!(r"{key}\OpenWithProgids"), class, "")?;
@@ -79,6 +99,7 @@ pub fn register(program: &Path) -> io::Result<()> {
             std::ptr::null(),
         )
     };
+    write(PROGRAM, "Added", &added)?;
     // Last: after an error, the next launch tries again.
     write(PROGRAM, "Registered", &mark)
 }
@@ -111,6 +132,17 @@ fn read(root: windows_sys::Win32::System::Registry::HKEY, key: &str, name: &str)
     }
     let length = text.iter().position(|c| *c == 0).unwrap_or(text.len());
     Some(String::from_utf16_lossy(&text[..length]))
+}
+
+/// One that is not there is not an error.
+fn remove(key: &str, name: &str) -> io::Result<()> {
+    // SAFETY: the texts end with a zero.
+    let result =
+        unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr()) };
+    match result {
+        ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
+        error => Err(io::Error::from_raw_os_error(error as i32)),
+    }
 }
 
 /// The keys that lead to it are created.

@@ -8,8 +8,10 @@ use super::App;
 use super::browser::moved;
 use super::command::Command;
 use super::window::{self, Look};
-use crate::plugins::package::{Format, Plugin};
-use crate::plugins::{Job, Known};
+use crate::audio::decoders;
+use crate::desktop;
+use crate::plugins::package::{Format, Kind, Plugin};
+use crate::plugins::{Files, Job, Known};
 
 const LIST: f32 = 90.0;
 
@@ -32,6 +34,37 @@ impl App {
         plugins
     }
 
+    /// Uses the plugins that are there now.
+    pub(super) fn take_plugins(&mut self) {
+        self.read_scenes();
+        let mut plugins = self.plugins_in_use();
+        plugins.retain(|plugin| plugin.description.kind == Kind::Formats);
+        let files = Files::of(plugins.iter().map(|plugin| &plugin.description));
+        let mut others = self.plugins.known();
+        // Not those that the user turned off.
+        others.retain(|plugin| !plugin.installed && plugin.description.fits());
+        let offered = Files::of(others.iter().map(|plugin| &plugin.description));
+        decoders::change(plugins, offered.extensions);
+        if self.files.as_ref() == Some(&files) {
+            return;
+        }
+        // What was read without them said nothing.
+        let extensions = &files.extensions;
+        self.playlist.read_again(|path| {
+            let extension = path.extension().and_then(|e| e.to_str());
+            extension.is_some_and(|e| extensions.contains(&e.to_lowercase()))
+        });
+        self.reader.read_later(self.playlist.unknown());
+        if let Some(program) = &self.updater.program
+            && let Err(error) = desktop::register(program, &files)
+        {
+            let error = error.to_string();
+            let error = [("error", &*error)];
+            self.show(self.i18n.format("display-cannot-register", &error));
+        }
+        self.files = Some(files);
+    }
+
     /// Once, when no update can help any more.
     pub(super) fn tell_unfit(&mut self) {
         if self.unfit_told || self.plugins.is_updating() {
@@ -51,7 +84,7 @@ impl App {
         if !self.config.plugins_off.remove(&id) {
             self.config.plugins_off.insert(id);
         }
-        self.read_scenes();
+        self.take_plugins();
     }
 
     pub(super) fn remove_plugin(&mut self, id: &str) {

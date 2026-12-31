@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rfd::{AsyncFileDialog, FileHandle};
 
-use crate::audio::EXTENSIONS;
+use crate::audio::{EXTENSIONS, decoders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
 
@@ -61,7 +61,10 @@ impl Dialogs {
     pub fn ask(&self, request: Request, i18n: &I18n, folder: Option<&Path>) {
         let playlists = formats::EXTENSIONS;
         let audio = || {
-            let extensions = [&EXTENSIONS[..], &playlists[..]].concat();
+            // Also those that a plugin could play: the program offers it then.
+            let others = decoders::extensions();
+            let mut extensions = [&EXTENSIONS[..], &playlists[..]].concat();
+            extensions.extend(others.iter().map(String::as_str));
             AsyncFileDialog::new().add_filter(i18n.text("dialog-audio"), &extensions)
         };
         let of = |key: &str, extensions: &[&str]| {

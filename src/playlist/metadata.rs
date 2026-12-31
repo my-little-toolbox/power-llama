@@ -1,8 +1,6 @@
 //! Titles, durations and formats of files.
 
 use std::collections::{HashSet, VecDeque};
-use std::fs::File;
-use std::io::Seek as _;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -12,9 +10,8 @@ use lofty::file::{AudioFile as _, TaggedFileExt as _};
 use lofty::probe::Probe;
 use lofty::tag::Accessor as _;
 
-use crate::audio::module::{self, About};
+use crate::audio::decoders;
 use crate::audio::stream::{is_address, without_password};
-use crate::audio::{midi, replay};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
@@ -25,7 +22,7 @@ pub struct Metadata {
     pub kbps: Option<u32>,
     pub hertz: Option<u32>,
     pub channels: Option<u8>,
-    /// Of a module.
+    /// Names that some formats have, such as modules.
     pub samples: Vec<String>,
     pub instruments: Vec<String>,
 }
@@ -54,7 +51,7 @@ pub fn file_title(path: &Path) -> String {
 
 /// Reads what the file says. Empty when it cannot be read: the player will tell why.
 pub fn read(path: &Path) -> Metadata {
-    if let Some(metadata) = read_notes(path) {
+    if let Some(metadata) = ask_plugins(path) {
         return metadata;
     }
     let options = ParseOptions::new().read_cover_art(false);
@@ -83,30 +80,20 @@ pub fn read(path: &Path) -> Metadata {
     }
 }
 
-/// A module or a MIDI file. `None` when it is something else.
-fn read_notes(path: &Path) -> Option<Metadata> {
-    let mut file = File::open(path).ok()?;
-    let about = if let Some(module) = module::load(path, &mut file) {
-        module.map(|module| module::about(&module))
-    } else {
-        file.rewind().ok()?;
-        midi::load(&mut file)?.map(|midi| About {
-            duration: Some(midi::total_duration(&midi)),
-            ..About::default()
-        })
-    };
-    let Ok(about) = about else {
+/// `None` when no plugin plays the file.
+fn ask_plugins(path: &Path) -> Option<Metadata> {
+    let Ok(about) = decoders::about(path)? else {
         return Some(Metadata::default());
     };
-    let seconds = about.duration.map(|duration| duration.as_secs());
+    let seconds = about.duration().map(|duration| duration.as_secs());
     let seconds = seconds.filter(|seconds| *seconds > 0);
-    let bits = file.metadata().map_or(0, |file| file.len() * 8);
+    let bits = path.metadata().map_or(0, |file| file.len() * 8);
     Some(Metadata {
         title: Some(about.title).filter(|title| !title.is_empty()),
         seconds,
         kbps: seconds.map(|seconds| bits.div_ceil(1000 * seconds) as u32),
-        hertz: Some(replay::RATE.get()),
-        channels: Some(replay::CHANNELS.get() as u8),
+        hertz: Some(about.rate),
+        channels: u8::try_from(about.channels).ok(),
         samples: about.samples,
         instruments: about.instruments,
         ..Metadata::default()

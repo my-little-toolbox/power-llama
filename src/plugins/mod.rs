@@ -4,9 +4,10 @@
 //! an error leaves what was there. A plugin that cannot be read is ignored.
 
 pub mod catalog;
+pub mod machine;
 pub mod package;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -48,6 +49,39 @@ impl From<Error> for update::Error {
             Error::Damaged | Error::Interface(_) => Self::Damaged,
         }
     }
+}
+
+/// The files that plugins play.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Files {
+    pub extensions: Vec<String>,
+    /// MIME types.
+    pub types: Vec<String>,
+}
+
+impl Files {
+    pub fn of<'a>(plugins: impl Iterator<Item = &'a Description>) -> Self {
+        let mut files = Self::default();
+        for format in plugins.flat_map(|plugin| &plugin.formats) {
+            files.extensions.extend_from_slice(&format.extensions);
+            // They go in files of the system.
+            let is_allowed = |c: char| c.is_ascii_alphanumeric() || "/.+-".contains(c);
+            let types = format.types.iter();
+            let types = types.filter(|kind| kind.chars().all(is_allowed));
+            files.types.extend(types.cloned());
+        }
+        files
+            .extensions
+            .retain(|e| e.chars().all(|c| c.is_ascii_alphanumeric()));
+        files
+    }
+}
+
+/// The first bytes of a file, to recognize it. Empty when it cannot be read: its name can still tell.
+pub fn start_of(path: &Path) -> Vec<u8> {
+    let mut start = Vec::new();
+    let _ = File::open(path).and_then(|file| file.take(START).read_to_end(&mut start));
+    start
 }
 
 /// What becomes of a plugin that the user asked for.
@@ -94,7 +128,7 @@ struct Shared {
     /// Sorted by identifier. Some may not fit this version of the program.
     installed: Vec<Arc<Plugin>>,
     refreshing: bool,
-    /// Plugins came or went.
+    /// Plugins came or went, or the catalog did.
     changed: bool,
 }
 
@@ -167,16 +201,14 @@ impl Plugins {
         plugins
     }
 
-    /// Whether plugins came or went since the last call.
+    /// Whether plugins came or went since the last call, or the catalog did.
     pub fn take_changed(&self) -> bool {
         std::mem::take(&mut self.shared.lock().unwrap().changed)
     }
 
     /// The plugin of the catalog that plays a file. It reads the start of the file.
     pub fn which_plays(&self, path: &Path) -> Option<Entry> {
-        let mut start = Vec::new();
-        // Without it, the name of the file can still tell.
-        let _ = File::open(path).and_then(|file| file.take(START).read_to_end(&mut start));
+        let start = start_of(path);
         let shared = self.shared.lock().unwrap();
         catalog::which_plays(&shared.catalog, path, &start).cloned()
     }
@@ -214,6 +246,7 @@ impl Plugins {
                 Ok(catalog) => {
                     shared.catalog = catalog;
                     shared.fresh = true;
+                    shared.changed = true;
                 }
                 Err(error) => shared.trouble = Some(error),
             }
@@ -342,6 +375,7 @@ impl Plugins {
                     .installed
                     .retain(|plugin| plugin.description.id != id);
                 shared.jobs.remove(id);
+                package::forget(&self.folder, id);
                 shared.changed = true;
                 Ok(())
             }
@@ -368,6 +402,7 @@ fn update_all(
         let mut shared = shared.lock().unwrap();
         shared.catalog = catalog;
         shared.fresh = true;
+        shared.changed = true;
         shared.trouble = None;
         newer(&shared)
     };
@@ -418,15 +453,18 @@ fn is_the_one(entry: &Entry, bytes: &[u8]) -> bool {
 
 fn put(folder: &Path, shared: &Mutex<Shared>, bytes: &[u8]) -> Result<Description, Error> {
     let description = package::check(bytes)?;
+    package::compile(folder, &description, bytes)?;
     put_checked(folder, &mut shared.lock().unwrap(), description, bytes)
 }
 
 /// Does nothing when the plugin was removed in the meantime.
 fn replace(folder: &Path, shared: &Mutex<Shared>, bytes: &[u8]) -> Result<bool, Error> {
     let description = package::check(bytes)?;
+    package::compile(folder, &description, bytes)?;
     let mut shared = shared.lock().unwrap();
     let mut others = shared.installed.iter();
     if !others.any(|other| other.description.id == description.id) {
+        package::forget(folder, &description.id);
         return Ok(false);
     }
     put_checked(folder, &mut shared, description, bytes)?;
