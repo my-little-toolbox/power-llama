@@ -43,7 +43,8 @@ This computer only builds for its own system. For the others:
   requests do not: wait for it before saying that something compiles;
 - to see something, a workflow on a throwaway branch can start the program on `windows-latest` or
   `macos-latest`, and send screenshots as artifacts. Pushing it needs the agreement of the owner; delete the
-  branch after;
+  branch after. It can take the packages of a run of the CI, with `gh run download`, rather than build them. Windows
+  needs the `opengl32.dll` of Mesa beside the program there;
 - on Linux, `try-app` has X11 and a D-Bus of its own; a fake portal or panel can be started there.
 
 Say in the pull request what was tried, and under **Not checked** what was not: a real Wayland desktop,
