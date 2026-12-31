@@ -65,6 +65,8 @@ the command ends at once. Without any, it comes to the front.
 | `--play`, `--pause`, `--play-pause`, `--stop` | what they say; `--play` and `--play-pause` open the player if needed |
 | `--next`, `--previous` | play another file |
 
+The media keys of the keyboard and the controls of the desktop work too (MPRIS on Linux).
+
 ## Skins
 
 Load one from the menu (button at the top left, or right click), drop it on the window, or give it
