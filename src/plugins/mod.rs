@@ -8,6 +8,7 @@ pub mod package;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -16,8 +17,9 @@ use std::time::Duration;
 
 use catalog::Entry;
 use package::{Description, Plugin};
+use semver::Version;
 
-use crate::update::files;
+use crate::update::{self, files};
 
 const SOURCE: &str = "https://raw.githubusercontent.com/power-llama/plugins/main";
 /// There, and in the folder of the program.
@@ -38,9 +40,44 @@ pub enum Error {
     Write(String),
 }
 
+impl From<Error> for update::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Write(detail) => Self::Write(detail),
+            // The catalog said that it fits.
+            Error::Damaged | Error::Interface(_) => Self::Damaged,
+        }
+    }
+}
+
+/// What becomes of a plugin that the user asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Job {
+    /// In percents.
+    Downloading(u8),
+    Failed(update::Error),
+}
+
+/// A plugin that is installed, or that can be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Known {
+    /// Of the one that is installed, or else of the catalog.
+    pub description: Description,
+    /// In bytes.
+    pub size: u64,
+    pub installed: bool,
+    pub job: Option<Job>,
+}
+
 #[derive(Default)]
 struct Shared {
     catalog: Vec<Entry>,
+    /// It was received since the program started.
+    fresh: bool,
+    /// Why the last request for it failed.
+    trouble: Option<update::Error>,
+    /// By identifier.
+    jobs: BTreeMap<String, Job>,
     /// Sorted by identifier.
     installed: Vec<Arc<Plugin>>,
     refreshing: bool,
@@ -55,7 +92,7 @@ pub struct Plugins {
 }
 
 impl Plugins {
-    /// `wake` is called when a new catalog is there, from another thread.
+    /// `wake` is called after each change, from another thread.
     pub fn new(folder: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let catalog = fs::read(folder.join(CATALOG)).ok();
         let shared = Shared {
@@ -72,9 +109,34 @@ impl Plugins {
         }
     }
 
-    /// The plugins that can be downloaded, as far as we know.
-    pub fn catalog(&self) -> Vec<Entry> {
-        self.shared.lock().unwrap().catalog.clone()
+    /// Those that are installed and those that can be, by name. Without a network, the first ones are there.
+    pub fn known(&self) -> Vec<Known> {
+        let shared = self.shared.lock().unwrap();
+        let job = |id: &str| shared.jobs.get(id).cloned();
+        let installed = shared.installed.iter().map(|plugin| Known {
+            description: plugin.description.clone(),
+            size: plugin.size,
+            installed: true,
+            job: job(&plugin.description.id),
+        });
+        let is_there = |id: &str| shared.installed.iter().any(|p| p.description.id == id);
+        let others = shared.catalog.iter();
+        let others = others.filter(|entry| !is_there(&entry.description.id));
+        let others = others.map(|entry| Known {
+            description: entry.description.clone(),
+            size: entry.size,
+            installed: false,
+            job: job(&entry.description.id),
+        });
+        let mut known: Vec<_> = installed.chain(others).collect();
+        known.sort_by_cached_key(|plugin| plugin.description.name.to_lowercase());
+        known
+    }
+
+    /// Whether the catalog is being downloaded, and why it could not be the last time.
+    pub fn catalog_state(&self) -> (bool, Option<update::Error>) {
+        let shared = self.shared.lock().unwrap();
+        (shared.refreshing, shared.trouble.clone())
     }
 
     /// Those that work with this version of the program. Ask again rather than keep the list: they come and
@@ -100,29 +162,82 @@ impl Plugins {
     /// Downloads the catalog behind the program, unless it is recent. After an error, the old one stays, and
     /// the next launch tries again.
     pub fn refresh(&self) {
+        if !is_fresh(&self.folder.join(CATALOG)) {
+            self.request_catalog();
+        }
+    }
+
+    /// The same for someone who looks at the list: once, even if it is recent.
+    pub fn list(&self) {
+        if !self.shared.lock().unwrap().fresh {
+            self.request_catalog();
+        }
+    }
+
+    fn request_catalog(&self) {
         let mut shared = self.shared.lock().unwrap();
-        if shared.refreshing || is_fresh(&self.folder.join(CATALOG)) {
+        if shared.refreshing {
             return;
         }
         shared.refreshing = true;
+        shared.trouble = None;
         drop(shared);
         let (shared, wake) = (self.shared.clone(), self.wake.clone());
         let folder = self.folder.clone();
         std::thread::spawn(move || {
-            let received = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST).ok();
+            let received = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST);
             let catalog = received.and_then(|bytes| {
-                let catalog = catalog::read(&bytes)?;
+                let catalog = catalog::read(&bytes).ok_or(update::Error::Answer)?;
                 // Without room on the disk, it still serves until the end.
                 let _ = files::write(&folder, CATALOG, &bytes);
-                Some(catalog)
+                Ok(catalog)
             });
             let mut shared = shared.lock().unwrap();
             shared.refreshing = false;
-            if let Some(catalog) = catalog {
-                shared.catalog = catalog;
-                drop(shared);
-                wake();
+            match catalog {
+                Ok(catalog) => {
+                    shared.catalog = catalog;
+                    shared.fresh = true;
+                }
+                Err(error) => shared.trouble = Some(error),
             }
+            drop(shared);
+            wake();
+        });
+    }
+
+    /// Downloads a plugin of the catalog behind the program, and installs it. `known` follows it.
+    pub fn install(&self, id: &str) {
+        let mut shared = self.shared.lock().unwrap();
+        let entry = shared.catalog.iter().find(|e| e.description.id == id);
+        let Some(entry) = entry.filter(|entry| entry.description.fits()).cloned() else {
+            return;
+        };
+        if matches!(shared.jobs.get(id), Some(Job::Downloading(_))) {
+            return;
+        }
+        shared.jobs.insert(id.to_owned(), Job::Downloading(0));
+        drop(shared);
+        let (shared, wake) = (self.shared.clone(), self.wake.clone());
+        let folder = self.folder.clone();
+        std::thread::spawn(move || {
+            let id = &entry.description.id;
+            let shown = std::cell::Cell::new(0);
+            let result = fetch(&entry, |percent| {
+                if shown.replace(percent) != percent {
+                    let job = Job::Downloading(percent);
+                    shared.lock().unwrap().jobs.insert(id.clone(), job);
+                    wake();
+                }
+            });
+            let result = result.and_then(|bytes| put(&folder, &shared, &bytes).map_err(Into::into));
+            let mut shared = shared.lock().unwrap();
+            match result {
+                Ok(_) => shared.jobs.remove(id),
+                Err(error) => shared.jobs.insert(id.clone(), Job::Failed(error)),
+            };
+            drop(shared);
+            wake();
         });
     }
 
@@ -137,18 +252,7 @@ impl Plugins {
 
     /// Installs a plugin, in the place of its other version.
     pub fn add(&self, bytes: &[u8]) -> Result<Description, Error> {
-        let description = package::check(bytes)?;
-        let name = file_name(&description.id);
-        let mut shared = self.shared.lock().unwrap();
-        files::write(&self.folder, &name, bytes)
-            .map_err(|error| Error::Write(error.message().1))?;
-        let plugin = Plugin::open(&self.folder.join(name))?;
-        let others = &mut shared.installed;
-        others.retain(|other| other.description.id != description.id);
-        others.push(Arc::new(plugin));
-        others.sort_by(|a, b| a.description.id.cmp(&b.description.id));
-        shared.changed = true;
-        Ok(description)
+        put(&self.folder, &self.shared, bytes)
     }
 
     /// One that is not there is not an error.
@@ -166,11 +270,50 @@ impl Plugins {
                 shared
                     .installed
                     .retain(|plugin| plugin.description.id != id);
+                shared.jobs.remove(id);
                 shared.changed = true;
                 Ok(())
             }
         }
     }
+}
+
+/// Receives a plugin of the catalog, and checks it.
+fn fetch(entry: &Entry, progress: impl Fn(u8)) -> Result<Vec<u8>, update::Error> {
+    let (id, version) = (&entry.description.id, &entry.description.version);
+    if entry.size > package::LARGEST {
+        return Err(update::Error::Damaged);
+    }
+    let url = format!("{SOURCE}/packages/{}", package_name(id, version));
+    let bytes = files::download(&url, entry.size, &entry.sha256, progress)?;
+    is_the_one(entry, &bytes)
+        .then_some(bytes)
+        .ok_or(update::Error::Damaged)
+}
+
+fn is_the_one(entry: &Entry, bytes: &[u8]) -> bool {
+    package::check(bytes).is_ok_and(|found| {
+        found.id == entry.description.id && found.version == entry.description.version
+    })
+}
+
+fn put(folder: &Path, shared: &Mutex<Shared>, bytes: &[u8]) -> Result<Description, Error> {
+    let description = package::check(bytes)?;
+    let name = file_name(&description.id);
+    let mut shared = shared.lock().unwrap();
+    files::write(folder, &name, bytes).map_err(|error| Error::Write(error.message().1))?;
+    let plugin = Plugin::open(&folder.join(name))?;
+    let others = &mut shared.installed;
+    others.retain(|other| other.description.id != description.id);
+    others.push(Arc::new(plugin));
+    others.sort_by(|a, b| a.description.id.cmp(&b.description.id));
+    shared.changed = true;
+    Ok(description)
+}
+
+/// In the repository.
+fn package_name(id: &str, version: &Version) -> String {
+    format!("{id}-{version}.{}", package::EXTENSION)
 }
 
 fn file_name(id: &str) -> String {

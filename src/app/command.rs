@@ -178,6 +178,13 @@ pub enum Command {
     ToggleAutoUpdate,
     ToggleAutoUpdateTranslations,
     CheckTranslations,
+    /// Downloads the catalog of the plugins, once.
+    ListPlugins,
+    /// By its identifier, as the next ones.
+    InstallPlugin(String),
+    RemovePlugin(String),
+    /// Without removing it.
+    TogglePlugin(String),
     CheckUpdates,
     InstallUpdate(Release),
     OpenPage(String),
@@ -419,6 +426,10 @@ impl App {
             Command::CheckTranslations => {
                 self.translations.check(self.config.language.as_deref());
             }
+            Command::ListPlugins => self.plugins.list(),
+            Command::InstallPlugin(id) => self.plugins.install(&id),
+            Command::RemovePlugin(id) => self.remove_plugin(&id),
+            Command::TogglePlugin(id) => self.toggle_plugin(id),
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
                 self.updater.check(false);

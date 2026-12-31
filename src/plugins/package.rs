@@ -1,6 +1,7 @@
 //! A plugin: a `.llama` file, which is a .zip one with its description, `plugin.json`, and what its kind
 //! needs. The name is ours for the desktop to open it with the program, which installs it.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,7 @@ use serde::Deserialize;
 use zip::ZipArchive;
 
 use super::Error;
+use crate::i18n;
 
 /// What plugins may ask of the program. It grows by one when they get something that the program did not
 /// give before: they name the first one that suits them.
@@ -46,7 +48,7 @@ pub struct Description {
     /// Lower case letters, digits and dashes: also the name of its file.
     pub id: String,
     pub kind: Kind,
-    /// In English, as the rest.
+    /// In English, as the rest: see `texts`.
     pub name: String,
     pub description: String,
     pub version: Version,
@@ -57,6 +59,18 @@ pub struct Description {
     #[serde(default)]
     pub formats: Vec<Format>,
     /// Names of its effects, sources or pictures.
+    #[serde(default)]
+    pub offers: Vec<String>,
+    /// By code of the language.
+    #[serde(default)]
+    pub translations: BTreeMap<String, Texts>,
+}
+
+/// What is said of a plugin in a language.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Texts {
+    pub name: String,
+    pub description: String,
     #[serde(default)]
     pub offers: Vec<String>,
 }
@@ -97,6 +111,17 @@ impl Description {
         fits(self.interface)
     }
 
+    /// `code`: that of the language of the interface.
+    pub fn texts(&self, code: &str) -> Texts {
+        let codes = self.translations.keys().map(String::as_str);
+        let found = i18n::closest(code, codes).and_then(|code| self.translations.get(code));
+        found.cloned().unwrap_or_else(|| Texts {
+            name: self.name.clone(),
+            description: self.description.clone(),
+            offers: self.offers.clone(),
+        })
+    }
+
     /// `start`: the first bytes of the file.
     pub fn recognizes(&self, start: &[u8]) -> bool {
         let mut signatures = self.formats.iter().flat_map(|format| &format.signatures);
@@ -134,12 +159,15 @@ pub fn is_id(text: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plugin {
     pub description: Description,
+    /// Of its file, in bytes.
+    pub size: u64,
     path: PathBuf,
 }
 
 impl Plugin {
     pub fn open(path: &Path) -> Result<Self, Error> {
         let file = File::open(path).map_err(|_| Error::Damaged)?;
+        let size = file.metadata().map_err(|_| Error::Damaged)?.len();
         let description = describe(file)?;
         // Otherwise two files could be the same plugin.
         if path.file_stem().and_then(|name| name.to_str()) != Some(&description.id) {
@@ -147,6 +175,7 @@ impl Plugin {
         }
         Ok(Self {
             description,
+            size,
             path: path.to_owned(),
         })
     }

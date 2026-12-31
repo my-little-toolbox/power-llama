@@ -10,6 +10,7 @@ use super::browser::moved;
 use super::command::Command;
 use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
+use super::plugin_page;
 use super::window::{self, Look, Window};
 use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, Settings};
@@ -44,10 +45,11 @@ pub enum Page {
     Display,
     Skins,
     Visualizer,
+    Plugins,
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 11] = [
+const PAGES: [(Page, usize, &str); 12] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -59,6 +61,7 @@ const PAGES: [(Page, usize, &str); 11] = [
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
     (Page::Visualizer, 1, "menu-visualizer"),
+    (Page::Plugins, 0, "prefs-plugins"),
 ];
 
 pub struct Preferences {
@@ -72,6 +75,7 @@ pub struct Preferences {
     downloading: bool,
     /// The global shortcut whose keys are being chosen.
     choosing: Option<&'static str>,
+    plugins: plugin_page::State,
 }
 
 impl Preferences {
@@ -220,6 +224,7 @@ impl App {
             outputs,
             lists: self.preference_lists(),
             choosing: None,
+            plugins: plugin_page::State::default(),
         });
     }
 
@@ -250,6 +255,7 @@ impl App {
                 || egui::Popup::is_any_open(ui.ctx());
             for key in [Key::ArrowUp, Key::ArrowDown] {
                 if !busy
+                    && !state.plugins.has_keys
                     && ui.input_mut(|input| input.consume_key(Modifiers::NONE, key))
                     && let Some(target) = moved(key, row, PAGES.len())
                 {
@@ -270,6 +276,9 @@ impl App {
             if page != state.page || !ui.input(|input| input.focused) {
                 state.choosing = None;
             }
+            if clicked.is_some() || page != Page::Plugins {
+                state.plugins.has_keys = false;
+            }
             state.page = page;
 
             let mut room = area;
@@ -280,6 +289,11 @@ impl App {
             if state.page == Page::Shortcuts {
                 let choosing = &mut state.choosing;
                 self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                return;
+            }
+            if state.page == Page::Plugins {
+                let plugins = &mut state.plugins;
+                self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
                 return;
             }
             let mut form = Form {
@@ -346,6 +360,8 @@ impl App {
             }
             // Not a form: `App::shortcuts_page`.
             Page::Shortcuts => {}
+            // The same: `App::plugins_page`.
+            Page::Plugins => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {
                     0 => text("prefs-crossfade-off"),

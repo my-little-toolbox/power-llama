@@ -304,7 +304,7 @@ impl App {
 
     /// Takes the effects of the plugins that are installed.
     pub(super) fn read_scenes(&mut self) {
-        self.scenes = effects::read(&self.plugins.installed());
+        self.scenes = effects::read(&self.plugins_in_use());
         let window = self.visuals.as_ref();
         if window.is_some_and(|w| !lock(&w.stage).director.replace(self.scenes.clone())) {
             self.close_visuals();
