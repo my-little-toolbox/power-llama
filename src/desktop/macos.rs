@@ -41,13 +41,15 @@ define_class!(
         #[unsafe(method(willLaunch:))]
         fn will_launch(&self, _: &NSNotification) {
             let manager = NSAppleEventManager::sharedAppleEventManager();
-            for (class, event) in [FILES, LINK] {
+            let files = (FILES, sel!(openedFiles:reply:));
+            let link = (LINK, sel!(openedLink:reply:));
+            for ((class, event), method) in [files, link] {
                 // SAFETY: this method takes the two descriptors of an event, and `self` is never freed.
                 unsafe {
                     let _: () = msg_send![
                         &manager,
                         setEventHandler: self,
-                        andSelector: sel!(opened:reply:),
+                        andSelector: method,
                         forEventClass: class,
                         andEventID: event,
                     ];
@@ -55,44 +57,54 @@ define_class!(
             }
         }
 
-        #[unsafe(method(opened:reply:))]
-        fn opened(&self, event: &NSAppleEventDescriptor, _: &NSAppleEventDescriptor) {
-            // SAFETY: these methods take a code of four letters, or a place from 1 on, and may give nothing.
-            let found: Vec<OsString> = unsafe {
-                let object: Option<Retained<NSAppleEventDescriptor>> =
-                    msg_send![event, paramDescriptorForKeyword: OBJECT];
-                let Some(object) = object else {
-                    return;
-                };
-                let count: isize = msg_send![&object, numberOfItems];
-                if count == 0 {
-                    text(&object).into_iter().collect()
-                } else {
-                    let item = |i: isize| -> Option<Retained<NSAppleEventDescriptor>> {
-                        msg_send![&object, descriptorAtIndex: i]
-                    };
-                    (1..=count).filter_map(|i| text(&*item(i)?)).collect()
-                }
+        #[unsafe(method(openedFiles:reply:))]
+        fn opened_files(&self, event: &NSAppleEventDescriptor, _: &NSAppleEventDescriptor) {
+            let Some(object) = object(event) else {
+                return;
             };
-            let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
-            opened.extend(found);
-            drop(opened);
-            if let Some(wake) = WAKE.get() {
-                wake();
+            // SAFETY: it takes nothing, and gives a number.
+            let count: isize = unsafe { msg_send![&object, numberOfItems] };
+            if count == 0 {
+                give(file(&object));
+                return;
             }
+            // SAFETY: it takes a place from 1 on, and may give nothing.
+            let item = |i: isize| -> Option<Retained<NSAppleEventDescriptor>> {
+                unsafe { msg_send![&object, descriptorAtIndex: i] }
+            };
+            give((1..=count).filter_map(|i| file(&*item(i)?)));
+        }
+
+        /// Never read as a file: any text can be one for the system.
+        #[unsafe(method(openedLink:reply:))]
+        fn opened_link(&self, event: &NSAppleEventDescriptor, _: &NSAppleEventDescriptor) {
+            let link = object(event).and_then(|object| object.stringValue());
+            give(link.map(|link| link.to_string().into()));
         }
     }
 );
 
-/// The address of a file, or a link.
-fn text(item: &NSAppleEventDescriptor) -> Option<OsString> {
+fn object(event: &NSAppleEventDescriptor) -> Option<Retained<NSAppleEventDescriptor>> {
+    // SAFETY: it takes a code of four letters, and may give nothing.
+    unsafe { msg_send![event, paramDescriptorForKeyword: OBJECT] }
+}
+
+/// The address of a file.
+fn file(item: &NSAppleEventDescriptor) -> Option<OsString> {
     // SAFETY: it takes a code of four letters, and gives nothing for what is not a file.
     let file: Option<Retained<NSAppleEventDescriptor>> =
         unsafe { msg_send![item, coerceToDescriptorType: FILE_ADDRESS] };
-    let bytes = file.map(|file| file.data().to_vec());
-    let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
-    let text = text.or_else(|| Some(item.stringValue()?.to_string()));
-    text.map(OsString::from)
+    let address = String::from_utf8(file?.data().to_vec()).ok()?;
+    Some(address.into())
+}
+
+fn give(found: impl IntoIterator<Item = OsString>) {
+    let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
+    opened.extend(found);
+    drop(opened);
+    if let Some(wake) = WAKE.get() {
+        wake();
+    }
 }
 
 /// Before the event loop starts.
