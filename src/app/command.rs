@@ -178,6 +178,9 @@ pub enum Command {
     ToggleAutoUpdate,
     ToggleAutoUpdateTranslations,
     CheckTranslations,
+    ToggleAutoUpdatePlugins,
+    /// Downloads those of the plugins that are installed.
+    UpdatePlugins,
     /// Downloads the catalog of the plugins, once.
     ListPlugins,
     /// By its identifier, as the next ones.
@@ -426,6 +429,8 @@ impl App {
             Command::CheckTranslations => {
                 self.translations.check(self.config.language.as_deref());
             }
+            Command::ToggleAutoUpdatePlugins => self.config.auto_update_plugins ^= true,
+            Command::UpdatePlugins => self.plugins.update(true),
             Command::ListPlugins => self.plugins.list(),
             Command::InstallPlugin(id) => self.plugins.install(&id),
             Command::RemovePlugin(id) => self.remove_plugin(&id),

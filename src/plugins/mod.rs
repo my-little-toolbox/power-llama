@@ -69,6 +69,18 @@ pub struct Known {
     pub job: Option<Job>,
 }
 
+/// Of the plugins that are installed.
+#[derive(Default)]
+struct Updates {
+    working: bool,
+    /// The user asked for the last search: its result is told.
+    asked: bool,
+    /// The plugin that is being replaced.
+    current: Option<Description>,
+    /// Of the last search: whether it changed something.
+    result: Option<Result<bool, update::Error>>,
+}
+
 #[derive(Default)]
 struct Shared {
     catalog: Vec<Entry>,
@@ -78,7 +90,8 @@ struct Shared {
     trouble: Option<update::Error>,
     /// By identifier.
     jobs: BTreeMap<String, Job>,
-    /// Sorted by identifier.
+    updates: Updates,
+    /// Sorted by identifier. Some may not fit this version of the program.
     installed: Vec<Arc<Plugin>>,
     refreshing: bool,
     /// Plugins came or went.
@@ -142,7 +155,16 @@ impl Plugins {
     /// Those that work with this version of the program. Ask again rather than keep the list: they come and
     /// go while the program runs.
     pub fn installed(&self) -> Vec<Arc<Plugin>> {
-        self.shared.lock().unwrap().installed.clone()
+        let mut plugins = self.shared.lock().unwrap().installed.clone();
+        plugins.retain(|plugin| plugin.description.fits());
+        plugins
+    }
+
+    /// Those that wait for another version of the program, or of themselves.
+    pub fn unfit(&self) -> Vec<Arc<Plugin>> {
+        let mut plugins = self.shared.lock().unwrap().installed.clone();
+        plugins.retain(|plugin| !plugin.description.fits());
+        plugins
     }
 
     /// Whether plugins came or went since the last call.
@@ -185,13 +207,7 @@ impl Plugins {
         let (shared, wake) = (self.shared.clone(), self.wake.clone());
         let folder = self.folder.clone();
         std::thread::spawn(move || {
-            let received = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST);
-            let catalog = received.and_then(|bytes| {
-                let catalog = catalog::read(&bytes).ok_or(update::Error::Answer)?;
-                // Without room on the disk, it still serves until the end.
-                let _ = files::write(&folder, CATALOG, &bytes);
-                Ok(catalog)
-            });
+            let catalog = receive_catalog(&folder);
             let mut shared = shared.lock().unwrap();
             shared.refreshing = false;
             match catalog {
@@ -230,7 +246,7 @@ impl Plugins {
                     wake();
                 }
             });
-            let result = result.and_then(|bytes| put(&folder, &shared, &bytes).map_err(Into::into));
+            let result = result.and_then(|bytes| Ok(put(&folder, &shared, &bytes)?));
             let mut shared = shared.lock().unwrap();
             match result {
                 Ok(_) => shared.jobs.remove(id),
@@ -239,6 +255,61 @@ impl Plugins {
             drop(shared);
             wake();
         });
+    }
+
+    /// Downloads the new versions of what is installed behind the program, and puts them in place.
+    /// `asked`: by the user. Without plugins, it only keeps the catalog recent.
+    pub fn update(&self, asked: bool) {
+        let mut shared = self.shared.lock().unwrap();
+        if shared.installed.is_empty() && !asked {
+            drop(shared);
+            return self.refresh();
+        }
+        shared.updates.asked |= asked;
+        if shared.updates.working {
+            return;
+        }
+        shared.updates = Updates {
+            working: true,
+            asked,
+            ..Updates::default()
+        };
+        drop(shared);
+        let (shared, wake) = (self.shared.clone(), self.wake.clone());
+        let folder = self.folder.clone();
+        std::thread::spawn(move || {
+            let result = update_all(&folder, &shared, &*wake);
+            let mut shared = shared.lock().unwrap();
+            shared.updates.working = false;
+            shared.updates.current = None;
+            shared.updates.result = Some(result);
+            drop(shared);
+            wake();
+        });
+    }
+
+    pub fn is_updating(&self) -> bool {
+        self.shared.lock().unwrap().updates.working
+    }
+
+    /// The plugin that is being replaced.
+    pub fn current_update(&self) -> Option<Description> {
+        self.shared.lock().unwrap().updates.current.clone()
+    }
+
+    /// What to tell about the last search for updates: key of the text, and its detail.
+    pub fn update_message(&self) -> Option<(&'static str, String)> {
+        let updates = &self.shared.lock().unwrap().updates;
+        if !updates.asked {
+            return None;
+        }
+        let key = match &updates.result {
+            Some(Err(error)) => return Some(error.message()),
+            None => "update-checking",
+            Some(Ok(true)) => "prefs-plugins-updated",
+            Some(Ok(false)) => "prefs-plugins-current",
+        };
+        Some((key, String::new()))
     }
 
     /// Installs a plugin that the user opened.
@@ -278,6 +349,54 @@ impl Plugins {
     }
 }
 
+fn receive_catalog(folder: &Path) -> Result<Vec<Entry>, update::Error> {
+    let bytes = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST)?;
+    let catalog = catalog::read(&bytes).ok_or(update::Error::Answer)?;
+    // Without room on the disk, it still serves until the end.
+    let _ = files::write(folder, CATALOG, &bytes);
+    Ok(catalog)
+}
+
+/// Whether something changed. An error leaves the old plugin, and does not stop the others.
+fn update_all(
+    folder: &Path,
+    shared: &Mutex<Shared>,
+    wake: &dyn Fn(),
+) -> Result<bool, update::Error> {
+    let catalog = receive_catalog(folder)?;
+    let entries = {
+        let mut shared = shared.lock().unwrap();
+        shared.catalog = catalog;
+        shared.fresh = true;
+        shared.trouble = None;
+        newer(&shared)
+    };
+    let mut result = Ok(false);
+    for entry in entries {
+        shared.lock().unwrap().updates.current = Some(entry.description.clone());
+        wake();
+        let replaced = fetch(&entry, |_| ()).and_then(|bytes| Ok(replace(folder, shared, &bytes)?));
+        match replaced {
+            Ok(replaced) => result = result.map(|changed| changed || replaced),
+            Err(error) => result = Err(error),
+        }
+        wake();
+    }
+    result
+}
+
+/// What the catalog has for the plugins that are installed: only what fits this version of the program.
+fn newer(shared: &Shared) -> Vec<Entry> {
+    let is_newer = |entry: &&Entry| {
+        let new = &entry.description;
+        let mut others = shared.installed.iter().map(|plugin| &plugin.description);
+        let old = others.find(|old| old.id == new.id);
+        // An older one is better than one that does not work.
+        new.fits() && old.is_some_and(|old| new.version > old.version || !old.fits())
+    };
+    shared.catalog.iter().filter(is_newer).cloned().collect()
+}
+
 /// Receives a plugin of the catalog, and checks it.
 fn fetch(entry: &Entry, progress: impl Fn(u8)) -> Result<Vec<u8>, update::Error> {
     let (id, version) = (&entry.description.id, &entry.description.version);
@@ -299,8 +418,28 @@ fn is_the_one(entry: &Entry, bytes: &[u8]) -> bool {
 
 fn put(folder: &Path, shared: &Mutex<Shared>, bytes: &[u8]) -> Result<Description, Error> {
     let description = package::check(bytes)?;
-    let name = file_name(&description.id);
+    put_checked(folder, &mut shared.lock().unwrap(), description, bytes)
+}
+
+/// Does nothing when the plugin was removed in the meantime.
+fn replace(folder: &Path, shared: &Mutex<Shared>, bytes: &[u8]) -> Result<bool, Error> {
+    let description = package::check(bytes)?;
     let mut shared = shared.lock().unwrap();
+    let mut others = shared.installed.iter();
+    if !others.any(|other| other.description.id == description.id) {
+        return Ok(false);
+    }
+    put_checked(folder, &mut shared, description, bytes)?;
+    Ok(true)
+}
+
+fn put_checked(
+    folder: &Path,
+    shared: &mut Shared,
+    description: Description,
+    bytes: &[u8],
+) -> Result<Description, Error> {
+    let name = file_name(&description.id);
     files::write(folder, &name, bytes).map_err(|error| Error::Write(error.message().1))?;
     let plugin = Plugin::open(&folder.join(name))?;
     let others = &mut shared.installed;

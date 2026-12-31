@@ -197,9 +197,13 @@ size and its SHA-256 are those of the list.
 A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
 window or giving it on the command line also installs it.
 
-The program downloads the list of the plugins at launch, at most once a day, without waiting for it, and when the page
-opens. It keeps it in the same folder. The requests say nothing about you. Turning off `Update the program automatically`, in the preferences,
-also stops this.
+The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
+versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is
+turned off, and the player says so. `Update the plugins automatically`, on the page `Plugins`, turns this off, apart
+from the updates of the program and of the translations; a button there looks for updates by hand.
+
+For this, the program downloads the list of the plugins: at each launch when some are installed, at most once a day
+otherwise, and when the page opens. The requests say nothing about you.
 
 ## Keys
 

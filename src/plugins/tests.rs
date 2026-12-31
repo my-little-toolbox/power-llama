@@ -257,3 +257,43 @@ fn only_takes_what_the_catalog_says() {
     huge["size"] = json!(package::LARGEST + 1);
     assert_eq!(fetch(&read(huge), |_| ()), Err(update::Error::Damaged));
 }
+
+#[test]
+fn updates_what_is_installed_with_what_fits() {
+    let folder = folder("newer");
+    // An older version of the program would have installed it.
+    let mut old = description("old");
+    old["interface"] = json!(INTERFACE + 1);
+    old["version"] = json!("9.0.0");
+    fs::write(folder.join("old.llama"), plugin(&old)).unwrap();
+    let plugins = Plugins::new(folder.clone(), || ());
+    for id in ["same", "modules", "later", "gone"] {
+        plugins.add(&plugin(&description(id))).unwrap();
+    }
+    let unfit = plugins.unfit();
+    assert_eq!(unfit.len(), 1);
+    assert_eq!(unfit[0].description.id, "old");
+    assert_eq!(plugins.installed().len(), 4);
+    assert!(plugins.known().iter().any(|p| p.description.id == "old"));
+
+    let mut entries = ["same", "modules", "later", "old", "midi"].map(entry);
+    entries[1]["version"] = json!("1.10.0");
+    entries[2]["version"] = json!("2.0.0");
+    entries[2]["interface"] = json!(INTERFACE + 1);
+    let list = json!({ "plugins": entries }).to_string();
+    let mut shared = plugins.shared.lock().unwrap();
+    shared.catalog = catalog::read(list.as_bytes()).unwrap();
+    let ids = newer(&shared).into_iter().map(|entry| entry.description.id);
+    assert_eq!(ids.collect::<Vec<_>>(), ["modules", "old"]);
+    drop(shared);
+
+    let bytes = plugin(&description("old"));
+    assert_eq!(replace(&folder, &plugins.shared, &bytes), Ok(true));
+    assert!(plugins.unfit().is_empty());
+    // Removed while its new version was downloaded.
+    plugins.remove("gone").unwrap();
+    let bytes = plugin(&description("gone"));
+    assert_eq!(replace(&folder, &plugins.shared, &bytes), Ok(false));
+    assert_eq!(plugins.installed().len(), 4);
+    let _ = fs::remove_dir_all(&folder);
+}

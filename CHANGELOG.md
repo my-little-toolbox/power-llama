@@ -8,10 +8,11 @@ Versions follow [Semantic Versioning](https://semver.org).
   turn this off, apart from the updates of the program, and have a button to look for a new translation.
 - The program only contains English: French is downloaded like the other languages, by itself, at the first
   launch of this version. Without a network, the texts are in English until the next launch with one.
-- Plugins: what few people need leaves the program, and comes on demand. At launch, it downloads the list of those that
-  exist, at most once a day. Turning off the automatic updates of the program also stops this.
+- Plugins: what few people need leaves the program, and comes on demand.
 - The preferences have a page for the plugins: it lists them, says what each one plays or has, and installs, turns off or
   removes them, without a restart.
+- The splash screen updates the plugins that are installed. The preferences turn this off, apart from the updates of the
+  program and of the translations, and have a button to look for updates.
 - Opening a plugin, a `.llama` file, installs it: from the file manager, by dropping it on the window, or on the command
   line.
 - The effects of the visualization window are the first plugin. Without it, nothing shows this window. The

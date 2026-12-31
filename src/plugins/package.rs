@@ -165,10 +165,12 @@ pub struct Plugin {
 }
 
 impl Plugin {
+    /// It may not fit this version of the program.
     pub fn open(path: &Path) -> Result<Self, Error> {
         let file = File::open(path).map_err(|_| Error::Damaged)?;
         let size = file.metadata().map_err(|_| Error::Damaged)?.len();
-        let description = describe(file)?;
+        let text = unpack(&mut archive(file)?, DESCRIPTION, LONGEST_DESCRIPTION)?;
+        let description = describe(&text)?;
         // Otherwise two files could be the same plugin.
         if path.file_stem().and_then(|name| name.to_str()) != Some(&description.id) {
             return Err(Error::Damaged);
@@ -189,11 +191,11 @@ impl Plugin {
 
 /// Checks a plugin before it is installed.
 pub fn check(bytes: &[u8]) -> Result<Description, Error> {
-    describe(Cursor::new(bytes))
-}
-
-fn describe(file: impl Read + Seek) -> Result<Description, Error> {
-    let text = unpack(&mut archive(file)?, DESCRIPTION, LONGEST_DESCRIPTION)?;
+    let text = unpack(
+        &mut archive(Cursor::new(bytes))?,
+        DESCRIPTION,
+        LONGEST_DESCRIPTION,
+    )?;
     // First: the rest may have changed since.
     #[derive(Deserialize)]
     struct Needs {
@@ -203,7 +205,11 @@ fn describe(file: impl Read + Seek) -> Result<Description, Error> {
     if !fits(needs.interface) {
         return Err(Error::Interface(needs.interface));
     }
-    let description: Description = serde_json::from_slice(&text).map_err(|_| Error::Damaged)?;
+    describe(&text)
+}
+
+fn describe(text: &[u8]) -> Result<Description, Error> {
+    let description: Description = serde_json::from_slice(text).map_err(|_| Error::Damaged)?;
     is_id(&description.id)
         .then_some(description)
         .ok_or(Error::Damaged)

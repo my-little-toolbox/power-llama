@@ -11,7 +11,7 @@ use super::window::{self, Look};
 use crate::plugins::package::{Format, Plugin};
 use crate::plugins::{Job, Known};
 
-const LIST: f32 = 104.0;
+const LIST: f32 = 90.0;
 
 #[derive(Default)]
 pub struct State {
@@ -30,6 +30,21 @@ impl App {
         let mut plugins = self.plugins.installed();
         plugins.retain(|plugin| !self.config.plugins_off.contains(&plugin.description.id));
         plugins
+    }
+
+    /// Once, when no update can help any more.
+    pub(super) fn tell_unfit(&mut self) {
+        if self.unfit_told || self.plugins.is_updating() {
+            return;
+        }
+        self.unfit_told = true;
+        let code = self.i18n.code();
+        let unfit = self.plugins.unfit().into_iter();
+        let names: Vec<_> = unfit.map(|p| p.description.texts(&code).name).collect();
+        if !names.is_empty() {
+            let names = [("names", &*names.join(", "))];
+            self.show(self.i18n.format("display-plugins-unfit", &names));
+        }
     }
 
     pub(super) fn toggle_plugin(&mut self, id: String) {
@@ -114,11 +129,35 @@ impl App {
             let painter = ui.painter();
             painter.rect_stroke(place, CornerRadius::ZERO, edge, StrokeKind::Inside);
         }
+        let mut below = ui.available_rect_before_wrap();
+        below.min.y = below.max.y - look.button_height(ui) - ui.spacing().interact_size.y - 8.0;
+        let above = ui.available_rect_before_wrap().with_max_y(below.min.y);
+        let mut foot = ui.new_child(egui::UiBuilder::new().max_rect(below));
+        self.update_lines(&mut foot, look, commands);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(above));
         self.catalog_line(ui, look, known.is_empty(), commands);
         if let Some(plugin) = known.get(row) {
             state.selected.clone_from(&plugin.description.id);
             self.plugin_details(ui, look, plugin, pressed, commands);
         }
+    }
+
+    fn update_lines(&self, ui: &mut egui::Ui, look: &Look, commands: &mut Vec<Command>) {
+        let mut on = self.config.auto_update_plugins;
+        let name = self.i18n.text("prefs-auto-update-plugins");
+        if ui.checkbox(&mut on, name).changed() {
+            commands.push(Command::ToggleAutoUpdatePlugins);
+        }
+        ui.horizontal(|ui| {
+            if look.button(ui, &self.i18n.text("update-check")) {
+                commands.push(Command::UpdatePlugins);
+            }
+            if let Some((key, detail)) = self.plugins.update_message() {
+                let message = self.i18n.format(key, &[("detail", &detail)]);
+                ui.add(egui::Label::new(&message).truncate())
+                    .on_hover_text(&message);
+            }
+        });
     }
 
     /// What there is to say about the list.
@@ -190,10 +229,12 @@ impl App {
         let id = || description.id.clone();
         ui.horizontal(|ui| {
             if plugin.installed {
-                let mut on = !self.config.plugins_off.contains(&description.id);
-                let name = self.i18n.text("prefs-plugin-use");
-                if ui.checkbox(&mut on, name).changed() || pressed == Some(Key::Space) {
-                    commands.push(Command::TogglePlugin(id()));
+                if description.fits() {
+                    let mut on = !self.config.plugins_off.contains(&description.id);
+                    let name = self.i18n.text("prefs-plugin-use");
+                    if ui.checkbox(&mut on, name).changed() || pressed == Some(Key::Space) {
+                        commands.push(Command::TogglePlugin(id()));
+                    }
                 }
                 let remove = self.i18n.text("prefs-plugin-remove");
                 if look.button(ui, &remove) || pressed == Some(Key::Delete) {
