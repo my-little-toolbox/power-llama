@@ -171,7 +171,7 @@ a menu. GNOME needs an extension for these icons. On Wayland, the window cannot 
 The interface is in English and French. To translate it, `Add a language...`, in the preferences, opens a
 folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
 and choose the language there: again after each change. Texts that are missing stay in English. Please
-share your work in an issue, so that everyone gets it.
+share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
 
 ## Keys
 

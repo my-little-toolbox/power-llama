@@ -65,9 +65,9 @@ starting, and correct it in the same pull request when it is wrong.
 
 ## Translations
 
-Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). For a new language,
-copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
-languages have the same keys and variables. Users can also add languages in their data folder (`de.ftl`).
+Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). A test checks
+that they have the same keys and variables. The other languages are in
+[power-llama/i18n](https://github.com/power-llama/i18n), which checks its files against the English texts here. Users can also add languages in their data folder (`de.ftl`).
 Texts drawn on skins are not translated.
 
 ## Checks

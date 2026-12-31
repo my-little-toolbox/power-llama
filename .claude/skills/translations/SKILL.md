@@ -38,9 +38,17 @@ Remove the keys that nothing uses any more, in all languages.
 
 ## A language
 
-Copy `locales/en`, translate it, and add it to `LANGUAGES` (`src/i18n.rs`). Look at the windows with it: texts
-that are too long, and characters that the fonts lack (Japanese, Chinese). Say in the pull request who read
-it, or that nobody who speaks it did.
+The other languages are in [power-llama/i18n](https://github.com/power-llama/i18n), one file for each: its README
+says how to add one, and its `check.py` compares them with the English texts of `develop` here. Add them there,
+not to `LANGUAGES`.
 
-#158 to #161 move the translations to their own repository and only leave English here. Read them before
-working on how languages are loaded, and update this skill with them.
+Look at the windows with it: copy the file to `target/try/home/.local/share/power-llama/languages/`, and set
+`language` in the `config.toml` of `try-app`. Look for texts that are too long, and characters that the fonts lack:
+the font of skins has no Japanese nor Chinese, and leaves blanks in the title. Say in the pull request who read it, or
+that nobody who speaks it did.
+
+A change of the English texts here makes the check fail there, until its files follow: once it is merged into
+`develop`, open a pull request there too, in all the languages.
+
+French is in both places until #161: change both. #159 to #161 make the program download the languages, and only
+leave English here. Read them before working on how languages are loaded, and update this skill with them.
