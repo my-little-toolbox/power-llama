@@ -38,6 +38,7 @@ impl App {
     pub(super) fn take_plugins(&mut self) {
         self.read_scenes();
         self.check_source();
+        self.read_sound_effects();
         let mut plugins = self.plugins_in_use();
         plugins.retain(|plugin| plugin.description.kind == Kind::Formats);
         let files = Files::of(plugins.iter().map(|plugin| &plugin.description));

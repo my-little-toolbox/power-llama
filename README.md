@@ -195,6 +195,13 @@ once. Refused, a plugin is not offered again until the next launch.
 
 MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
 
+## Effects
+
+The [plugin](#plugins) `Sound effects` has a reverb, for the echoes of a room, and a compressor, to hear what is quiet without
+being deafened by the rest. The page `Effects` of the preferences, which is only there with such a plugin, applies them to all
+that plays, before the equalizer: the sound goes through them from the top of the list to the bottom. Changes are heard
+at once. An effect that fails, or for which this computer is too slow, is turned off.
+
 ## Plugins
 
 What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
@@ -205,7 +212,7 @@ made for another version of the program is shown, but cannot be installed. What 
 size and its SHA-256 are those of the list.
 
 A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
-window or giving it on the command line also installs it. The code of a plugin only reaches the file that it plays: neither
+window or giving it on the command line also installs it. The code of a plugin only reaches the file or the sound that it is given: neither
 the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
 `Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
 

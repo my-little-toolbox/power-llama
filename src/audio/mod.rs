@@ -3,6 +3,7 @@
 pub mod bank;
 mod chain;
 pub mod decoders;
+pub mod effects;
 pub mod equalizer;
 pub mod gain;
 mod ogg;
@@ -27,6 +28,7 @@ use rodio::{Decoder, Player, Source};
 
 use crate::playlist::formats::Item;
 use chain::{Chain, LONG_FADE, SHORT_FADE, Shared};
+use effects::{Effects, Running};
 use equalizer::Settings;
 use gain::{Gains, Levelled};
 use ogg::Ogg;
@@ -70,6 +72,8 @@ enum Command {
     Seek(u64, Duration),
     /// Identifier of the output. `None`: the default one.
     Output(Option<String>),
+    /// In this order.
+    Effects(Vec<effects::Wanted>),
     Quit,
 }
 
@@ -97,6 +101,8 @@ pub enum Event {
     /// The file was played to its end.
     Finished(u64),
     Failed(u64, String),
+    /// The sound goes on without it.
+    EffectStopped(effects::Stopped),
 }
 
 pub struct Engine {
@@ -135,6 +141,7 @@ impl Engine {
             output: Output::default(),
             current: None,
             opening: None,
+            effects: Effects::default(),
         };
         let thread = std::thread::Builder::new()
             .name("audio".to_owned())
@@ -215,6 +222,11 @@ impl Engine {
         Some(self.buffering.load(Relaxed)).filter(|percent| *percent != NOT_BUFFERING)
     }
 
+    /// Applied to what plays, and to what comes next.
+    pub fn set_effects(&self, effects: Vec<effects::Wanted>) {
+        self.send(Command::Effects(effects));
+    }
+
     pub fn latest_samples(&self, samples: &mut [[f32; 2]]) {
         self.shared.latest(samples);
     }
@@ -263,6 +275,7 @@ struct Worker {
     output: Output,
     current: Option<Playing>,
     opening: Option<Opening>,
+    effects: Effects,
 }
 
 /// A stream that connects.
@@ -293,6 +306,7 @@ struct Playing {
     /// See `Chain::stopping`.
     stopping: Arc<AtomicU32>,
     shared: Arc<Shared>,
+    effects: Running,
     /// Of a stream.
     stream: Option<Streaming>,
 }
@@ -371,6 +385,10 @@ impl Worker {
                     }
                 }
                 Ok(Command::Output(id)) => self.output.choose(id),
+                Ok(Command::Effects(wanted)) => {
+                    let running = self.current.as_mut().map(|playing| &mut playing.effects);
+                    self.effects.change(wanted, running);
+                }
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}
             }
@@ -449,6 +467,10 @@ impl Worker {
             return;
         };
         self.output.watch();
+        self.effects.watch(&mut playing.effects);
+        for stopped in self.effects.take_stopped() {
+            (self.send)((playing.session, Event::EffectStopped(stopped)));
+        }
         if playing.advance() {
             // Before the event: it is read with it.
             self.position.store(0, Relaxed);
@@ -490,7 +512,8 @@ impl Worker {
         let duration = track.total_duration();
         let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
-        let chain = Chain::new(queue, self.shared.clone());
+        let (rack, effects) = self.effects.add_to(queue);
+        let chain = Chain::new(rack, self.shared.clone());
         let stopping = chain.stopping();
         player.append(chain);
         Ok(Playing {
@@ -505,6 +528,7 @@ impl Worker {
             last: 0,
             stopping,
             shared: self.shared.clone(),
+            effects,
             stream: None,
         })
     }

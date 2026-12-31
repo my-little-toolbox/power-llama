@@ -22,6 +22,7 @@ mod search;
 mod shape;
 mod shortcuts;
 mod snap;
+mod sound_effects;
 mod source;
 mod splash;
 mod surface;
@@ -158,6 +159,8 @@ struct App {
     visuals: Option<visuals::Visuals>,
     /// The effects of that window. None: nothing tells that it exists.
     scenes: Vec<Scene>,
+    /// Those of the plugins, for the sound.
+    sound_effects: Vec<sound_effects::Known>,
     /// Of the closed windows, until OpenGL can free them.
     old_renderers: Vec<Renderer>,
 
@@ -277,6 +280,7 @@ impl App {
             visualizer: Visualizer::default(),
             visuals: None,
             scenes: Vec::new(),
+            sound_effects: Vec::new(),
             old_renderers: Vec::new(),
             active: Panel::Main,
             pressed: None,
@@ -613,6 +617,7 @@ impl App {
                 // The current entry was removed from the list while it played.
                 Event::Finished(_) if current.is_none() => self.ended(),
                 Event::Failed(id, error) if Some(id) == current => self.failed(&error),
+                Event::EffectStopped(stopped) => self.effect_stopped(&stopped),
                 _ => {}
             }
         }
@@ -659,6 +664,7 @@ impl App {
     fn read_texts(&mut self) {
         let code = self.config.language.as_deref();
         self.i18n = I18n::new(code, &self.folders.texts());
+        self.read_sound_effects();
     }
 
     /// Plays the playlist that the address of the current entry leads to, in its place.
