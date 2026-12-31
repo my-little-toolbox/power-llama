@@ -89,6 +89,7 @@ menu-title-scroll-loop = Scrolling
 menu-title-scroll-bounce = Bouncing
 menu-language = Language
 menu-language-system = System language
+menu-languages-folder = Add a language...
 menu-auto-update = Update automatically
 menu-check-updates = Check for updates...
 menu-about = About Power Llama...
@@ -189,6 +190,22 @@ presets-replace = Replace
 presets-load = Load
 presets-remove = Remove
 presets-remove-sure = Really remove?
+preset-flat = Flat
+preset-classical = Classical
+preset-club = Club
+preset-dance = Dance
+preset-full-bass = Full bass
+preset-full-bass-treble = Full bass & treble
+preset-full-treble = Full treble
+preset-headphones = Headphones
+preset-large-hall = Large hall
+preset-live = Live
+preset-party = Party
+preset-pop = Pop
+preset-reggae = Reggae
+preset-rock = Rock
+preset-soft = Soft
+preset-techno = Techno
 
 # Jump to time
 jump-title = Jump to time
@@ -307,9 +324,8 @@ info-not-valid = The date is like 1999 or 1999-12-31, and the track is a number
 
 # About and updates
 about-title = About Power Llama
-about-description = An audio player with classic skins.
+about-description = The music player you missed.
 about-disclaimer = Not affiliated with Winamp or its owners.
-splash-up-to-date = Up to date
 update-check = Check for updates
 update-checking = Checking for updates...
 update-up-to-date = This is the latest version.

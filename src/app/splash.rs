@@ -124,10 +124,10 @@ impl Splash {
     fn message(&self) -> String {
         let version = |key, version: &str| self.i18n.format(key, &[("version", version)]);
         match &self.state {
-            // Built from the sources, just updated, or updates are off: nothing is looked for.
-            State::Idle => MOTTO.to_owned(),
+            // Nothing to tell: up to date, or nothing is looked for (built from the sources, just
+            // updated, or updates are off).
+            State::Idle | State::UpToDate => MOTTO.to_owned(),
             State::Checking => self.i18n.text("update-checking"),
-            State::UpToDate => self.i18n.text("splash-up-to-date"),
             State::NoRelease => self.i18n.text("update-none"),
             State::Available(release) => version("update-available", &release.version),
             State::Downloading(new, percent) => {
@@ -174,7 +174,7 @@ impl Program {
             splash: Some(Splash {
                 picture: load(ctx, "splash", PICTURE),
                 logo: load(ctx, "logo", ICON),
-                i18n: I18n::new(config.language.as_deref()),
+                i18n: I18n::new(config.language.as_deref(), &folders.languages()),
                 state: updater.state(),
                 shown: None,
             }),

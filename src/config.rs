@@ -305,6 +305,11 @@ impl Folders {
         self.data.join("playlist.m3u8")
     }
 
+    /// The languages that the user adds.
+    pub fn languages(&self) -> PathBuf {
+        self.data.join("languages")
+    }
+
     pub fn bookmarks_file(&self) -> PathBuf {
         self.data.join("bookmarks.m3u8")
     }
