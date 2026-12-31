@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Written in the application by package.sh, with the version in the place of VERSION. No types of
-     files: macOS gives those to open in a way that the program does not listen to yet. -->
+<!-- Written in the application by package.sh, with the version in the place of VERSION. It tells
+     what plugins are, for their name and their icon, but not that the program opens them: macOS gives files in a
+     way that it does not listen to yet. -->
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
@@ -20,6 +21,28 @@
     <string>VERSION</string>
     <key>CFBundleVersion</key>
     <string>VERSION</string>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.my-little-toolbox.power-llama.plugin</string>
+            <key>UTTypeDescription</key>
+            <string>Power Llama plugin</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeIconFile</key>
+            <string>plugin.icns</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>llama</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.music</string>
     <key>LSMinimumSystemVersion</key>

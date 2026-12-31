@@ -288,12 +288,12 @@ impl Config {
 }
 
 /// A crash never leaves half a file.
-pub(crate) fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
     let part = path.with_extension("part");
-    fs::write(&part, text)?;
+    fs::write(&part, content)?;
     fs::rename(part, path)
 }
 
