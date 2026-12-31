@@ -78,6 +78,9 @@ jobs:
           path: packages
           merge-multiple: true
       - run: ./packaging/release.sh --notes "${GITHUB_REF_NAME#v}" >notes.md
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Power Llama $GITHUB_REF_NAME" --notes-file notes.md packages/*
+      # A beta must not become the latest release, which all the players install.
+      - run: |
+          case "$GITHUB_REF_NAME" in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "$GITHUB_REF_NAME" $kind --verify-tag --title "Power Llama $GITHUB_REF_NAME" --notes-file notes.md packages/*
         env:
           GH_TOKEN: ${{ github.token }}

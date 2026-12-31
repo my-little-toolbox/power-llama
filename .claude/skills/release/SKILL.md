@@ -8,6 +8,10 @@ description: Publishes a version of Power Llama - preparation, translations and 
 **A release reaches every installed player at its next launch, by itself.** It cannot be taken back. Each
 push, merge and tag below needs the agreement of the owner, for this version.
 
+A beta, `X.Y.Z-betaN`, follows the same steps, but only reaches the players that are already in a beta: the others stay
+on the latest stable version. It is then not the latest release of GitHub, its milestone stays open, and the website does
+not change.
+
 ## Before
 
 - The milestone has no open issue left, and no pull request waits, here nor in the repositories that go with it:
