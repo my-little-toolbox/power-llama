@@ -9,7 +9,6 @@ const MP3: &[u8] = include_bytes!("../../../tests/fixtures/sine.mp3");
 const AAC: &[u8] = include_bytes!("../../../tests/fixtures/sine.aac");
 const VORBIS: &[u8] = include_bytes!("../../../tests/fixtures/sine.ogg");
 const OPUS: &[u8] = include_bytes!("../../../tests/fixtures/sine.opus");
-const SPEEX: &[u8] = include_bytes!("../../../tests/fixtures/sine.spx");
 
 /// A server that gives `answers` one after the other, then no longer exists. Its address, and what it
 /// was asked.
@@ -108,9 +107,22 @@ fn knows_addresses() {
 
 #[test]
 fn plays_files() {
-    for file in [MP3, AAC, VORBIS, OPUS, SPEEX] {
+    for file in [MP3, AAC, VORBIS, OPUS] {
         let length = format!("Content-Length: {}", file.len());
         let (address, _) = serve(vec![answer("HTTP/1.1 200 OK", &[&length], file)]);
+        let (seconds, lost) = play(&address);
+        assert_seconds(seconds, 1.0);
+        assert!(!lost);
+    }
+}
+
+#[test]
+fn plays_formats_of_plugins() {
+    let _ = crate::audio::decoders::tests::install("decoder-stream");
+    for before in [0, 100] {
+        let file = crate::audio::decoders::tests::ogg_file(before);
+        let length = format!("Content-Length: {}", file.len());
+        let (address, _) = serve(vec![answer("HTTP/1.1 200 OK", &[&length], &file)]);
         let (seconds, lost) = play(&address);
         assert_seconds(seconds, 1.0);
         assert!(!lost);

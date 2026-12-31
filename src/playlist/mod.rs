@@ -358,6 +358,15 @@ impl Playlist {
             .collect()
     }
 
+    /// Asks again about files of which nothing is known.
+    pub fn read_again(&mut self, is_wanted: impl Fn(&Path) -> bool) {
+        for entry in &mut self.entries {
+            if entry.seconds.is_none() && is_wanted(&entry.path) {
+                entry.read = false;
+            }
+        }
+    }
+
     pub fn clear(&mut self) {
         self.retain(|_, _| false);
     }

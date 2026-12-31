@@ -1,8 +1,9 @@
 //! What decodes the packets.
 
 use opus_pure::{MAX_PACKET_SAMPLES, OpusDecoder, OpusMSDecoder, packet};
-use oxideav_speex::{SpeexHeader, SpeexStreamDecoder};
 use rodio::{ChannelCount, Sample, SampleRate};
+
+use crate::audio::decoders::{self, Packets};
 
 /// Opus is always decoded at this rate, which is also that of its times.
 const OPUS_RATE: u32 = 48000;
@@ -34,10 +35,8 @@ enum Decoder {
         gain: f32,
         order: Option<&'static [usize]>,
     },
-    Speex {
-        decoder: Box<SpeexStreamDecoder>,
-        header: Box<SpeexHeader>,
-    },
+    /// Of a plugin.
+    Other(Box<Packets>),
 }
 
 enum Opus {
@@ -51,11 +50,22 @@ impl Codec {
     pub fn new(header: &[u8]) -> Option<Result<Self, String>> {
         if header.starts_with(b"OpusHead") {
             Some(Self::opus(header))
-        } else if header.starts_with(b"Speex   ") {
-            Some(Self::speex(header))
         } else {
-            None
+            Some(decoders::packets(header)?.map(|packets| Self {
+                channels: packets.channels,
+                rate: packets.rate,
+                decoder: Decoder::Other(Box::new(packets)),
+            }))
         }
+    }
+
+    pub fn knows(header: &[u8]) -> bool {
+        header.starts_with(b"OpusHead") || decoders::knows_packets(header)
+    }
+
+    /// It may take long: not for the thread of the sound.
+    pub fn is_of_plugin(&self) -> bool {
+        matches!(self.decoder, Decoder::Other(_))
     }
 
     /// RFC 7845, section 5.1.
@@ -102,29 +112,11 @@ impl Codec {
         })
     }
 
-    fn speex(header: &[u8]) -> Result<Self, String> {
-        let header = SpeexHeader::parse(header).map_err(|e| e.to_string())?;
-        let decoder = SpeexStreamDecoder::for_header(&header).map_err(|e| e.to_string())?;
-        let channels = if header.nb_channels == 2 { 2 } else { 1 };
-        // Usually the rate of the decoder, but the file has the last word.
-        let rate = SampleRate::new(header.rate)
-            .or(SampleRate::new(decoder.output_rate_hz()))
-            .ok_or("no sample rate")?;
-        Ok(Self {
-            decoder: Decoder::Speex {
-                decoder: Box::new(decoder),
-                header: Box::new(header),
-            },
-            channels: ChannelCount::new(channels).unwrap(),
-            rate,
-        })
-    }
-
     /// Packets between the one given to `new` and the sound, such as the tags.
     pub fn headers(&self) -> usize {
         match &self.decoder {
             Decoder::Opus { .. } => 1,
-            Decoder::Speex { header, .. } => 1 + header.extra_headers.min(16) as usize,
+            Decoder::Other(packets) => packets.headers,
         }
     }
 
@@ -132,7 +124,7 @@ impl Codec {
     pub fn skipped(&self) -> i64 {
         match &self.decoder {
             Decoder::Opus { skipped, .. } => (*skipped).into(),
-            Decoder::Speex { .. } => 0,
+            Decoder::Other(_) => 0,
         }
     }
 
@@ -140,9 +132,7 @@ impl Codec {
     pub fn duration(&self, data: &[u8]) -> i64 {
         let frames = match &self.decoder {
             Decoder::Opus { .. } => packet::samples(data, OPUS_RATE as i32).unwrap_or(0),
-            Decoder::Speex { decoder, header } => {
-                decoder.frame_samples() * header.frames_per_packet.clamp(1, 64) as usize
-            }
+            Decoder::Other(packets) => packets.frames as usize,
         };
         frames as i64
     }
@@ -155,11 +145,7 @@ impl Codec {
                     Opus::Surround(decoder) => decoder.reset_state(),
                 };
             }
-            Decoder::Speex { decoder, header } => {
-                if let Ok(new) = SpeexStreamDecoder::for_header(header) {
-                    **decoder = new;
-                }
-            }
+            Decoder::Other(packets) => packets.reset(),
         }
     }
 
@@ -191,15 +177,9 @@ impl Codec {
                 }
                 frames.is_ok()
             }
-            Decoder::Speex { decoder, .. } => {
-                let samples = if channels == 2 {
-                    decoder.decode_packet_stereo_i16(packet)
-                } else {
-                    decoder.decode_packet_pcm_i16(packet)
-                };
-                let samples = samples.unwrap_or_default();
-                block.extend(samples.iter().map(|&s| f32::from(s) / 32768.0));
-                !samples.is_empty()
+            Decoder::Other(packets) => {
+                packets.decode(packet, block);
+                !block.is_empty()
             }
         };
         if !decoded {

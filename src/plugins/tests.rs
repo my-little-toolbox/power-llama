@@ -31,11 +31,19 @@ fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
 }
 
 fn plugin(description: &Value) -> Vec<u8> {
-    let text = description.to_string();
-    pack(&[("plugin.json", text.as_bytes()), ("sound.bin", b"llama")])
+    plugin_with(description, b"(module)")
 }
 
-fn folder(name: &str) -> PathBuf {
+pub fn plugin_with(description: &Value, code: &[u8]) -> Vec<u8> {
+    let text = description.to_string();
+    pack(&[
+        ("plugin.json", text.as_bytes()),
+        ("decoder.wasm", code),
+        ("sound.bin", b"llama"),
+    ])
+}
+
+pub fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("power-llama-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).unwrap();

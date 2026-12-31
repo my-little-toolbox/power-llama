@@ -17,6 +17,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   line.
 - The effects of the visualization window are the first plugin. Without it, nothing shows this window. The
   visualizers of the skins do not change.
+- Modules (MOD, S3M, XM, IT), MIDI and Speex are plugins too. When a file needs one, a window offers to download it, and the
+  file plays at once: one question for a whole playlist. The page of the MIDI sound bank comes with its plugin.
+- The file dialogs, and the files that the system opens with the program, follow the plugins that are installed.
 
 ## [0.9.1] - 2026-12-31
 

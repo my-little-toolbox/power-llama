@@ -11,6 +11,7 @@ mod fonts;
 mod info;
 mod input;
 mod menu;
+mod offer;
 mod plugin_page;
 mod pointer;
 mod preferences;
@@ -30,6 +31,7 @@ mod view;
 mod visuals;
 mod window;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -37,7 +39,7 @@ use eframe::egui;
 
 use crate::audio::presets::{Library, Preset};
 use crate::audio::stream::{self, is_address};
-use crate::audio::{Engine, Event, Next, midi};
+use crate::audio::{Engine, Event, Next, bank, decoders};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
@@ -225,6 +227,12 @@ struct App {
     seen_update: update::State,
     translations: Translations,
     plugins: Plugins,
+    /// What the plugins in use play. `None`: not yet known.
+    files: Option<plugins::Files>,
+    /// The plugin that would play a file.
+    offer: Option<offer::Offer>,
+    /// Plugins that the user did not want since the program started.
+    declined: BTreeSet<String>,
     /// The user was told about the plugins that no longer fit.
     unfit_told: bool,
 }
@@ -243,7 +251,7 @@ impl App {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
-        midi::choose_bank(config.sound_bank.clone());
+        bank::choose(config.sound_bank.clone());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -296,6 +304,9 @@ impl App {
             jump: None,
             editor: None,
             address: None,
+            files: None,
+            offer: None,
+            declined: BTreeSet::new(),
             search: None,
             radios: None,
             browser: None,
@@ -328,20 +339,11 @@ impl App {
             Ok(bookmarks) => app.bookmarks = bookmarks,
             Err(_) => app.show(app.i18n.text("display-cannot-read")),
         }
-        app.read_scenes();
+        app.take_plugins();
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine
             .set_output(output.map(|output| output.id.clone()));
-        if let Some(program) = &app.updater.program
-            && let Err(e) = crate::desktop::register(program)
-        {
-            let error = e.to_string();
-            app.show(
-                app.i18n
-                    .format("display-cannot-register", &[("error", &error)]),
-            );
-        }
         if let Some(path) = app.config.skin.clone()
             && let Err(e) = Skin::load(&path).map(|skin| app.set_skin(skin))
         {
@@ -643,8 +645,9 @@ impl App {
             self.read_texts();
         }
         if self.plugins.take_changed() {
-            self.read_scenes();
+            self.take_plugins();
         }
+        self.follow_offer();
         self.tell_unfit();
     }
 
@@ -675,12 +678,12 @@ impl App {
 
     /// The song that plays goes on with this sound bank.
     fn set_bank(&mut self, path: Option<PathBuf>) {
-        midi::choose_bank(path.clone());
+        bank::choose(path.clone());
         self.config.sound_bank = path;
         if self.playback == Playback::Playing
             && !self.fading
             && let Some(entry) = self.playlist.current()
-            && midi::is_midi(&entry.path)
+            && decoders::plays_with_a_bank(&entry.path)
         {
             let position = self.engine.position();
             self.engine.play(entry.id, &entry.path);
@@ -690,12 +693,18 @@ impl App {
     }
 
     fn failed(&mut self, error: &str) {
+        if !self.offer_plugin(error) {
+            self.cannot_play(error);
+        }
+    }
+
+    fn cannot_play(&mut self, error: &str) {
         let no_bank = self.i18n.text("display-no-bank");
         let lost = self.i18n.text("display-lost");
         let empty = self.i18n.text("display-empty-list");
         let hls = self.i18n.text("display-hls");
         let error = match error {
-            midi::NO_BANK => &no_bank,
+            bank::NONE => &no_bank,
             stream::LOST => &lost,
             stream::EMPTY => &empty,
             stream::HLS => &hls,

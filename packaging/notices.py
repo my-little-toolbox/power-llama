@@ -41,7 +41,7 @@ SUPPLEMENTS = {
     "https://github.com/aclysma/profiling": "profiling",
     "https://github.com/SSheldon/malloc_buf": "malloc_buf",
     "https://github.com/pdeljanov/Symphonia": "symphonia",
-    "https://github.com/sinshu/rustysynth": "rustysynth",
+    "https://github.com/bytecodealliance/wasmtime": "wasmtime",
     # They leave the choice between the MIT license and this one, whose text is always the same.
     "https://github.com/projectfluent/fluent-langneg-rs": "apache-2.0",
     "https://github.com/rustaudio/sample": "apache-2.0",
@@ -56,6 +56,9 @@ EXTRAS = {
         (None, "fonts/Hack-Regular.txt"),
         (None, "fonts/UFL.txt"),
     ],
+    # From the repository of wasmtime, which they do not name.
+    "cranelift-assembler-x64": [(TEXTS, "wasmtime/LICENSE")],
+    "wasmtime-internal-core": [(TEXTS, "wasmtime/LICENSE")],
     # The only protocol of this crate that winit uses. It is under the LGPL, unlike the crate.
     "wayland-protocols-plasma": [(None, "plasma-wayland-protocols/src/protocols/blur.xml")],
 }
