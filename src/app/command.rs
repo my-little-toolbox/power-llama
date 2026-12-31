@@ -363,7 +363,7 @@ impl App {
             }
             Command::ToggleAttached => self.toggle_attached(),
             Command::Minimize => self.minimize(ctx),
-            Command::Raise => super::remote::raise(ctx),
+            Command::Raise => self.raise(ctx),
             Command::SetSkin(None) => {
                 self.config.skin = None;
                 self.set_skin(Skin::builtin());

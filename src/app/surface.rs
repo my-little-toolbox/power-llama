@@ -223,7 +223,7 @@ impl App {
         main.get_or_insert_with(|| State::new(None));
         self.show_surface(ui, Panel::Main);
 
-        let minimized = ctx.input(|input| input.viewport().minimized == Some(true));
+        let minimized = self.is_minimized(&ctx);
         for panel in [Panel::Equalizer, Panel::Playlist] {
             let separate = !self.config.is_attached() && is_visible(&self.config, panel);
             if separate && !minimized {

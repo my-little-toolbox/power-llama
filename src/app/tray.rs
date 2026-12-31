@@ -43,7 +43,7 @@ impl App {
                 }
                 // Nothing else could show it again.
                 if self.out_of_taskbar {
-                    super::remote::raise(ctx);
+                    self.raise(ctx);
                 }
             }
         }
@@ -82,21 +82,29 @@ impl App {
     }
 
     pub(super) fn show_or_hide(&mut self, ctx: &egui::Context) {
-        let minimized = ctx.input_for(ViewportId::ROOT, |input| input.viewport().minimized);
-        if minimized == Some(true) {
-            super::remote::raise(ctx);
+        if self.is_minimized(ctx) {
+            self.raise(ctx);
         } else {
             self.minimize(ctx);
         }
     }
 
-    pub(super) fn minimize(&self, ctx: &egui::Context) {
-        let send = |command| ctx.send_viewport_cmd_to(ViewportId::ROOT, command);
-        send(ViewportCommand::Minimized(true));
-        // Elsewhere, a window that is not in the taskbar leaves its title on the desktop.
-        if self.out_of_taskbar && cfg!(not(target_os = "linux")) {
-            send(ViewportCommand::Visible(false));
-        }
+    /// Or hidden.
+    pub(super) fn is_minimized(&self, ctx: &egui::Context) -> bool {
+        let minimized = ctx.input_for(ViewportId::ROOT, |input| input.viewport().minimized);
+        self.hidden || minimized == Some(true)
+    }
+
+    pub(super) fn minimize(&mut self, ctx: &egui::Context) {
+        // Out of the taskbar, a minimized window leaves its title on the desktop of Windows, and its
+        // picture in the Dock of macOS.
+        self.hidden = self.out_of_taskbar && cfg!(not(target_os = "linux"));
+        let command = if self.hidden {
+            ViewportCommand::Visible(false)
+        } else {
+            ViewportCommand::Minimized(true)
+        };
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, command);
     }
 
     /// The window only leaves the taskbar for an icon that can be seen.

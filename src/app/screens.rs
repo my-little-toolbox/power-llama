@@ -129,7 +129,7 @@ impl App {
             self.watch.cause = Some(cause);
             self.watch.due = Some(Instant::now() + PATIENCE);
         }
-        let minimized = ctx.input(|input| input.viewport().minimized == Some(true));
+        let minimized = self.is_minimized(ctx);
         let busy = self.drag.is_some() || self.pressed.is_some() || minimized;
         let due = self.watch.due.is_some_and(|due| Instant::now() >= due);
         if due && !busy {
