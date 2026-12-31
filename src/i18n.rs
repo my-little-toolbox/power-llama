@@ -1,7 +1,7 @@
 //! Texts of the interface, in the Fluent files of `locales/`.
 //!
-//! To add a language: copy `locales/en` to a folder named after its code, translate it, and add
-//! it to `LANGUAGES`. The tests tell what is missing.
+//! English is the source of all the translations. Those of the other languages than French are in
+//! <https://github.com/power-llama/i18n>, which checks them against it.
 //!
 //! A folder of the user can have others, each one in a file: `de.ftl`. They need no new program, and
 //! also replace the texts of the languages that are here.
