@@ -22,9 +22,12 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - no media library, nor plugins;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
-- only Linux is built and tested. The code targets Windows and macOS, but was never run there.
+- the program for Windows is recent, and little used yet. The code targets macOS, but nothing is published
+  for it.
 
 ## Install
+
+### Linux
 
 Download the AppImage from the
 [releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
@@ -44,6 +47,15 @@ The menu follows it when it is moved, once it is started from its new place. It 
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
+
+### Windows
+
+Download `power-llama-X.Y.Z-windows-x86_64.exe` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases), and put it in a folder that you can
+write to: it is the whole program, and it updates itself like the AppImage. It is not signed: the first
+time, Windows asks to confirm, under "More info". It needs a graphics driver with OpenGL.
+
+Its settings, playlist and skins are in `%APPDATA%\power-llama`.
 
 ## Skins
 

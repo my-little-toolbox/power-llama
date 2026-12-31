@@ -1,4 +1,4 @@
-# A tag vX.Y.Z, made by packaging/release.sh, builds the AppImages and publishes them in a GitHub
+# A tag vX.Y.Z, made by packaging/release.sh, builds the packages and publishes them in a GitHub
 # release. That is where the program looks for its updates (src/update/).
 name: Release
 
@@ -31,8 +31,25 @@ jobs:
           path: target/package/*.AppImage
           if-no-files-found: error
 
-  release:
+  windows:
+    # After it checked the tag.
     needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update Rust
+        shell: bash
+        run: rustup update stable --no-self-update && rustup default stable
+      - run: ./packaging/windows/package.sh
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-windows-x86_64
+          path: target/package/*
+          if-no-files-found: error
+
+  release:
+    needs: [package, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
