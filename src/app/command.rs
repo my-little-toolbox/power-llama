@@ -176,6 +176,8 @@ pub enum Command {
     ConfigureShortcuts,
 
     ToggleAutoUpdate,
+    ToggleAutoUpdateTranslations,
+    CheckTranslations,
     CheckUpdates,
     InstallUpdate(Release),
     OpenPage(String),
@@ -382,7 +384,8 @@ impl App {
                 }
             }
             Command::SetLanguage(code) => {
-                self.translations.need(code.as_deref());
+                let update = self.config.auto_update_translations;
+                self.translations.need(code.as_deref(), update);
                 self.translations.list();
                 self.config.language = code;
                 self.read_texts();
@@ -410,6 +413,12 @@ impl App {
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
+            Command::ToggleAutoUpdateTranslations => {
+                self.config.auto_update_translations ^= true;
+            }
+            Command::CheckTranslations => {
+                self.translations.check(self.config.language.as_deref());
+            }
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
                 self.updater.check(false);

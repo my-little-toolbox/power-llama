@@ -44,7 +44,9 @@ says how to add one, and its `check.py` compares them with the English texts of 
 not to `LANGUAGES`.
 
 The program downloads the language that it needs (`src/translations.rs`) from the branch `main` there, and keeps
-it in `translations`, next to the folder `languages` of the user, whose files win. `closest` (`src/i18n.rs`)
+it in `translations`, next to the folder `languages` of the user, whose files win. A file whose SHA-256 is not that of
+the list is replaced at the next launch, in all the versions after 0.9.1: a text there may be older or newer than
+the program, and a key must keep its meaning and its variables. `closest` (`src/i18n.rs`)
 chooses the file for a system, never in another script.
 
 Look at the windows with it: copy the file to `target/try/home/.local/share/power-llama/languages/`, and set
@@ -55,5 +57,4 @@ that nobody who speaks it did.
 A change of the English texts here makes the check fail there, until its files follow: once it is merged into
 `develop`, open a pull request there too, in all the languages.
 
-French is in both places until #161: change both. #160 updates the languages that are
-already there, and #161 only leaves English here: update this skill with them.
+French is in both places until #161: change both. #161 only leaves English here: update this skill with them.
