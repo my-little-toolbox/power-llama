@@ -72,6 +72,7 @@ impl Colors {
 pub enum Page {
     Main,
     Playback,
+    Bookmarks,
     Skins,
     Visualizer,
     /// Speeds of the visualizer.
@@ -215,6 +216,7 @@ impl App {
                     ),
                     Separator,
                     Submenu(text("menu-playback"), Page::Playback),
+                    Submenu(text("menu-bookmarks"), Page::Bookmarks),
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
                     Submenu(text("menu-output"), Page::Output),
@@ -254,6 +256,18 @@ impl App {
                 Action(text("menu-first"), Command::First),
                 Action(text("menu-last"), Command::Last),
             ],
+            Page::Bookmarks => {
+                let mut items = vec![
+                    Action(text("menu-bookmark-add"), Command::AddBookmarks),
+                    Action(text("menu-bookmarks-edit"), Command::ShowBookmarks),
+                    Separator,
+                ];
+                items.extend(self.bookmarks.entries().iter().map(|entry| {
+                    let command = Command::OpenBookmark(entry.path.clone());
+                    Action(entry.title.clone(), command)
+                }));
+                items
+            }
             Page::Skins => {
                 let mut items = vec![
                     Action(text("menu-skin-load"), Command::Ask(Request::LoadSkin)),

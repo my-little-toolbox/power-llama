@@ -27,6 +27,9 @@ menu-search = Jump to file...
 menu-jump = Jump to time...
 menu-first = Start of the playlist
 menu-last = End of the playlist
+menu-bookmarks = Bookmarks
+menu-bookmark-add = Add to the bookmarks
+menu-bookmarks-edit = Edit the bookmarks...
 menu-skins = Skins
 menu-skin-default = Default skin
 menu-skin-load = Load skin...
@@ -149,6 +152,10 @@ display-cannot-play = Cannot play { $file }: { $error }
 display-no-bank = MIDI needs a sound bank: choose a .sf2 file in the menu
 display-cannot-load-skin = Cannot load the skin: { $error }
 display-cannot-save = Cannot save: { $error }
+display-bookmarked = Bookmark added: { $name }
+display-bookmarked-before = Already in the bookmarks
+display-bookmarks-added = { $count } bookmarks added
+display-no-bookmark = Nothing to add to the bookmarks
 display-cannot-register = Cannot add to the applications menu: { $error }
 display-cannot-read = Cannot read the file
 display-no-undo = Nothing to undo in the playlist
@@ -265,6 +272,14 @@ html-summary = { $count ->
     [one] { $count } file
    *[other] { $count } files
 }, { $duration }
+
+# Bookmarks
+bookmarks-title = Bookmarks
+bookmarks-name = Name
+bookmarks-play = Play
+bookmarks-add = Add to the playlist
+bookmarks-remove = Remove
+bookmarks-none = No bookmark yet: Alt+I adds what plays.
 
 # File info
 info-title = File info

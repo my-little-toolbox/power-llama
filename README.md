@@ -88,6 +88,12 @@ cargo run --example export_skin -- my-skin
 what is searched and which radio plays from this window, and nothing while the window is closed. Radios
 that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
 
+## Bookmarks
+
+`Alt+I` keeps what plays, file or address, or the selected lines when the playlist is active. The menu plays
+them. `Ctrl+Alt+I` opens their window, which names, removes and orders them (`Alt+↑` `Alt+↓`). They are in
+`bookmarks.m3u8`, in the data folder, which other players can read.
+
 ## Visualizations
 
 `Ctrl+Shift+K`, or the menu, opens a window with effects that follow the music and fade into one another.
@@ -118,7 +124,7 @@ The other keys are those of the main window.
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 | `Ctrl+L` | play an address (add it, in the playlist) | `Ctrl+Shift+K` | visualization window |
-| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | | |
+| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
 
 ## Development
 

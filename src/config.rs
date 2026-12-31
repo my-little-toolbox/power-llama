@@ -305,6 +305,10 @@ impl Folders {
         self.data.join("playlist.m3u8")
     }
 
+    pub fn bookmarks_file(&self) -> PathBuf {
+        self.data.join("bookmarks.m3u8")
+    }
+
     /// The presets of the equalizer.
     pub fn presets_file(&self) -> PathBuf {
         self.config.join("presets.toml")

@@ -11,6 +11,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   those of Windows and macOS.
 - A double click on a skin (`.wsz`) in the file manager loads it. Windows is told about the audio files,
   playlists and skins that the program opens too.
+- Bookmarks for files and addresses: `Alt+I` adds what plays, or the selected lines of the playlist. They are
+  in the menu, and `Ctrl+Alt+I` opens a window to name, order and remove them.
+- The llama has something to say on the splash screen, when no update is looked for.
 
 ## [0.7.4] - 2026-12-31
 

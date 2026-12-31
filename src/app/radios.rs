@@ -221,6 +221,11 @@ impl App {
             title: Some(radio.name),
             seconds: None,
         };
+        self.open_item(item, plays);
+    }
+
+    /// The same, with something that has a name.
+    pub(super) fn open_item(&mut self, item: Item, plays: bool) {
         let id = self.playlist.edit(|list| {
             if plays {
                 list.clear();

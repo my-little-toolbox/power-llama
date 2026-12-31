@@ -1,5 +1,6 @@
 //! The application: its state, and what each command does.
 
+mod bookmarks;
 mod browser;
 mod command;
 mod cursors;
@@ -37,6 +38,7 @@ use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
 use crate::media::Controls;
+use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
@@ -190,6 +192,8 @@ struct App {
     search: Option<search::Search>,
     radios: Option<radios::Radios>,
     browser: Option<browser::Browser>,
+    bookmarks: Bookmarks,
+    bookmark_window: Option<bookmarks::List>,
     preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
     instance: Instance,
@@ -266,6 +270,8 @@ impl App {
             search: None,
             radios: None,
             browser: None,
+            bookmarks: Bookmarks::default(),
+            bookmark_window: None,
             preset_window: None,
             dialogs: Dialogs::new(wake()),
             instance,
@@ -279,6 +285,10 @@ impl App {
         app.visualizer.options = app.config.visualizer_options;
         app.fonts.request(None);
         app.load_presets();
+        match Bookmarks::load(&app.folders.bookmarks_file()) {
+            Ok(bookmarks) => app.bookmarks = bookmarks,
+            Err(_) => app.show(app.i18n.text("display-cannot-read")),
+        }
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine

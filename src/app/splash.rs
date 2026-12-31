@@ -28,6 +28,9 @@ pub const ABOUT_SIZE: Vec2 = Vec2::new(320.0, 180.0);
 const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
 pub const ABOUT_PICTURE: &[u8] = include_bytes!("../../assets/about.jpg");
 
+/// What the llama says, in English in all languages.
+const MOTTO: &str = "Don't even try to whip my ass!";
+
 const DARK_GRAY: Color32 = Color32::from_rgb(0x26, 0x26, 0x28);
 /// That of the logo.
 const ORANGE: Color32 = Color32::from_rgb(0xff, 0xb4, 0x32);
@@ -122,7 +125,7 @@ impl Splash {
         let version = |key, version: &str| self.i18n.format(key, &[("version", version)]);
         match &self.state {
             // Built from the sources, just updated, or updates are off: nothing is looked for.
-            State::Idle => self.i18n.text("about-description"),
+            State::Idle => MOTTO.to_owned(),
             State::Checking => self.i18n.text("update-checking"),
             State::UpToDate => self.i18n.text("splash-up-to-date"),
             State::NoRelease => self.i18n.text("update-none"),

@@ -27,6 +27,9 @@ menu-search = Aller à un fichier...
 menu-jump = Aller à un temps...
 menu-first = Début de la liste
 menu-last = Fin de la liste
+menu-bookmarks = Signets
+menu-bookmark-add = Ajouter aux signets
+menu-bookmarks-edit = Modifier les signets...
 menu-skins = Thèmes
 menu-skin-default = Thème par défaut
 menu-skin-load = Charger un thème...
@@ -149,6 +152,10 @@ display-cannot-play = Lecture impossible de { $file } : { $error }
 display-no-bank = le MIDI a besoin d'une banque de sons : choisissez un fichier .sf2 dans le menu
 display-cannot-load-skin = Thème illisible : { $error }
 display-cannot-save = Enregistrement impossible : { $error }
+display-bookmarked = Signet ajouté : { $name }
+display-bookmarked-before = Déjà dans les signets
+display-bookmarks-added = { $count } signets ajoutés
+display-no-bookmark = Rien à ajouter aux signets
 display-cannot-register = Ajout au menu des applications impossible : { $error }
 display-cannot-read = Fichier illisible
 display-no-undo = Rien à annuler dans la liste
@@ -265,6 +272,14 @@ html-summary = { $count ->
     [one] { $count } fichier
    *[other] { $count } fichiers
 }, { $duration }
+
+# Signets
+bookmarks-title = Signets
+bookmarks-name = Nom
+bookmarks-play = Lire
+bookmarks-add = Ajouter à la liste
+bookmarks-remove = Retirer
+bookmarks-none = Aucun signet : Alt+I ajoute ce qui est lu.
 
 # File info
 info-title = Informations sur le fichier
