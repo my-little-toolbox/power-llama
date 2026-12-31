@@ -89,7 +89,7 @@ To see the interface without disturbing the desktop: `.claude/skills/try-app/try
 
 ## Versions
 
-`X.Y.Z` (Semantic Versioning), in `Cargo.toml`. Changes are written in the `[Unreleased]` section
+`X.Y.Z` (Semantic Versioning), or `X.Y.Z-betaN`, in `Cargo.toml`. Changes are written in the `[Unreleased]` section
 of `CHANGELOG.md`.
 
 `master` holds the published versions and `develop` the next one. Both only change through pull

@@ -21,7 +21,11 @@ Users do not see an interface for programs, but they have habits and files. From
 Look at all of `[Unreleased]`: the highest one wins. Before 1.0.0, the number of the milestone decides.
 Propose the number and why; the owner chooses.
 
-No `-beta` nor `-rc`: `release.sh` only takes `X.Y.Z`, and every release is offered to all players.
+Before an important version, betas: `X.Y.Z-beta1` to `-beta9`, when the owner asks for them. They are prereleases on
+GitHub: only players in a beta install the next one, then the final version. No `-rc`.
+
+The final version takes back what its betas said: gather their sections in a single `## [X.Y.Z]`, as most people never
+saw them.
 
 ## CHANGELOG.md
 

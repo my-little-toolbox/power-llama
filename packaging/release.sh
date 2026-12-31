@@ -5,6 +5,8 @@
 #   packaging/release.sh X.Y.Z          on develop: commits the version on a branch release-X.Y.Z
 #   packaging/release.sh --tag X.Y.Z    tags origin/master, once that branch is merged there
 #   packaging/release.sh --notes X.Y.Z  prints what CHANGELOG.md says about it
+#
+# A beta is X.Y.Z-betaN, from 1 to 9: beta10 would come before beta2 for the program. Only the players in a beta get it.
 set -eu
 cd "$(dirname -- "$0")/.."
 
@@ -33,7 +35,7 @@ fi
 action=prepare
 if [ "${1-}" = --tag ]; then action=tag; shift; fi
 version=${1-}
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--tag | --notes] X.Y.Z"
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta[1-9])?$' || fail "Usage: $0 [--tag | --notes] X.Y.Z[-betaN]"
 git fetch --quiet --tags origin
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then fail "v$version exists."; fi
 

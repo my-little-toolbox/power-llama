@@ -20,7 +20,8 @@ rm -rf "$work"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" target/package
 
 cp target/release/power-llama "$app/Contents/MacOS/power-llama"
-sed "s/<string>VERSION</<string>$version</" packaging/macos/Info.plist >"$app/Contents/Info.plist"
+# macOS only takes numbers.
+sed "s/<string>VERSION</<string>${version%%-*}</" packaging/macos/Info.plist >"$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 
 icons=$work/power-llama.iconset

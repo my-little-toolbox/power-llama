@@ -12,7 +12,7 @@ code that decides is that of the version already installed**, not the new one.
 
 1. The splash screen (`src/app/splash.rs`) starts `Updater::check`. The player starts after 10 seconds without
    news.
-2. `release.rs` asks GitHub for the latest release, compares the versions, and takes the file called
+2. `release.rs` asks GitHub for the latest release, or for the newest of all when it is a beta, compares the versions, and takes the file called
    `package_name`, only if its address starts with that of the API of the repository, and if GitHub gives its
    SHA-256.
 3. `install.rs` receives it in memory, checks size and SHA-256, writes it next to the program, and renames it:

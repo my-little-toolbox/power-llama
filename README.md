@@ -49,7 +49,8 @@ Linux does not ask for a signature: this command, which allows the file to run, 
 it too, in the properties of the file, under the permissions.
 
 It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
-replaces its own file, and restarts in the new version. The menu turns this off.
+replaces its own file, and restarts in the new version. The menu turns this off. Betas are only for those who download
+one: it then updates itself to the next beta, and to the final version.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
 programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
