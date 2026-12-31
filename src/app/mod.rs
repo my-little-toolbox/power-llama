@@ -708,7 +708,6 @@ impl App {
             window.shaped = None;
         }
         self.controls = None;
-        self.update_visuals_skin();
     }
 
     fn load_skin(&mut self, path: &Path) {

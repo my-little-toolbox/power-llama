@@ -62,7 +62,7 @@ impl App {
         let mut paste = Paste::new(ctx);
         let (mut play, mut queue) = (false, false);
         let mut window = std::mem::take(&mut search.window);
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| {
+        let open = window::show(ctx, &look, &mut window, frame, |ui| {
             paste.give(ui);
             // Before the field, which has another use for some of these keys.
             let count = search.found.len();

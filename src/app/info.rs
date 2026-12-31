@@ -194,7 +194,7 @@ impl App {
         let mut paste = Paste::new(ctx);
         let mut window = std::mem::take(&mut info.window);
         let mut save = false;
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| {
+        let open = window::show(ctx, &look, &mut window, frame, |ui| {
             paste.give(ui);
             let Some(entry) = self.playlist.entry(info.id) else {
                 ui.label(self.i18n.text("info-none"));
