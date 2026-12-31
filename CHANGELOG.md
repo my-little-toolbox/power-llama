@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - An AppImage for Linux on ARM (aarch64), which updates itself like the other one.
 - Windows: the program is built, tested and published as a single `.exe`, with its icon, which updates
   itself. It is not signed yet: Windows warns before it runs it for the first time.
+- macOS: an application for Macs with an ARM or an Intel processor, which updates itself as a whole. It is
+  not signed by a developer known to Apple yet: macOS asks to allow it before it runs for the first time.
 
 ## [0.7.4] - 2026-12-31
 

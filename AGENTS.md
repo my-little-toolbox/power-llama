@@ -64,5 +64,5 @@ requests; work goes to `develop`. To publish, on an up-to-date `develop`:
 4. Merge the same branch into `develop` too, with a second pull request.
 
 The tag starts `release.yml`, which publishes the packages. The running programs look for
-`power-llama-X.Y.Z-linux-<arch>.AppImage`, or `-windows-<arch>.exe`, in the latest release: never rename
-the packages without changing `package_name` (`src/update/install.rs`).
+`power-llama-X.Y.Z-linux-<arch>.AppImage`, `-windows-<arch>.exe` or `-macos-<arch>.zip` in the latest
+release: never rename the packages without changing `package_name` (`src/update/install.rs`).

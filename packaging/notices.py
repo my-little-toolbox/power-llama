@@ -32,6 +32,8 @@ OWN = "https://github.com/my-little-toolbox/"
 SUPPLEMENTS = {
     "https://github.com/AccessKit/accesskit": "accesskit",
     "https://github.com/DoumanAsh/clipboard-win": "clipboard-win",
+    # Its repository has none either: the text of the MIT license, that it declares, with its author.
+    "http://github.com/SSheldon/rust-dispatch": "dispatch",
     "https://github.com/emilk/egui": "egui",
     "https://github.com/madsmtm/objc2": "objc2",
     "https://github.com/aclysma/profiling": "profiling",

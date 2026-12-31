@@ -22,8 +22,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - no media library, nor plugins;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
-- the program for Windows is recent, and little used yet. The code targets macOS, but nothing is published
-  for it.
+- the programs for Windows and macOS are recent, and little used yet;
+- on macOS, audio files do not open from the Finder: drop them on the window, or use the menu.
 
 ## Install
 
@@ -56,6 +56,16 @@ write to: it is the whole program, and it updates itself like the AppImage. It i
 time, Windows asks to confirm, under "More info". It needs a graphics driver with OpenGL.
 
 Its settings, playlist and skins are in `%APPDATA%\power-llama`.
+
+### macOS
+
+Download `power-llama-X.Y.Z-macos-aarch64.zip` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases) (`x86_64` for Macs with an Intel
+processor), open it, and move `Power Llama` to the Applications folder: it only updates itself once it was
+moved. It is not signed by a developer known to Apple: the first time, macOS refuses to open it, until it is
+allowed in System Settings, Privacy & Security.
+
+Its settings, playlist and skins are in `~/Library/Application Support/power-llama`.
 
 ## Skins
 
