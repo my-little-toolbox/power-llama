@@ -88,6 +88,11 @@ cargo run --example export_skin -- my-skin
 what is searched and which radio plays from this window, and nothing while the window is closed. Radios
 that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
 
+## Preferences
+
+`Ctrl+P`, or the menu, opens the window of the settings, with a tree of pages. What changes often is also in
+the menu.
+
 ## Bookmarks
 
 `Alt+I` keeps what plays, file or address, or the selected lines when the playlist is active. The menu plays
@@ -110,15 +115,15 @@ The other keys are those of the main window.
 
 ## Notification area
 
-`Taskbar`, in the menu, shows the player in the taskbar, in the notification area, or in both. There, a click
+`Taskbar`, in the preferences, shows the player in the taskbar, in the notification area, or in both. There, a click
 shows or hides it, the middle button pauses, the wheel changes the volume (Linux), and the right button opens
 a menu. GNOME needs an extension for these icons. On Wayland, the window cannot leave the taskbar.
 
 ## Languages
 
-The interface is in English and French. To translate it, `Language` > `Add a language...` in the menu opens a
+The interface is in English and French. To translate it, `Add a language...`, in the preferences, opens a
 folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
-and choose the language in the menu: again after each change. Texts that are missing stay in English. Please
+and choose the language there: again after each change. Texts that are missing stay in English. Please
 share your work in an issue, so that everyone gets it.
 
 ## Keys
@@ -138,6 +143,7 @@ share your work in an issue, so that everyone gets it.
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 | `Ctrl+L` | play an address (add it, in the playlist) | `Ctrl+Shift+K` | visualization window |
 | `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
+| `Ctrl+P` | preferences | | |
 
 ## Development
 

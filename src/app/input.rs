@@ -495,6 +495,7 @@ impl App {
                 Key::T => Command::ToggleTime,
                 Key::W => Command::ToggleMainShade,
                 Key::Q => Command::Exit,
+                Key::P => Command::ShowPreferences,
                 Key::J => Command::ShowJump,
                 Key::K if modifiers.shift => Command::ToggleVisuals,
                 Key::V => Command::ToggleStopAfter,

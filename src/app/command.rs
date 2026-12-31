@@ -166,6 +166,7 @@ pub enum Command {
     /// Finds a file of the playlist.
     ShowSearch,
     ShowAbout,
+    ShowPreferences,
 
     ToggleAutoUpdate,
     CheckUpdates,
@@ -389,6 +390,7 @@ impl App {
             Command::SaveTags => self.save_tags(ctx),
             Command::ShowJump => self.open_jump(),
             Command::ShowSearch => self.open_search(),
+            Command::ShowPreferences => self.open_preferences(ctx),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,

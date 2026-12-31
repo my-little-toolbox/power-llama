@@ -12,6 +12,7 @@ mod info;
 mod input;
 mod menu;
 mod pointer;
+mod preferences;
 mod presets;
 mod radios;
 mod remote;
@@ -200,6 +201,9 @@ struct App {
     dialogs: Dialogs,
     instance: Instance,
     /// `None` until the main window is known.
+    preferences: Option<preferences::Preferences>,
+    /// The page of the preferences to open again.
+    last_page: preferences::Page,
     tray: Option<Tray>,
     /// The user just chose to have it: a failure is told.
     tray_asked: bool,
@@ -281,6 +285,8 @@ impl App {
             preset_window: None,
             dialogs: Dialogs::new(wake()),
             instance,
+            preferences: None,
+            last_page: preferences::Page::default(),
             tray: None,
             tray_asked: false,
             out_of_taskbar: false,
