@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use power_llama::audio::stream::is_address;
 use power_llama::config::Folders;
 use power_llama::instance::{ADD, Instance, OPTIONS, Request, Start};
+use power_llama::is_address;
 use power_llama::link::{is_link, opened};
 use power_llama::update::install::just_restarted;
 

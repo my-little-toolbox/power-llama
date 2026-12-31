@@ -5,9 +5,9 @@ use std::path::Path;
 use eframe::egui::{self, Key, Modifiers, Vec2};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
 use super::dialogs::{Paste, only_field};
+use super::window::moved;
 use super::window::{self, Window};
 use crate::audio::presets::{self, Library, Preset};
 use crate::audio::song;

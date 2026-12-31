@@ -4,7 +4,7 @@ use eframe::egui::{self, Event, Key, Modifiers, ScrollArea, Vec2};
 
 use super::App;
 use super::command::Command;
-use super::window::Look;
+use super::window::{self, Look};
 use crate::shortcuts::keys::{self, Keys};
 use crate::shortcuts::{Answer, DEEDS, Shortcuts};
 
@@ -119,11 +119,7 @@ fn text_of(id: &str) -> String {
 }
 
 fn cell(ui: &mut egui::Ui, width: f32, text: &str) {
-    let layout = egui::Layout::left_to_right(egui::Align::Center);
-    ui.allocate_ui_with_layout(Vec2::new(width, ROW), layout, |ui| {
-        ui.set_min_width(width);
-        ui.add(egui::Label::new(text).truncate());
-    });
+    window::cell(ui, width, ROW, text);
 }
 
 #[derive(Debug, PartialEq)]

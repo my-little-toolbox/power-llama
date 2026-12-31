@@ -1,7 +1,6 @@
 //! The menu. It is a window of its own: the others are too small to contain it.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Vec2};
@@ -10,8 +9,9 @@ use super::App;
 use super::command::Command;
 use super::files::Request;
 use super::view::color;
+use super::window::{Outputs, find_outputs};
 use crate::audio::equalizer::Frequencies;
-use crate::audio::output::{self, Device};
+use crate::audio::output::Device;
 use crate::audio::presets::{self, Preset};
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
@@ -104,7 +104,7 @@ pub struct Menu {
     had_focus: bool,
     skins: Vec<(String, PathBuf)>,
     /// Empty until the system answers.
-    outputs: Arc<OnceLock<Vec<Device>>>,
+    outputs: Outputs,
 }
 
 enum Item {
@@ -127,12 +127,7 @@ impl App {
 
     /// `position`: on the screen.
     pub(super) fn open_menu_at(&mut self, ctx: &egui::Context, page: Page, position: Option<Pos2>) {
-        let outputs = Arc::new(OnceLock::new());
-        let (found, ctx) = (outputs.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let _ = found.set(output::devices());
-            ctx.request_repaint();
-        });
+        let outputs = find_outputs(ctx);
         self.menus_opened += 1;
         self.menu = Some(Menu {
             page,

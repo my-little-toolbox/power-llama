@@ -171,8 +171,7 @@ impl Splash {
             }
             State::Installed(new) => version("update-installed", new),
             State::Failed(error) => {
-                let (key, detail) = error.message();
-                let error = self.i18n.format(key, &[("detail", &detail)]);
+                let error = self.i18n.explain(&error.message());
                 self.i18n.format("update-failed", &[("error", &error)])
             }
         }

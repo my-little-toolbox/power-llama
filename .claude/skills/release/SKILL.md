@@ -1,6 +1,6 @@
 ---
 name: release
-description: Publishes a version of Power Llama - preparation, pull requests to master and develop, tag, packages, checks after publication, and what to do when it goes wrong. Use only when the owner asks to release, publish or deploy ("on publie la 1.0", "déploie", "fais la release").
+description: Publishes a version of Power Llama - preparation, translations and plugins that go with it, pull requests to master and develop, tag, packages, website, checks after publication, and what to do when it goes wrong. Use only when the owner asks to release, publish or deploy ("on publie la 1.0", "déploie", "fais la release").
 ---
 
 # Publishing
@@ -10,8 +10,15 @@ push, merge and tag below needs the agreement of the owner, for this version.
 
 ## Before
 
-- The milestone has no open issue left, and no pull request waits: `gh pr list`.
-- The CI of `develop` is green on all machines: `gh run list --branch develop --limit 3`.
+- The milestone has no open issue left, and no pull request waits, here nor in the repositories that go with it:
+  `for r in power-llama i18n plugins power-llama.github.io; do gh pr list -R power-llama/$r; done`.
+- The CI of `develop` is green on all machines: `gh run list --branch develop --limit 3`. A run that was cancelled, or
+  that found no machine, proves nothing: `gh run rerun ID --failed`.
+- The translations have all the texts of `develop`: `gh workflow run check.yml -R power-llama/i18n`, then look at the
+  result. Players download them from `main` at their next launch, whatever their version.
+- The plugins that this version brings are merged in [power-llama/plugins](https://github.com/power-llama/plugins), whose
+  `main` is what players see. A plugin that needs a new `INTERFACE` waits there for the version without harm: older
+  programs do not install it.
 - `[Unreleased]` says everything: compare with `git log --first-parent vPREVIOUS..origin/develop`. The number
   follows `versioning`.
 - The README is right for this version.
@@ -51,6 +58,15 @@ The tag starts `release.yml`. Follow it: `gh run watch`. Then:
 - it is the latest: `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name`;
 - the AppImage from the release starts with `--version`, and the version before updates itself to it;
 - close the milestone, and remove the labels `awaiting merge` that are left.
+
+Then the website, whose manual describes the published version
+([power-llama.github.io](https://github.com/power-llama/power-llama.github.io), its README says how):
+
+- the pages that this version makes wrong, in English first, then in the five other languages, and the pictures of what
+  changed, with a pull request to `main` there. A merge publishes the site;
+- without any change of the pages, `gh workflow run site.yml -R power-llama/power-llama.github.io` shows the new version
+  at once. Otherwise it waits for the night;
+- <https://power-llama.github.io/download/> gives the packages of this version.
 
 ## When it goes wrong
 

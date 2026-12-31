@@ -1,17 +1,12 @@
 //! The window that offers the plugin of a file that nothing plays. A plugin that was refused is not offered
 //! again until the next launch: once is enough for a whole playlist.
 
-use std::time::{Duration, Instant};
-
-use eframe::egui::{self, Event, Key, RichText, Vec2, ViewportCommand};
+use eframe::egui::{self, Event, Key, RichText, Vec2};
 
 use super::window::{self, Look};
 use super::{App, Playback};
 use crate::audio::song;
 use crate::plugins::{Job, Known};
-
-/// Nobody asked for this window: it comes in front once the others are in place.
-const SETTLING: Duration = Duration::from_millis(300);
 
 pub struct Offer {
     window: window::Window,
@@ -23,8 +18,7 @@ pub struct Offer {
     /// Why the file does not play.
     error: String,
     accepted: bool,
-    opened: Instant,
-    raised: bool,
+    raise: window::Raise,
 }
 
 impl App {
@@ -55,8 +49,7 @@ impl App {
             file,
             error: error.to_owned(),
             accepted: false,
-            opened: Instant::now(),
-            raised: false,
+            raise: window::Raise::new(),
         });
         true
     }
@@ -102,12 +95,7 @@ impl App {
         let mut window = std::mem::take(&mut offer.window);
         let (mut accept, mut refuse) = (false, false);
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
-            if !offer.raised && offer.opened.elapsed() >= SETTLING {
-                offer.raised = true;
-                ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
-            } else if !offer.raised {
-                ui.ctx().request_repaint_after(SETTLING);
-            }
+            offer.raise.update(ui.ctx());
             (accept, refuse) = self.offer_content(ui, &look, &offer, &plugin);
         });
         offer.window = window;
@@ -160,8 +148,7 @@ impl App {
             return (false, false);
         }
         if let Some(Job::Failed(error)) = &plugin.job {
-            let (key, detail) = error.message();
-            let error = self.i18n.format(key, &[("detail", &detail)]);
+            let error = self.i18n.explain(&error.message());
             let error = [("error", error.as_str())];
             ui.label(self.i18n.format("prefs-plugin-failed", &error));
         }

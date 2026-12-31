@@ -58,6 +58,16 @@ Checked in Xvfb: ...
 - Wait for the CI. It only checks pull requests on Linux x86_64: when the change touches ARM, Windows or macOS,
   also run `gh workflow run ci.yml --ref BRANCH`, which uses all the machines.
 
+## Changes in several repositories
+
+The program is one of several: [i18n](https://github.com/power-llama/i18n) has its translations,
+[plugins](https://github.com/power-llama/plugins) what is added on demand, [skins](https://github.com/power-llama/skins) the
+official skins, and [power-llama.github.io](https://github.com/power-llama/power-llama.github.io) the website. In these, work
+goes straight to `main`, through a pull request, and **a merge publishes at once**.
+
+Each one gets its own pull request, which names the issue here (`power-llama/power-llama#N`), and says when to merge it: the
+program, then the translations, then the plugin. The website waits for the version (skill `release`).
+
 ## Not without the owner
 
 Commit, push, issues and pull requests: when they asked for it, which "do issue N" does. Merging is theirs,

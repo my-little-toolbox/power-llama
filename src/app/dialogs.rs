@@ -199,8 +199,7 @@ impl App {
                 }
             }
             State::Failed(error) => {
-                let (key, detail) = error.message();
-                let error = self.i18n.format(key, &[("detail", &detail)]);
+                let error = self.i18n.explain(&error.message());
                 ui.label(self.i18n.format("update-failed", &[("error", &error)]));
                 return check(ui);
             }

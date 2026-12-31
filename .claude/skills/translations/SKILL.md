@@ -27,7 +27,12 @@ Remove the keys that nothing uses any more.
 
 The check of the translations reads the English texts of `develop`, and fails as long as they do not follow. Prepare
 them with the change, French first, in a pull request of the other repository
-(`./check.py --english ../power-llama/locales/en --write`), to merge right after the one of the program.
+(`./check.py --english ../power-llama/locales/en --write`), to merge right after the one of the program. A merge there
+publishes: players get the file at their next launch, also those of the version before, whose texts must thus stay
+until the next version is out. When two pull requests there touch the same language, `languages.json` is in conflict:
+merge `main`, and run `./check.py --write` again.
+
+The website has its own texts, and quotes those of the program: see the skill `documentation`.
 
 ## Writing them
 
@@ -46,7 +51,8 @@ them with the change, French first, in a pull request of the other repository
 ## A language
 
 Each one is a file of the other repository: its README says how to add one, and its `check.py` compares them with the
-English texts here: same keys, same variables.
+English texts here: same keys, same variables. The website has the languages of the program: its README says how to add
+one there too.
 
 The program downloads the language that it needs (`src/translations.rs`) from the branch `main` there, and keeps
 it in `translations`, next to the folder `languages` of the user, whose files win. A file whose SHA-256 is not that of

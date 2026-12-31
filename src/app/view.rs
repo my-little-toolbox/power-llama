@@ -7,8 +7,9 @@ use eframe::egui::{
     ViewportCommand,
 };
 
+use super::messages::MESSAGE;
 use super::surface::{Surface, playlist_size};
-use super::{App, MESSAGE, NAME, Panel, fonts};
+use super::{App, NAME, Panel, fonts};
 use crate::playlist::Entry;
 use crate::render::duration_text;
 use crate::render::equalizer::{self, EqualizerView};
@@ -87,13 +88,7 @@ impl App {
         if self.playback == Playback::Playing {
             let dt = ctx.input(|input| input.stable_dt);
             let rate = self.metadata.hertz.unwrap_or(44100);
-            let engine = &self.engine;
-            let read = |samples: &mut [[f32; 2]]| match engine.buffering() {
-                // Those of the sound before.
-                Some(_) => samples.fill([0.0; 2]),
-                None => engine.latest_samples(samples),
-            };
-            self.visualizer.update(read, rate, dt);
+            self.visualizer.update(self.engine.listener(), rate, dt);
             ctx.request_repaint_after(FRAME);
         } else if self.playback == Playback::Paused {
             // The time blinks.
