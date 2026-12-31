@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   itself. It is not signed: the README says how to accept it the first time.
 - macOS: an application for Macs with an ARM or an Intel processor, which updates itself as a whole. It is
   not signed by a developer known to Apple: the README says how to accept it the first time.
+- macOS: a player that is only in the menu bar no longer leaves its picture in the Dock while it is hidden.
 
 ## [0.8.0] - 2026-12-31
 

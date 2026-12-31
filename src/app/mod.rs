@@ -211,6 +211,8 @@ struct App {
     /// The user just chose to have it: a failure is told.
     tray_asked: bool,
     out_of_taskbar: bool,
+    /// Rather than minimized: see `App::minimize`.
+    hidden: bool,
     media: Option<Controls>,
     updater: Updater,
     seen_update: update::State,
@@ -294,6 +296,7 @@ impl App {
             tray: None,
             tray_asked: false,
             out_of_taskbar: false,
+            hidden: false,
             media: None,
             updater,
             seen_update: update::State::Idle,
