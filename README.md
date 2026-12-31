@@ -200,7 +200,8 @@ Linux needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 cargo run -- some-folder
 ```
 
-[AGENTS.md](AGENTS.md) describes the code, and how to translate it, test it and publish a version.
+[AGENTS.md](AGENTS.md) describes the code and its rules, and [.claude/skills](.claude/skills) how to translate it,
+test it and publish a version. They are written for programming assistants, and people can read them too.
 
 ## License
 

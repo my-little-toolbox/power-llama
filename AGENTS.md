@@ -16,6 +16,30 @@ GitHub milestones what is left to do.
 - Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.
 - Never include someone else's skin, or a file of another player: not even in tests.
 - `cargo run` works at once. `Cargo.lock` is versioned.
+- One issue, one branch, one pull request to `develop`, even for a small bug. The owner merges.
+- Nothing that costs money (certificates, services), and no secret that the owner would have to keep.
+- Say what was checked and what was not, above all on the systems that could not be tried.
+
+## Skills
+
+How to do each kind of work is in `.claude/skills/<name>/SKILL.md`. Read the one of the subject before
+starting, and correct it in the same pull request when it is wrong.
+
+| Skill | For |
+| --- | --- |
+| `contribute` | the path of a change: issue, branch, checks, commit, pull request |
+| `ui` | our windows, preferences, menu, keys, commands, full screen visualizations |
+| `skin-rendering` | skins, and the three windows drawn from them |
+| `backend` | sound, formats, streams, radios, playlists, settings |
+| `platforms` | what differs between Linux, Windows and macOS |
+| `translations` | texts of the interface, languages |
+| `try-app` | run the program on a hidden screen, and take pictures |
+| `documentation` | README, `docs/`, comments, this file, skills |
+| `versioning` | version number, `CHANGELOG.md`, milestones |
+| `packaging` | AppImage, `.exe`, `.zip`, licenses, CI |
+| `release` | publish a version |
+| `upgrade` | crates, Rust, GitHub Actions, the AppImage runtime |
+| `updater` | how installed players update themselves |
 
 ## Code
 
@@ -55,8 +79,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 On GitHub, pull requests are only checked on Linux x86_64. ARM, Windows and macOS wait for the merge into
 `develop` or `master`: for code of these systems, run `gh workflow run ci.yml --ref BRANCH` before.
 
-To see the interface without disturbing the desktop, run it in `Xvfb` with a window manager and a
-`HOME` of its own, and `volume = 0.0` in its `config.toml`.
+To see the interface without disturbing the desktop: `.claude/skills/try-app/try.sh`.
 
 ## Versions
 
@@ -64,13 +87,8 @@ To see the interface without disturbing the desktop, run it in `Xvfb` with a win
 of `CHANGELOG.md`.
 
 `master` holds the published versions and `develop` the next one. Both only change through pull
-requests; work goes to `develop`. To publish, on an up-to-date `develop`:
+requests; work goes to `develop`. The skill `release` has the steps to publish.
 
-1. `packaging/release.sh X.Y.Z` commits the version on a branch `release-X.Y.Z`. Push it.
-2. Open a pull request from this branch to `master`, and merge it with a merge commit (no squash).
-3. `packaging/release.sh --tag X.Y.Z && git push origin vX.Y.Z`
-4. Merge the same branch into `develop` too, with a second pull request.
-
-The tag starts `release.yml`, which publishes the packages. The running programs look for
+A tag `vX.Y.Z` publishes the packages, and the running programs install them by themselves. They look for
 `power-llama-X.Y.Z-linux-<arch>.AppImage`, `-windows-<arch>.exe` or `-macos-<arch>.zip` in the latest
 release: never rename the packages without changing `package_name` (`src/update/install.rs`).
