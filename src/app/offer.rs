@@ -18,6 +18,9 @@ pub struct Offer {
     /// Why the file does not play.
     error: String,
     accepted: bool,
+    /// Of the player, which stopped for the question.
+    stop_after: bool,
+    failures: usize,
     raise: window::Raise,
 }
 
@@ -41,6 +44,7 @@ impl App {
         if !plugin.fits() || self.declined.contains(&plugin.id) || is_used(&plugin.id) {
             return false;
         }
+        let (stop_after, failures) = (self.stop_after, self.failures);
         self.stop();
         self.offer = Some(Offer {
             window: window::Window::default(),
@@ -49,6 +53,8 @@ impl App {
             file,
             error: error.to_owned(),
             accepted: false,
+            stop_after,
+            failures,
             raise: window::Raise::new(),
         });
         true
@@ -67,9 +73,10 @@ impl App {
             }
             return;
         }
-        let entry = offer.entry;
+        let (entry, stop_after) = (offer.entry, offer.stop_after);
         self.offer = None;
         if self.is_waiting(entry) {
+            self.stop_after |= stop_after;
             self.play(entry);
         }
     }
@@ -105,6 +112,8 @@ impl App {
             if !offer.accepted && self.is_waiting(offer.entry) {
                 // It was stopped for the question: the next file plays, as after any error.
                 self.playback = Playback::Playing;
+                self.stop_after |= offer.stop_after;
+                self.failures = offer.failures;
                 self.cannot_play(&offer.error);
             }
             return;

@@ -105,13 +105,15 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &MainView, visualizer: &Vis
     draw_title_text(canvas, skin, view);
     let right_aligned = |canvas: &mut Canvas, value: Option<u32>, width: usize, x| {
         if let Some(value) = value {
-            // Beyond the room of the display: "14H" for 1411 kbps.
+            // Beyond the room of the display: "14H" for 1411 kbps. The 192 of kHz starts more to the left.
             let text = if value >= 1000 && width == 3 {
                 format!("{}H", value / 100)
             } else {
                 value.to_string()
             };
-            skin.draw_text(canvas, &format!("{text:>width$}"), x, 43);
+            let more = text.len().saturating_sub(width) as i32;
+            let text = format!("{text:>width$}");
+            skin.draw_text(canvas, &text, x - more * CHAR_WIDTH, 43);
         }
     };
     right_aligned(canvas, view.kbps, 3, 111);
@@ -316,6 +318,21 @@ mod tests {
         let mut expected = Canvas::new(9, 13);
         skin.draw(&mut expected, sprites::digit(4), 0, 0);
         assert_eq!(part(&canvas, Rect::new(90, 26, 9, 13)), expected);
+    }
+
+    #[test]
+    fn high_rates_stay_in_their_place() {
+        let skin = Skin::builtin();
+        let shot = |khz| {
+            let view = MainView {
+                khz,
+                ..MainView::default()
+            };
+            draw(&skin, &view, &Visualizer::default())
+        };
+        let after = Rect::new(166, 40, 40, 12);
+        assert_eq!(part(&shot(Some(192)), after), part(&shot(None), after));
+        assert_ne!(shot(Some(192)), shot(Some(92)));
     }
 
     #[test]

@@ -32,8 +32,7 @@ impl App {
     /// Installs the plugins among the files that were opened, and returns the others.
     pub(super) fn install_plugins(&mut self, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
         for path in paths.extract_if(.., |path| is_plugin(path)) {
-            let added = self.plugins.add_file(&path);
-            self.plugin_added(added);
+            self.plugins.open(move |plugins| plugins.add_file(&path));
         }
         paths
     }
@@ -41,7 +40,9 @@ impl App {
     pub(super) fn plugin_added(&mut self, added: Result<Description, plugins::Error>) {
         match added {
             Ok(plugin) => {
-                self.config.plugins_off.remove(&plugin.id);
+                if self.config.plugins_off.remove(&plugin.id) {
+                    self.take_plugins();
+                }
                 let name = plugin.texts(&self.i18n.code()).name;
                 self.show(self.i18n.format("display-plugin", &[("name", &name)]));
             }

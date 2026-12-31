@@ -95,6 +95,19 @@ fn installs_replaces_and_removes_while_it_runs() {
 }
 
 #[test]
+fn opens_behind_the_program() {
+    let folder = folder("opened");
+    let (sender, woken) = std::sync::mpsc::channel();
+    let plugins = Plugins::new(folder.clone(), move || _ = sender.send(()));
+    plugins.open(|plugins| plugins.add(&plugin(&description("midi"))));
+    woken.recv().unwrap();
+    let opened = plugins.take_opened();
+    assert_eq!(opened[0].as_ref().unwrap().id, "midi");
+    assert!(plugins.take_opened().is_empty() && plugins.take_changed());
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn refuses_what_does_not_fit_and_keeps_the_old_one() {
     let folder = folder("refused");
     let plugins = Plugins::new(folder.clone(), || ());

@@ -55,6 +55,9 @@ impl App {
                 self.open(&music);
             }
         }
+        if let Some(coming) = self.coming.back_mut() {
+            return coming.actions.extend(&request.actions);
+        }
         for action in &request.actions {
             self.act(ctx, *action);
         }

@@ -149,6 +149,7 @@ impl App {
             self.playlist_menu = None;
             self.pressed = None;
             self.held = None;
+            self.seeking = None;
             let page = match self.widget(panel, x, y) {
                 Widget::Visualizer if self.is_shade_visualizer(panel) => Page::ShadeVisualizer,
                 Widget::Visualizer => Page::Visualizer,

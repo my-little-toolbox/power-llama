@@ -1,51 +1,119 @@
 //! What goes in the playlist, and what was read in its files.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
 
 use super::{App, command};
 use crate::audio::song;
 use crate::audio::stream::{self, is_address};
+use crate::instance::Action;
 use crate::playlist::formats::Item;
 use crate::playlist::metadata::Metadata;
-use crate::playlist::{Playlist, html};
+use crate::playlist::{Playlist, html, items_of};
 use crate::render::duration_text;
 use crate::render::main_window::Playback;
 
 /// See `App::lists`.
 const MOST_LISTS: usize = 5;
 
+/// Folders that take longer are told.
+const QUIET: Duration = Duration::from_secs(1);
+
+/// Where files go in the playlist.
+enum Place {
+    /// They replace it, and play.
+    All,
+    /// From this line, or else at the end.
+    At(Option<usize>),
+}
+
+/// What is read in folders, for the playlist.
+pub(super) struct Coming {
+    items: Receiver<Vec<Item>>,
+    place: Place,
+    /// Asked with them.
+    pub(super) actions: Vec<Action>,
+    asked: Instant,
+    told: bool,
+}
+
 impl App {
     /// Replaces the playlist and plays it, unless there is nothing to play.
     pub(super) fn open(&mut self, paths: &[PathBuf]) {
-        let paths = existing(paths);
-        let count = self.edit_playlist(|list| {
-            let count = paths.map(|path| list.add(path)).sum();
-            list.keep_last(count);
-            count
-        });
-        if count > 0 {
-            self.scroll = 0;
-            let first = self.playlist.entries()[0].id;
-            self.play(first);
-        } else {
-            self.show(self.i18n.text("display-cannot-read"));
-        }
+        // What was to come before would take its place.
+        self.coming.clear();
+        self.bring(paths, Place::All);
     }
 
-    pub(super) fn add(&mut self, paths: &[PathBuf]) -> usize {
-        self.add_at(paths, None)
+    pub(super) fn add(&mut self, paths: &[PathBuf]) {
+        self.add_at(paths, None);
     }
 
     /// `at`: line of the first new entry, or else they go to the end.
-    pub(super) fn add_at(&mut self, paths: &[PathBuf], at: Option<usize>) -> usize {
-        let paths = existing(paths);
-        self.edit_playlist(|list| {
-            let end = list.entries().len();
-            let count = paths.map(|path| list.add(path)).sum();
-            let first = at.map_or(end, |at| at.min(end));
-            list.move_last(count, first);
-            count
-        })
+    pub(super) fn add_at(&mut self, paths: &[PathBuf], at: Option<usize>) {
+        self.bring(paths, Place::At(at));
+    }
+
+    /// Folders are read behind the program, and what is asked after them waits for its turn.
+    fn bring(&mut self, paths: &[PathBuf], place: Place) {
+        let paths: Vec<_> = existing(paths).cloned().collect();
+        let read = |paths: &[PathBuf]| paths.iter().flat_map(|path| items_of(path)).collect();
+        if self.coming.is_empty() && !paths.iter().any(|path| path.is_dir()) {
+            return self.put(read(&paths), place);
+        }
+        let (sender, items) = channel();
+        let ctx = self.ctx.clone();
+        std::thread::spawn(move || {
+            let _ = sender.send(read(&paths));
+            ctx.request_repaint();
+        });
+        self.ctx.request_repaint_after(QUIET);
+        self.coming.push_back(Coming {
+            items,
+            place,
+            actions: Vec::new(),
+            asked: Instant::now(),
+            told: false,
+        });
+    }
+
+    /// Takes what was read in folders.
+    pub(super) fn poll_coming(&mut self, ctx: &egui::Context) {
+        while let Some(coming) = self.coming.front_mut() {
+            let items = match coming.items.try_recv() {
+                Ok(items) => items,
+                Err(TryRecvError::Disconnected) => Vec::new(),
+                Err(TryRecvError::Empty) => {
+                    if !coming.told && coming.asked.elapsed() >= QUIET {
+                        coming.told = true;
+                        self.show(self.i18n.text("sources-reading"));
+                    }
+                    return;
+                }
+            };
+            if let Some(coming) = self.coming.pop_front() {
+                self.put(items, coming.place);
+                for action in coming.actions {
+                    self.act(ctx, action);
+                }
+            }
+        }
+    }
+
+    fn put(&mut self, items: Vec<Item>, place: Place) {
+        match place {
+            Place::All if items.is_empty() => self.show(self.i18n.text("display-cannot-read")),
+            Place::All => self.open_items(items, true),
+            Place::At(at) => self.edit_playlist(|list| {
+                let end = list.entries().len();
+                let count = items.len();
+                list.add_items(items);
+                list.move_last(count, at.map_or(end, |at| at.min(end)));
+            }),
+        }
     }
 
     /// The same, with something that has a name.
@@ -61,8 +129,7 @@ impl App {
             if plays {
                 list.clear();
             }
-            let ids = items.into_iter().map(|item| list.add_item(item));
-            ids.collect::<Vec<_>>()[0]
+            list.add_items(items).start
         });
         if plays {
             self.scroll = 0;

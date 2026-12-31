@@ -156,7 +156,7 @@ impl App {
             .and_then(|path| Some(path.parent()?.to_owned()));
         match &choice {
             Choice::Open(paths) => self.open(paths),
-            _ => _ = self.add(paths),
+            _ => self.add(paths),
         }
     }
 }

@@ -13,6 +13,7 @@ pub mod tags;
 mod undo;
 
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use crate::audio::song;
@@ -22,6 +23,24 @@ use metadata::Job;
 pub use order::Step;
 pub(crate) use order::shuffle;
 use undo::Before;
+
+/// What a path leads to: itself, all that a folder contains, or the content of a playlist. Slow for a large folder.
+pub fn items_of(path: &Path) -> Vec<formats::Item> {
+    let item = |path| formats::Item {
+        path,
+        title: None,
+        seconds: None,
+    };
+    if !is_address(path) {
+        if path.is_dir() {
+            return files_in(path).into_iter().map(item).collect();
+        }
+        if formats::is_playlist(path) {
+            return formats::read(path).unwrap_or_default();
+        }
+    }
+    vec![item(path.to_owned())]
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -139,32 +158,20 @@ impl Playlist {
         self.entries.iter().position(|entry| entry.id == id)
     }
 
-    /// Adds files, folders with all they contain, and the content of playlists. Returns the
-    /// number of new entries, which are the last ones.
+    /// Adds what a path leads to. Returns the number of new entries, which are the last ones.
+    #[cfg(test)]
     pub fn add(&mut self, path: &Path) -> usize {
-        let before = self.entries.len();
-        if is_address(path) {
-            self.push(path.to_owned(), None, None);
-        } else if path.is_dir() {
-            for file in files_in(path) {
-                self.push(file, None, None);
-            }
-        } else if formats::is_playlist(path) {
-            for item in formats::read(path).unwrap_or_default() {
-                self.push(item.path, item.title, item.seconds);
-            }
-        } else {
-            self.push(path.to_owned(), None, None);
-        }
-        self.forget_order();
-        self.entries.len() - before
+        self.add_items(items_of(path)).count()
     }
 
-    /// At the end. Returns the entry.
-    pub fn add_item(&mut self, item: formats::Item) -> u64 {
-        self.push(item.path, item.title, item.seconds);
+    /// At the end. Returns the entries.
+    pub fn add_items(&mut self, items: Vec<formats::Item>) -> Range<u64> {
+        let first = self.last_id + 1;
+        for item in items {
+            self.push(item.path, item.title, item.seconds);
+        }
         self.forget_order();
-        self.last_id
+        first..self.last_id + 1
     }
 
     fn push(&mut self, path: PathBuf, title: Option<String>, seconds: Option<u64>) {
