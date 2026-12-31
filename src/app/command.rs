@@ -180,6 +180,7 @@ pub enum Command {
     ConfigureShortcuts,
 
     ToggleAutoUpdate,
+    TogglePrereleases,
     ToggleAutoUpdateTranslations,
     CheckTranslations,
     ToggleAutoUpdatePlugins,
@@ -439,6 +440,7 @@ impl App {
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
+            Command::TogglePrereleases => self.config.prereleases ^= true,
             Command::ToggleAutoUpdateTranslations => {
                 self.config.auto_update_translations ^= true;
             }
@@ -454,7 +456,7 @@ impl App {
             Command::SetSoundEffects(effects) => self.set_sound_effects(effects),
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
-                self.updater.check(false);
+                self.updater.check(false, self.config.prereleases);
             }
             Command::InstallUpdate(release) => self.updater.install(release),
             Command::OpenPage(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),

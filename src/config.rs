@@ -56,6 +56,8 @@ pub struct Config {
     pub always_on_top: bool,
     /// Installs new versions without asking.
     pub auto_update: bool,
+    /// Also betas and release candidates.
+    pub prereleases: bool,
     /// Those that are missing are downloaded anyway.
     pub auto_update_translations: bool,
     /// Those that are installed.
@@ -196,6 +198,7 @@ impl Default for Config {
             double_size: false,
             always_on_top: false,
             auto_update: true,
+            prereleases: false,
             auto_update_translations: true,
             auto_update_plugins: true,
             plugins_off: BTreeSet::new(),

@@ -73,8 +73,8 @@ impl Updater {
         )
     }
 
-    /// Looks for a newer version. `install`: also installs it when possible.
-    pub fn check(&self, install: bool) {
+    /// Looks for a newer version. `install`: also installs it when possible. `prereleases`: see `release::latest`.
+    pub fn check(&self, install: bool, prereleases: bool) {
         if self.is_busy() {
             return;
         }
@@ -82,7 +82,7 @@ impl Updater {
         self.run(State::Checking, move |set| {
             let name: Option<&dyn Fn(&str) -> String> =
                 program.is_some().then_some(&install::package_name);
-            match release::latest(name)? {
+            match release::latest(prereleases, name)? {
                 Latest::UpToDate => Ok(State::UpToDate),
                 Latest::NoRelease => Ok(State::NoRelease),
                 Latest::Newer(release) if install => download(program, release, set),
