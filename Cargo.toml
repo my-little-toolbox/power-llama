@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 description = "A cross-platform audio player that loads classic Winamp skins"
 license = "MIT"
-repository = "https://github.com/my-little-toolbox/power-llama"
+repository = "https://github.com/power-llama/power-llama"
 default-run = "power-llama"
 
 [dependencies]

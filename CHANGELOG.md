@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The project moved to [power-llama/power-llama](https://github.com/power-llama/power-llama), where the
+  updates now come from. Versions up to 0.9.0 announce the new one but cannot install it: download it once
+  from the page of the release.
+
 ## [0.9.0] - 2026-12-31
 
 - The updates no longer need a token: the repository is public. `POWER_LLAMA_GITHUB_TOKEN` is ignored.
