@@ -9,6 +9,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - These songs never end by themselves. They play for the time that the list of the High Voltage SID Collection gives when
   the files are in it, or for three minutes. The page `Song durations` of the preferences changes this time, and chooses
   another list.
+- Opening a file that is no longer there leaves the playlist as it was: it was emptied, also for the next launch.
+- A wrong value in `config.toml` no longer loses the other settings, and the file is kept as `config.bak`.
+- A crash while the playlist is saved no longer leaves half of it.
 
 ## [0.9.3] - 2026-12-31
 

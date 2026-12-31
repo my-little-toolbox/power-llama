@@ -257,10 +257,23 @@ impl Default for Playlist {
 }
 
 impl Config {
-    /// Default settings when the file is missing or unreadable.
+    /// Default settings when the file is missing. What cannot be understood is left out, and the file is kept as a
+    /// `.bak`: the next change would replace it.
     pub fn load(path: &Path) -> Self {
-        let text = fs::read_to_string(path).unwrap_or_default();
-        toml::from_str::<Self>(&text).unwrap_or_default().checked()
+        let text = match fs::read_to_string(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Self::default(),
+            text => text.unwrap_or_default(),
+        };
+        let config = toml::from_str(&text).unwrap_or_else(|_| {
+            let _ = fs::copy(path, path.with_extension("bak"));
+            let mut settings: toml::Table = text.parse().unwrap_or_default();
+            settings.retain(|name, value| {
+                let alone = toml::Table::from_iter([(name.to_owned(), value.clone())]);
+                alone.try_into::<Self>().is_ok()
+            });
+            settings.try_into().unwrap_or_default()
+        });
+        Self::checked(config)
     }
 
     /// The file may have been edited by hand.
@@ -502,8 +515,30 @@ mod tests {
         assert_eq!(loaded.volume, 1.0);
         assert_eq!(loaded.playlist.font_size, 32);
         assert!(loaded.playlist.shade && loaded.playlist.visible);
+        let backup = path.with_extension("bak");
+        assert!(!backup.exists());
         fs::write(&path, "nonsense").unwrap();
         assert_eq!(Config::load(&path), Config::default());
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "nonsense");
+        // A single wrong value does not take the others with it.
+        let text = "volume = 0.25\nplace = \"tary\"\nshuffle = true\n[equalizer]\non = false\n";
+        fs::write(&path, text).unwrap();
+        let expected = Config {
+            volume: 0.25,
+            shuffle: true,
+            ..Config::default()
+        };
+        let loaded = Config::load(&path);
+        assert!(!loaded.equalizer.on);
+        let equalizer = expected.equalizer.clone();
+        assert_eq!(
+            Config {
+                equalizer,
+                ..loaded
+            },
+            expected
+        );
+        assert_eq!(fs::read_to_string(&backup).unwrap(), text);
         fs::remove_dir_all(&folder).unwrap();
     }
 }

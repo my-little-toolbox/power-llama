@@ -1,8 +1,8 @@
 //! The files and addresses that the user wants to find again. They are in a playlist file, that other
 //! players can read.
 
+use std::io;
 use std::path::{Path, PathBuf};
-use std::{fs, io};
 
 use super::formats::{self, Item};
 use super::{Entry, metadata};
@@ -26,14 +26,8 @@ impl Bookmarks {
         Ok(bookmarks)
     }
 
-    /// A crash never leaves half a file.
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let part = path.with_extension("part");
-        formats::write(&part, &self.entries)?;
-        fs::rename(part, path)
+        formats::write(path, &self.entries)
     }
 
     pub fn entries(&self) -> &[Entry] {
@@ -94,6 +88,8 @@ impl From<&Entry> for Item {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn item(path: &str, title: &str) -> Item {
