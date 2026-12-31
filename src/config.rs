@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
+use crate::audio::lengths;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
@@ -39,6 +40,10 @@ pub struct Config {
     pub effects: Vec<Applied>,
     /// A .sf2 file, for MIDI. `None`: that of the system.
     pub sound_bank: Option<PathBuf>,
+    /// Of the songs that never end by themselves, when no list knows them.
+    pub song_seconds: u32,
+    /// A Songlengths.md5 file. `None`: that of the collection where the files are.
+    pub song_list: Option<PathBuf>,
     /// `None`: the default one of the system.
     pub output: Option<Device>,
     pub time_remaining: bool,
@@ -180,6 +185,8 @@ impl Default for Config {
             crossfade_albums: false,
             effects: Vec::new(),
             sound_bank: None,
+            song_seconds: lengths::USUAL,
+            song_list: None,
             output: None,
             time_remaining: false,
             visualizer: Mode::default(),
@@ -268,6 +275,8 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        // An hour.
+        self.song_seconds = self.song_seconds.clamp(60, 3600);
         if self.visualizer == Mode::Meter {
             self.visualizer = Mode::default();
         }
@@ -290,6 +299,13 @@ impl Config {
             *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
         }
         self
+    }
+
+    pub fn song_lengths(&self) -> lengths::Settings {
+        lengths::Settings {
+            seconds: self.song_seconds,
+            list: self.song_list.clone(),
+        }
     }
 
     pub fn is_attached(&self) -> bool {

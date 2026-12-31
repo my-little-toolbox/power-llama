@@ -6,11 +6,13 @@ pub mod decoders;
 pub mod effects;
 pub mod equalizer;
 pub mod gain;
+pub mod lengths;
 mod ogg;
 pub mod output;
 pub mod presets;
 mod queue;
 mod replay;
+pub mod song;
 pub mod stream;
 mod trim;
 
@@ -593,7 +595,7 @@ fn open_levelled(path: &Path, shared: &Shared) -> Result<LevelledTrack, String> 
 
 /// A file, without the silence added by its encoder.
 fn open(path: &Path) -> Result<Track, String> {
-    let mut file = File::open(path).map_err(|e| e.to_string())?;
+    let mut file = File::open(song::file(path)).map_err(|e| e.to_string())?;
     if let Some(sound) = decoders::open(path) {
         return Ok(Trimmed::new(Box::new(sound?), None));
     }

@@ -53,6 +53,10 @@ pub enum Command {
     SetReplayGain(gain::Settings),
     /// `None`: that of the system.
     SetBank(Option<PathBuf>),
+    /// Of the songs whose duration is not known.
+    SetSongSeconds(u32),
+    /// `None`: that of the collection where the files are.
+    SetSongList(Option<PathBuf>),
     /// `None`: the default one of the system.
     SetOutput(Option<Device>),
     ToggleTime,
@@ -256,6 +260,14 @@ impl App {
                 self.apply_sound();
             }
             Command::SetBank(path) => self.set_bank(path),
+            Command::SetSongSeconds(seconds) => {
+                self.config.song_seconds = seconds;
+                self.set_song_lengths();
+            }
+            Command::SetSongList(path) => {
+                self.config.song_list = path;
+                self.set_song_lengths();
+            }
             Command::SetOutput(device) => {
                 self.engine
                     .set_output(device.as_ref().map(|d| d.id.clone()));

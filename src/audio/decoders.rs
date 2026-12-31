@@ -9,19 +9,22 @@ use std::{fs, io};
 use rodio::{ChannelCount, Sample, SampleRate};
 use serde::Deserialize;
 
-use super::bank;
 use super::replay::{Performer, Replay};
+use super::{bank, lengths, song};
 use crate::plugins::machine::{Code, Machine};
 use crate::plugins::package::Plugin;
 use crate::plugins::{Files, start_of};
 
 /// Larger files are something else: `.mod` is also the extension of videos.
 const LARGEST: u64 = 128 << 20;
+const MOST_SONGS: u32 = 999;
 /// The time that a plugin has for a whole file, or for a sound bank.
 const LONG: Duration = Duration::from_secs(10);
 /// For a block of sound.
 const SHORT: Duration = Duration::from_secs(2);
 const MOST_CHANNELS: u16 = 8;
+/// Songs that never end by themselves fade out during this time, or a tenth of the shortest ones.
+const FADE: Duration = Duration::from_secs(3);
 
 /// A plugin in use. Its code is read when it first serves.
 struct Decoder {
@@ -84,6 +87,16 @@ fn find(is_wanted: impl Fn(&Decoder) -> bool) -> Option<Arc<Decoder>> {
     known.used.iter().find(|used| is_wanted(used)).cloned()
 }
 
+/// Whether one of them plays songs that never end by themselves.
+pub fn have_songs() -> bool {
+    find(Decoder::has_songs).is_some()
+}
+
+pub fn has_songs(path: &Path) -> bool {
+    let file = song::file(path);
+    find(|used| used.plugin.description.has_extension(file) && used.has_songs()).is_some()
+}
+
 /// Whether one of them plays with a sound bank.
 pub fn use_a_bank() -> bool {
     find(Decoder::uses_a_bank).is_some()
@@ -105,6 +118,20 @@ pub struct About {
     pub samples: Vec<String>,
     pub instruments: Vec<String>,
     needs_bank: bool,
+    #[serde(skip)]
+    pub song: Option<Song>,
+}
+
+/// One of the songs of a file, that never ends by itself.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Song {
+    /// From 1.
+    pub number: u32,
+    /// How many the file has.
+    pub count: u32,
+    pub artist: String,
+    pub copyright: String,
 }
 
 impl About {
@@ -162,25 +189,52 @@ impl Decoder {
         self.has("power_bank")
     }
 
-    fn open(&self, data: &[u8]) -> Result<(Machine, About), String> {
+    fn has_songs(&self) -> bool {
+        self.has("power_song")
+    }
+
+    /// `path`: that of the file, or of one of its songs.
+    fn open(&self, path: &Path, data: &[u8]) -> Result<(Machine, About), String> {
         let mut machine = self.code()?.start()?;
         let place = machine.give(data)?;
         let text = machine.call("power_open", place, LONG);
-        let about = answer(&mut machine, text.map_err(|_| damaged())?)?;
+        let mut about: About = answer(&mut machine, text.map_err(|_| damaged())?)?;
+        if self.has_songs() {
+            let (file, number) = song::split(path);
+            let text = machine.call("power_song", number.unwrap_or(0), LONG);
+            let song: Song = answer(&mut machine, text.map_err(|_| damaged())?)?;
+            if !(1..=song.count).contains(&song.number) || song.count > MOST_SONGS {
+                return Err(damaged());
+            }
+            let length = lengths::of(file, data, song.number).as_secs_f64();
+            about.frames = Some((length * f64::from(about.rate)) as u64);
+            about.song = Some(song);
+        }
         Ok((machine, about))
     }
 
-    fn play(&self, data: &[u8]) -> Result<Replay, String> {
-        let (mut machine, about) = self.open(data)?;
+    fn play(&self, path: &Path, data: &[u8]) -> Result<Replay, String> {
+        let (mut machine, about) = self.open(path, data)?;
         let (channels, rate) = format(about.rate, about.channels)?;
         if about.needs_bank {
-            machine = self.with_bank(machine, data)?;
+            machine = self.with_bank(machine, path, data)?;
         }
-        Replay::new(Played { machine }, channels, rate, about.frames)
+        let end = about.frames.filter(|_| about.song.is_some());
+        let fade = end.map(|end| Fade {
+            end,
+            length: (end / 10).min(FADE.as_secs() * u64::from(rate.get())),
+            channels: channels.get().into(),
+        });
+        let played = Played {
+            machine,
+            fade,
+            time: 0,
+        };
+        Replay::new(played, channels, rate, about.frames)
     }
 
     /// Gives the best sound bank that the plugin reads.
-    fn with_bank(&self, machine: Machine, data: &[u8]) -> Result<Machine, String> {
+    fn with_bank(&self, machine: Machine, path: &Path, data: &[u8]) -> Result<Machine, String> {
         let give = |mut machine: Machine, path: &Path| {
             let bank = bank::read(path)?;
             let place = machine.give(&bank)?;
@@ -190,16 +244,16 @@ impl Decoder {
         };
         let (paths, is_chosen) = bank::candidates();
         let mut machine = Some(machine);
-        for path in paths {
+        for bank in paths {
             // A plugin that failed cannot be called again.
             let ready = match machine.take() {
                 Some(machine) => machine,
-                None => self.open(data)?.0,
+                None => self.open(path, data)?.0,
             };
-            match give(ready, &path) {
+            match give(ready, &bank) {
                 Ok(machine) => return Ok(machine),
                 Err(error) if is_chosen => {
-                    let name = path.file_name().unwrap_or(path.as_os_str());
+                    let name = bank.file_name().unwrap_or(bank.as_os_str());
                     return Err(format!("{}: {error}", name.display()));
                 }
                 Err(_) => {}
@@ -211,6 +265,7 @@ impl Decoder {
 
 /// The plugin for a file, and its bytes. The first ones tell, and else its name.
 fn of_file(path: &Path) -> Option<(Arc<Decoder>, io::Result<Vec<u8>>)> {
+    let path = song::file(path);
     let start = start_of(path);
     // The program reads their packets, which `packets` decodes.
     if start.starts_with(b"OggS") {
@@ -229,19 +284,42 @@ fn of_file(path: &Path) -> Option<(Arc<Decoder>, io::Result<Vec<u8>>)> {
 pub fn open(path: &Path) -> Option<Result<Replay, String>> {
     let (decoder, data) = of_file(path)?;
     let data = data.map_err(|error| error.to_string());
-    Some(data.and_then(|data| decoder.play(&data)))
+    Some(data.and_then(|data| decoder.play(path, &data)))
 }
 
 /// What a file says. `None`: it is not for a plugin.
 pub fn about(path: &Path) -> Option<Result<About, String>> {
     let (decoder, data) = of_file(path)?;
     let data = data.map_err(|error| error.to_string());
-    Some(data.and_then(|data| Ok(decoder.open(&data)?.1)))
+    Some(data.and_then(|data| Ok(decoder.open(path, &data)?.1)))
+}
+
+/// In frames.
+struct Fade {
+    end: u64,
+    length: u64,
+    channels: usize,
+}
+
+impl Fade {
+    /// `block` starts at the frame `start`.
+    fn apply(&self, start: u64, block: &mut [Sample]) {
+        for (time, frame) in (start..).zip(block.chunks_mut(self.channels)) {
+            let left = self.end.saturating_sub(time);
+            if left < self.length {
+                let gain = left as f32 / self.length as f32;
+                frame.iter_mut().for_each(|sample| *sample *= gain);
+            }
+        }
+    }
 }
 
 /// A file that plays.
 struct Played {
     machine: Machine,
+    fade: Option<Fade>,
+    /// The next frame.
+    time: u64,
 }
 
 impl Performer for Played {
@@ -250,6 +328,10 @@ impl Performer for Played {
         if let Ok(samples) = self.machine.call("power_render", (), SHORT) {
             let _ = listen(&mut self.machine, samples, block);
         }
+        if let Some(fade) = &self.fade {
+            fade.apply(self.time, block);
+            self.time += (block.len() / fade.channels) as u64;
+        }
     }
 
     fn seek(&mut self, now: &dyn Fn() -> Option<u64>) -> Option<u64> {
@@ -257,6 +339,7 @@ impl Performer for Played {
         loop {
             let there: u64 = self.machine.call("power_seek", now()?, SHORT).ok()?;
             if there >= now()? {
+                self.time = there;
                 return Some(there);
             }
             if last.replace(there) == Some(there) {
@@ -403,7 +486,16 @@ pub(super) mod tests {
             (f32.store (i32.const 4) (f32.const -0.5))
             (i64.const 8)))"#;
 
-    /// The plugin of these tests. The other tests keep those of the program: nothing else has its files.
+    /// What it has besides when its files have three songs, the second one first.
+    const SONGS: &str = r#"
+        (data (i32.const 1792) "{\"number\":2,\"count\":3,\"artist\":\"Llamelody\",\"copyright\":\"2026\"}")
+        (func (export "power_song") (param $number i32) (result i64)
+            (if (i32.gt_u (local.get $number) (i32.const 3)) (then (return (i64.const 0x50000000014))))
+            (if (local.get $number)
+                (then (i32.store8 (i32.const 1802) (i32.add (local.get $number) (i32.const 48)))))
+            (i64.const 0x7000000003e)))"#;
+
+    /// The plugins of these tests. The other tests keep those of the program: nothing else has its files.
     pub fn install(name: &str) -> PathBuf {
         static ONCE: OnceLock<()> = OnceLock::new();
         ONCE.get_or_init(|| {
@@ -420,8 +512,18 @@ pub(super) mod tests {
             });
             let path = folder.join("tests.llama");
             fs::write(&path, plugin_with(&description, CODE.as_bytes())).unwrap();
+            let songs = json!({
+                "id": "songs", "kind": "formats", "name": "Songs", "description": "Songs",
+                "version": "1.0.0", "interface": 5, "license": "MIT",
+                "formats": [{ "name": "Songs", "extensions": ["llamasong"] }],
+            });
+            let code = CODE.strip_suffix(')').unwrap().to_owned() + SONGS;
+            let others = folder.join("songs.llama");
+            fs::write(&others, plugin_with(&songs, code.as_bytes())).unwrap();
             change(
-                vec![Arc::new(Plugin::open(&path).unwrap())],
+                [path, others]
+                    .map(|path| Arc::new(Plugin::open(&path).unwrap()))
+                    .into(),
                 vec!["later".to_owned()],
             );
         });
@@ -460,6 +562,47 @@ pub(super) mod tests {
         assert!(open(&folder.join("missing.llamatest")).is_none());
         assert!(may_play("llamatest") && may_play("later") && !may_play("jpg"));
         assert!(!use_a_bank() && !plays_with_a_bank(&named));
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn plays_the_songs_of_a_file() {
+        let folder = install("decoder-songs");
+        let path = folder.join("a.llamasong");
+        fs::write(&path, b"llama").unwrap();
+        assert!(have_songs() && has_songs(&path) && !has_songs(Path::new("a.llamatest")));
+        // A list next to them: the last song is not in it.
+        fs::create_dir_all(folder.join("DOCUMENTS")).unwrap();
+        let list = "cb16cefd41d8c728b35361f776711ead=0:00.500 0:02\n";
+        fs::write(folder.join("DOCUMENTS/Songlengths.md5"), list).unwrap();
+        let of = |number| song::of(&path, number).unwrap();
+        for (path, number, millis) in [
+            (path.clone(), 2, 2000),
+            (of(1), 1, 500),
+            (of(3), 3, 180_000),
+        ] {
+            let about = about(&path).unwrap().unwrap();
+            assert_eq!(about.duration().unwrap().as_millis(), millis);
+            let song = about.song.unwrap();
+            assert_eq!((song.number, song.count), (number, 3));
+            assert_eq!(song.artist, "Llamelody");
+        }
+        assert_eq!(about(&of(4)).unwrap().unwrap_err(), "no llama");
+        let metadata = crate::playlist::metadata::read(&of(1));
+        assert_eq!(metadata.display_title(&path), "Llamelody - Steps (1/3)");
+        assert_eq!(metadata.song, Some((1, 3)));
+
+        // It fades out, also after a jump.
+        let sound = crate::audio::open(&of(2)).unwrap();
+        let samples: Vec<f32> = sound.collect();
+        assert_eq!(samples.len(), 2 * 96_000);
+        let near = |time: usize, wanted: f32| (samples[2 * time + 1] - wanted).abs() < 0.001;
+        assert!(near(86_000, 0.25) && near(91_200, 0.125) && near(95_999, 0.0));
+        let mut sound = crate::audio::open(&of(2)).unwrap();
+        sound.try_seek(Duration::from_millis(1900)).unwrap();
+        // Its blocks are at other places, and the first sample of each one is silent.
+        let mut both = sound.zip(samples[2 * 91_200..].iter().copied());
+        assert!(both.all(|(one, other)| one == other || one == 0.0 || other == 0.0));
         let _ = fs::remove_dir_all(folder);
     }
 

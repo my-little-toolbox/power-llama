@@ -5,6 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::Entry;
+use crate::audio::song;
 use crate::audio::stream::is_address;
 
 pub fn is_playlist(path: &Path) -> bool {
@@ -57,9 +58,9 @@ pub(crate) fn decode(bytes: &[u8]) -> String {
 fn resolve(folder: &Path, path: &Path) -> PathBuf {
     let direct = folder.join(path);
     let text = path.to_string_lossy();
-    if cfg!(not(windows)) && text.contains('\\') && !direct.exists() {
+    if cfg!(not(windows)) && text.contains('\\') && !song::file(&direct).exists() {
         let unix = folder.join(text.replace('\\', "/"));
-        if unix.exists() {
+        if song::file(&unix).exists() {
             return unix;
         }
     }

@@ -7,6 +7,7 @@ use eframe::egui::{self, Event, Key, RichText, Vec2, ViewportCommand};
 
 use super::window::{self, Look};
 use super::{App, Playback};
+use crate::audio::song;
 use crate::plugins::{Job, Known};
 
 /// Nobody asked for this window: it comes in front once the others are in place.
@@ -32,7 +33,7 @@ impl App {
         let Some(entry) = self.playlist.current() else {
             return false;
         };
-        let (id, path) = (entry.id, entry.path.clone());
+        let (id, path) = (entry.id, song::file(&entry.path).to_owned());
         let file = path.file_name().unwrap_or(path.as_os_str());
         let file = file.to_string_lossy().into_owned();
         let Some(plugin) = self.plugins.which_plays(&path) else {
