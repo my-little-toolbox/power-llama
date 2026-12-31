@@ -22,8 +22,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - no media library, nor plugins;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
-- the program for Windows is recent, and little used yet. The code targets macOS, but nothing is published
-  for it.
+- the programs for Windows and macOS are recent, and little used yet;
+- on macOS, audio files do not open from the Finder: drop them on the window, or use the menu.
 
 ## Install
 
@@ -72,6 +72,24 @@ To accept it, the first time:
 When Smart App Control is on, Windows 11 blocks unsigned programs, and has no button to accept a single one.
 
 Its settings, playlist and skins are in `%APPDATA%\power-llama`.
+
+### macOS
+
+Download `power-llama-X.Y.Z-macos-aarch64.zip` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases) (`x86_64` for Macs with an Intel
+processor), open it, and move `Power Llama` to the Applications folder: it only updates itself once it was
+moved.
+
+To accept it, the first time:
+
+1. Open `Power Llama`. macOS refuses, as it does not know its developer: close this message, without moving the
+   application to the trash.
+2. Open System Settings, then Privacy & Security, and scroll down to Security.
+3. Click "Open Anyway", next to the name of the application. This button stays for about an hour after the
+   first step.
+4. Confirm, with your password if macOS asks for it.
+
+Its settings, playlist and skins are in `~/Library/Application Support/power-llama`.
 
 ## Command line
 
