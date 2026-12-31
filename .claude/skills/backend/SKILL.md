@@ -22,6 +22,8 @@ comes to read it.
 - Values that the sound reads at each moment are atomics in `chain::Shared`.
 - What takes long while the sound plays, and all that the code of a plugin does, except effects, goes to another thread, which gives
   silence when it is late: `Replay`, in `replay.rs`.
+- Two things still break these rules, see #209: rodio and `ogg.rs` read their file in the thread of the sound card, and a
+  plugin opens its file in that of the engine. Do not add others.
 
 ## Files come from anywhere
 
