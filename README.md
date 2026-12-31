@@ -27,7 +27,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 ## Install
 
 Download the AppImage from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), then:
+[releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
+`aarch64` for those with an ARM processor, then:
 
 ```bash
 chmod +x power-llama-*.AppImage

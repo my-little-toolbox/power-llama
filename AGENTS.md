@@ -68,6 +68,6 @@ requests; work goes to `develop`. To publish, on an up-to-date `develop`:
 3. `packaging/release.sh --tag X.Y.Z && git push origin vX.Y.Z`
 4. Merge the same branch into `develop` too, with a second pull request.
 
-The tag starts `release.yml`, which publishes the AppImage. The running programs look for
+The tag starts `release.yml`, which publishes the AppImages. The running programs look for
 `power-llama-X.Y.Z-linux-<arch>.AppImage` in the latest release: never rename the packages without
 changing `package_name` (`src/update/install.rs`).
