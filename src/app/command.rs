@@ -12,7 +12,7 @@ use crate::audio::equalizer::{BANDS, Frequencies};
 use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
-use crate::config::{Place, TitleScroll};
+use crate::config::{Applied, Place, TitleScroll};
 use crate::i18n::write_model;
 use crate::instance::Request;
 use crate::playlist::Step;
@@ -188,6 +188,8 @@ pub enum Command {
     RemovePlugin(String),
     /// Without removing it.
     TogglePlugin(String),
+    /// All of them, in their order.
+    SetSoundEffects(Vec<Applied>),
     CheckUpdates,
     InstallUpdate(Release),
     OpenPage(String),
@@ -435,6 +437,7 @@ impl App {
             Command::InstallPlugin(id) => self.plugins.install(&id),
             Command::RemovePlugin(id) => self.remove_plugin(&id),
             Command::TogglePlugin(id) => self.toggle_plugin(id),
+            Command::SetSoundEffects(effects) => self.set_sound_effects(effects),
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
                 self.updater.check(false);

@@ -200,6 +200,8 @@ impl Program {
         let wake = ctx.clone();
         asked.1.on_request(move || wake.request_repaint());
         let wake = ctx.clone();
+        crate::desktop::on_open(move || wake.request_repaint());
+        let wake = ctx.clone();
         let updater = Updater::new(move || wake.request_repaint());
         // Not again after an update: a faulty release would restart for ever.
         if config.auto_update && updater.program.is_some() && !install::just_restarted() {

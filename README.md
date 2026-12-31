@@ -23,7 +23,8 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
 - the programs for Windows and macOS are recent, and little used yet;
-- on macOS, audio files do not open from the Finder: drop them on the window, or use the menu.
+- on macOS, the Finder does not offer the program for the files that only plugins play: drop them on the window, or
+  use the menu.
 
 ## Install
 
@@ -195,6 +196,13 @@ once. Refused, a plugin is not offered again until the next launch.
 
 MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
 
+## Effects
+
+The [plugin](#plugins) `Sound effects` has a reverb, for the echoes of a room, and a compressor, to hear what is quiet without
+being deafened by the rest. The page `Effects` of the preferences, which is only there with such a plugin, applies them to all
+that plays, before the equalizer: the sound goes through them from the top of the list to the bottom. Changes are heard
+at once. An effect that fails, or for which this computer is too slow, is turned off.
+
 ## Plugins
 
 What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
@@ -205,7 +213,7 @@ made for another version of the program is shown, but cannot be installed. What 
 size and its SHA-256 are those of the list.
 
 A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
-window or giving it on the command line also installs it. The code of a plugin only reaches the file that it plays: neither
+window or giving it on the command line also installs it. The code of a plugin only reaches the file or the sound that it is given: neither
 the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
 `Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
 
@@ -216,6 +224,27 @@ from the updates of the program and of the translations; a button there looks fo
 
 For this, the program downloads the list of the plugins: at each launch when some are installed, at most once a day
 otherwise, and when the page opens. The requests say nothing about you.
+
+## Links of websites
+
+A page can have a button that gives a skin or a plugin to the player. The link holds the whole address of the file,
+encoded as in any query:
+
+```html
+<a href="power-llama://install?url=https%3A%2F%2Fexample.com%2Fblue.wsz">Install in Power Llama</a>
+<a href="https://example.com/blue.wsz">Download</a>
+```
+
+In JavaScript, `"power-llama://install?url=" + encodeURIComponent(address)` makes it. Keep a normal download beside it:
+nothing happens where Power Llama is not installed. The link is the same for everyone. The address must be in `https`,
+also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin or a plugin.
+A skin is shown at once.
+
+What comes from the branch `main` or the releases of a repository of
+[power-llama](https://github.com/power-llama) is installed without a question. For the rest, a window shows the site and the
+whole address first, and nothing is downloaded before you accept.
+
+The AppImage and the `.exe` tell the system about these links when they start: open the program once before.
 
 ## Keys
 

@@ -30,7 +30,9 @@ Every feature exists on Linux, Windows and macOS, or the README says where it do
 - **X11**: window managers differ. A window that opens is not yet where one asked, nor in front: ask again,
   with a limit of time, as `menu.rs` does.
 - **macOS**: an application downloaded and not moved runs from a copy that cannot be written. The Dock keeps a
-  picture of minimized windows: hide them instead. Files do not open from the Finder yet.
+  picture of minimized windows: hide them instead.
+  Files and links come as Apple events, never on the command line: `src/desktop/macos.rs`. Only an application in a
+  bundle gets them, not `cargo run`.
 - **Windows**: no console, so nothing to read on the output. A running `.exe` cannot be overwritten.
 
 ## Checking without the system
@@ -41,7 +43,8 @@ This computer only builds for its own system. For the others:
   requests do not: wait for it before saying that something compiles;
 - to see something, a workflow on a throwaway branch can start the program on `windows-latest` or
   `macos-latest`, and send screenshots as artifacts. Pushing it needs the agreement of the owner; delete the
-  branch after;
+  branch after. It can take the packages of a run of the CI, with `gh run download`, rather than build them. Windows
+  needs the `opengl32.dll` of Mesa beside the program there;
 - on Linux, `try-app` has X11 and a D-Bus of its own; a fake portal or panel can be started there.
 
 Say in the pull request what was tried, and under **Not checked** what was not: a real Wayland desktop,

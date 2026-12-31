@@ -11,6 +11,7 @@ use super::command::Command;
 use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
 use super::plugin_page;
+use super::sound_effects;
 use super::window::{self, Look, Window};
 use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
@@ -42,6 +43,7 @@ pub enum Page {
     Output,
     ReplayGain,
     Equalizer,
+    Effects,
     Midi,
     Display,
     Skins,
@@ -50,7 +52,7 @@ pub enum Page {
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 12] = [
+const PAGES: [(Page, usize, &str); 13] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -58,6 +60,7 @@ const PAGES: [(Page, usize, &str); 12] = [
     (Page::Output, 1, "menu-output"),
     (Page::ReplayGain, 1, "prefs-replay-gain"),
     (Page::Equalizer, 1, "menu-equalizer"),
+    (Page::Effects, 1, "prefs-effects"),
     (Page::Midi, 1, "prefs-bank"),
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
@@ -77,6 +80,7 @@ pub struct Preferences {
     /// The global shortcut whose keys are being chosen.
     choosing: Option<&'static str>,
     plugins: plugin_page::State,
+    effects: sound_effects::State,
 }
 
 impl Preferences {
@@ -226,6 +230,7 @@ impl App {
             lists: self.preference_lists(),
             choosing: None,
             plugins: plugin_page::State::default(),
+            effects: sound_effects::State::default(),
         });
     }
 
@@ -248,9 +253,14 @@ impl App {
             }
             // The page of what only a plugin uses leaves with it.
             let with_bank = decoders::use_a_bank();
+            let with_effects = !self.sound_effects.is_empty();
             let pages: Vec<_> = PAGES
                 .iter()
-                .filter(|(page, ..)| *page != Page::Midi || with_bank)
+                .filter(|(page, ..)| match page {
+                    Page::Midi => with_bank,
+                    Page::Effects => with_effects,
+                    _ => true,
+                })
                 .collect();
             let mut row = pages
                 .iter()
@@ -295,6 +305,10 @@ impl App {
             if state.page == Page::Shortcuts {
                 let choosing = &mut state.choosing;
                 self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                return;
+            }
+            if state.page == Page::Effects {
+                self.effects_page(&mut inside, &look, &mut state.effects, &mut commands);
                 return;
             }
             if state.page == Page::Plugins {
@@ -367,6 +381,7 @@ impl App {
             // Not a form: `App::shortcuts_page`.
             Page::Shortcuts => {}
             // The same: `App::plugins_page`.
+            Page::Effects => {}
             Page::Plugins => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {

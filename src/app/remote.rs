@@ -11,6 +11,7 @@ use crate::audio::stream::is_address;
 use crate::instance::{Action, Request};
 use crate::media::{self, Controls, Now, Order, State, Track};
 use crate::render::main_window::Playback;
+use crate::{desktop, link};
 
 impl App {
     /// What other launches of the program were asked.
@@ -21,10 +22,26 @@ impl App {
             }
             self.receive(ctx, &request);
         }
+        let files = desktop::take_opened();
+        if !files.is_empty() {
+            let request = Request {
+                files: files.into_iter().map(link::opened).collect(),
+                ..Request::default()
+            };
+            self.receive(ctx, &request);
+        }
+        self.poll_downloads();
     }
 
     pub(super) fn receive(&mut self, ctx: &egui::Context, request: &Request) {
-        let paths = self.install_plugins(request.paths());
+        let (links, paths): (Vec<_>, Vec<_>) = request
+            .paths()
+            .into_iter()
+            .partition(|path| link::is_link(path.as_os_str()));
+        for link in links {
+            self.open_link(ctx, &link.to_string_lossy());
+        }
+        let paths = self.install_plugins(paths);
         let (skins, music): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .partition(|path| crate::config::is_skin(path));

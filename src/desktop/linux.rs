@@ -189,7 +189,7 @@ fn entry(appimage: &str) -> String {
             if !appimage.contains(char::is_whitespace) {
                 text += &format!("TryExec={appimage}\n");
             }
-            text += &format!("Exec=\"{appimage}\" %F\n");
+            text += &format!("Exec=\"{appimage}\" %U\n");
         } else {
             text += &format!("{line}\n");
         }
@@ -224,10 +224,14 @@ mod tests {
         with_data("new", |data| {
             assert!(install(Path::new("/My Apps/llama.AppImage"), data, &[]).unwrap());
             let text = launcher(data);
-            assert_eq!(value(&text, "Exec"), Some("\"/My Apps/llama.AppImage\" %F"));
+            assert_eq!(value(&text, "Exec"), Some("\"/My Apps/llama.AppImage\" %U"));
             assert_eq!(value(&text, "TryExec"), None);
             assert!(value(&text, "MimeType").unwrap().contains("audio/mpeg;"));
-            for ours in ["x-winamp-skin;", "x-power-llama-plugin;"] {
+            for ours in [
+                "x-winamp-skin;",
+                "x-power-llama-plugin;",
+                "x-scheme-handler/power-llama;",
+            ] {
                 assert!(value(&text, "MimeType").unwrap().contains(ours));
             }
             for (icon, _) in ICONS {
@@ -249,7 +253,7 @@ mod tests {
             assert_eq!(launcher(data), edited);
             assert!(icon.is_file());
             assert!(install(Path::new("/two"), data, &[]).unwrap());
-            assert_eq!(value(&launcher(data), "Exec"), Some("\"/two\" %F"));
+            assert_eq!(value(&launcher(data), "Exec"), Some("\"/two\" %U"));
             assert_eq!(value(&launcher(data), "TryExec"), Some("/two"));
         });
     }

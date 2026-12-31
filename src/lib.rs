@@ -6,6 +6,7 @@ pub mod config;
 pub mod desktop;
 pub mod i18n;
 pub mod instance;
+pub mod link;
 pub mod media;
 pub mod playlist;
 pub mod plugins;

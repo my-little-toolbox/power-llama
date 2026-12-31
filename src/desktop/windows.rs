@@ -13,6 +13,7 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 
 use crate::audio::EXTENSIONS;
+use crate::link;
 use crate::playlist::formats;
 use crate::plugins::{Files, package};
 
@@ -21,6 +22,8 @@ const PROGRAM: &str = r"Software\PowerLlama";
 const FILE: &str = "PowerLlama.File";
 const SKIN: &str = "PowerLlama.Skin";
 const PLUGIN: &str = "PowerLlama.Plugin";
+/// Windows finds what opens a link in the class that has the name of its scheme.
+const LINK: &str = link::SCHEME;
 
 /// Registers this program, if not already done: only again for a new version, another place, or when plugins that
 /// play other files come or go.
@@ -38,6 +41,7 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
         (FILE, "Audio file or playlist", "-1"),
         (SKIN, "Winamp skin", "-1"),
         (PLUGIN, "Power Llama plugin", "-2"),
+        (LINK, "URL:Power Llama", "-1"),
         (r"Applications\power-llama.exe", "", "-1"),
     ] {
         let class = format!(r"{CLASSES}\{class}");
@@ -51,7 +55,10 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
         )?;
         write(&format!(r"{class}\shell\open\command"), "", &command)?;
     }
+    // What makes it a scheme, even empty.
+    write(&format!(r"{CLASSES}\{LINK}"), "URL Protocol", "")?;
     let capabilities = format!(r"{PROGRAM}\Capabilities");
+    write(&format!(r"{capabilities}\URLAssociations"), LINK, LINK)?;
     write(&capabilities, "ApplicationName", "Power Llama")?;
     write(&capabilities, "ApplicationDescription", "Audio player")?;
     let files_added = &files.extensions;

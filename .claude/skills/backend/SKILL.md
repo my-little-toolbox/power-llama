@@ -20,7 +20,7 @@ comes to read it.
 - `Engine` sends commands and receives events. Each event has the number of its session: those of a file that
   is no longer playing are ignored. Keep this for any new event.
 - Values that the sound reads at each moment are atomics in `chain::Shared`.
-- What takes long while the sound plays, and all that the code of a plugin does, goes to another thread, which gives
+- What takes long while the sound plays, and all that the code of a plugin does, except effects, goes to another thread, which gives
   silence when it is late: `Replay`, in `replay.rs`.
 
 ## Files come from anywhere
@@ -51,6 +51,13 @@ see the skill `updater`. In the program:
 and after an error the plugin is not called again. What it answers is not trusted: places in its memory, sizes, rates and
 samples are checked. A function that plugins did not have before needs a new `INTERFACE` (`src/plugins/package.rs`), and a
 word in the README there.
+
+`effects.rs` calls those that change the sound: the only code of plugins that runs in the audio thread. The thread of the
+engine starts them, with a first block of silence, and swaps them under a lock that the audio thread only tries. There, each
+block is timed: an effect that takes more than half of the time of the sound for a second is turned off, and one that never ends
+is stopped after 0.1 to 0.2 seconds, which is heard. In December 2026, a reverb and a compressor took 1.7 % of the time in
+stereo, 0.5 ms at worst for a block of 5.8 ms, on a computer with 14 cores: not measured on a slow one. LV2 and CLAP were
+left out: their plugins are native programs, one for each system, which could reach everything.
 
 `sources.rs` calls those that find things on the Internet. They never reach it: each answer is what to ask next, or a list. The
 program refuses any server that the description does not name, and follows no redirection. `docs/sources.md` says how accounts

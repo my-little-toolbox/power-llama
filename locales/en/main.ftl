@@ -97,6 +97,11 @@ prefs-replay-gain-track = Same level for all files
 prefs-replay-gain-album = Same level for all albums
 prefs-replay-gain-preamp = Preamp
 prefs-replay-gain-clipping = Prevent clipping
+prefs-effects = Effects
+prefs-effect-on = Apply this effect
+prefs-effect-up = Move up
+prefs-effect-down = Move down
+prefs-effect-reset = Default values
 prefs-bank = MIDI sound bank
 prefs-bank-system = That of the system
 prefs-bank-load = Choose a file...
@@ -204,6 +209,11 @@ display-preamp = Preamp
 display-all-bands = All bands
 display-skin = Skin: { $name }
 display-plugin = Plugin installed: { $name }
+display-link-downloading = Downloading from { $site }...
+display-link-failed = Nothing was installed from { $site }: { $error }
+display-link-wrong = This link has nothing that Power Llama can install
+display-effect-failed = { $name } is turned off: { $error }
+display-effect-slow = { $name } is turned off: this computer is too slow for it
 display-plugins-unfit = Turned off until an update: { $names }
 display-plugin-damaged = This plugin is damaged
 display-plugin-version = This plugin needs another version of Power Llama
@@ -278,6 +288,16 @@ jump-title = Jump to time
 jump-time = Time:
 jump-go = Go
 jump-cancel = Cancel
+
+# The window that asks before something from a website is installed. link-status and link-unknown are the errors
+# of display-link-failed
+
+link-title = Install from a website
+link-text = This does not come from Power Llama, and may contain malicious content. Only install it if you trust this site:
+link-cancel = Cancel
+link-install = Download and install
+link-status = error { $code }
+link-unknown = this is neither a skin nor a plugin
 
 # The window that offers the plugin of a file
 

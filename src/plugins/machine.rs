@@ -154,6 +154,12 @@ impl Machine {
         Ok((place, size))
     }
 
+    /// All of it.
+    pub fn memory(&mut self) -> Option<&mut [u8]> {
+        let memory = self.instance.get_memory(&mut self.store, "memory")?;
+        Some(memory.data_mut(&mut self.store))
+    }
+
     /// What a function answered.
     pub fn read(&mut self, answer: u64) -> Result<&[u8], String> {
         let (place, size) = ((answer >> 32) as usize, answer as u32 as usize);
