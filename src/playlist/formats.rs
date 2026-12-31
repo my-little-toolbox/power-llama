@@ -10,8 +10,11 @@ use crate::audio::stream::is_address;
 pub fn is_playlist(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| ["m3u", "m3u8", "pls"].contains(&e.to_lowercase().as_str()))
+        .is_some_and(|e| EXTENSIONS.contains(&e.to_lowercase().as_str()))
 }
+
+/// Extensions of playlists, in lower case.
+pub const EXTENSIONS: [&str; 3] = ["m3u8", "m3u", "pls"];
 
 /// An item of a playlist file.
 #[derive(Debug, Clone, PartialEq, Eq)]

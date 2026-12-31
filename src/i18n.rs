@@ -147,8 +147,8 @@ mod tests {
                 for word in code.split('"') {
                     let prefixes = ["menu-", "display-", "dialog-", "info-", "update-", "error-"];
                     let is_key = prefixes.iter().any(|p| word.starts_with(p) && word != *p);
-                    // A program of the desktop, not a text.
-                    let is_key = is_key && word != "update-desktop-database";
+                    // Programs of the desktop, not texts.
+                    let is_key = is_key && !word.ends_with("-database");
                     if is_key && word.chars().all(|c| c.is_ascii_lowercase() || c == '-') {
                         assert!(known.contains_key(word), "{word} in {}", path.display());
                     }

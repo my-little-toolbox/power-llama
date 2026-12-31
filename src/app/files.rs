@@ -8,6 +8,7 @@ use rfd::{AsyncFileDialog, FileHandle};
 
 use crate::audio::EXTENSIONS;
 use crate::i18n::I18n;
+use crate::playlist::formats;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
@@ -58,7 +59,7 @@ impl Dialogs {
     }
 
     pub fn ask(&self, request: Request, i18n: &I18n, folder: Option<&Path>) {
-        let playlists = ["m3u8", "m3u", "pls"];
+        let playlists = formats::EXTENSIONS;
         let audio = || {
             let extensions = [&EXTENSIONS[..], &playlists[..]].concat();
             AsyncFileDialog::new().add_filter(i18n.text("dialog-audio"), &extensions)
