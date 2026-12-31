@@ -48,8 +48,26 @@ jobs:
           path: target/package/*
           if-no-files-found: error
 
+  macos:
+    needs: package
+    strategy:
+      matrix:
+        include:
+          - { arch: aarch64, machine: macos-latest }
+          - { arch: x86_64, machine: macos-15-intel }
+    runs-on: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: ./packaging/macos/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: power-llama-macos-${{ matrix.arch }}
+          path: target/package/*.zip
+          if-no-files-found: error
+
   release:
-    needs: [package, windows]
+    needs: [package, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
