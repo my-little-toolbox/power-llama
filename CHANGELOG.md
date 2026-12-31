@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The updates no longer need a token: the repository is public. `POWER_LLAMA_GITHUB_TOKEN` is ignored.
+
 ## [0.8.0] - 2026-12-31
 
 - A single player at a time: files opened from elsewhere go to the one that is already open.
