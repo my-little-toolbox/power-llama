@@ -327,6 +327,16 @@ impl Folders {
         self.data.join("languages")
     }
 
+    /// The languages that the program downloads.
+    pub fn translations(&self) -> PathBuf {
+        self.data.join("translations")
+    }
+
+    /// Where the texts are: those of the user win.
+    pub fn texts(&self) -> [PathBuf; 2] {
+        [self.languages(), self.translations()]
+    }
+
     pub fn bookmarks_file(&self) -> PathBuf {
         self.data.join("bookmarks.m3u8")
     }

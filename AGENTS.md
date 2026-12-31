@@ -16,6 +16,30 @@ GitHub milestones what is left to do.
 - Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.
 - Never include someone else's skin, or a file of another player: not even in tests.
 - `cargo run` works at once. `Cargo.lock` is versioned.
+- One issue, one branch, one pull request to `develop`, even for a small bug. The owner merges.
+- Nothing that costs money (certificates, services), and no secret that the owner would have to keep.
+- Say what was checked and what was not, above all on the systems that could not be tried.
+
+## Skills
+
+How to do each kind of work is in `.claude/skills/<name>/SKILL.md`. Read the one of the subject before
+starting, and correct it in the same pull request when it is wrong.
+
+| Skill | For |
+| --- | --- |
+| `contribute` | the path of a change: issue, branch, checks, commit, pull request |
+| `ui` | our windows, preferences, menu, keys, commands, full screen visualizations |
+| `skin-rendering` | skins, and the three windows drawn from them |
+| `backend` | sound, formats, streams, radios, playlists, settings |
+| `platforms` | what differs between Linux, Windows and macOS |
+| `translations` | texts of the interface, languages |
+| `try-app` | run the program on a hidden screen, and take pictures |
+| `documentation` | README, `docs/`, comments, this file, skills |
+| `versioning` | version number, `CHANGELOG.md`, milestones |
+| `packaging` | AppImage, `.exe`, `.zip`, licenses, CI |
+| `release` | publish a version |
+| `upgrade` | crates, Rust, GitHub Actions, the AppImage runtime |
+| `updater` | how installed players update themselves |
 
 ## Code
 
@@ -28,6 +52,7 @@ GitHub milestones what is left to do.
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
 | `src/radios.rs` | asks a directory for radios, in threads of its own |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
+| `src/translations.rs` | downloads the languages of [power-llama/i18n](https://github.com/power-llama/i18n), and checks them |
 | `src/instance.rs` | keeps a single player: the others give it their command line |
 | `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
 | `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
@@ -41,9 +66,10 @@ GitHub milestones what is left to do.
 
 ## Translations
 
-Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). For a new language,
-copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
-languages have the same keys and variables. Users can also add languages in their data folder (`de.ftl`).
+Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). A test checks
+that they have the same keys and variables. The other languages are in
+[power-llama/i18n](https://github.com/power-llama/i18n), which checks its files against the English texts here. The program downloads
+them (`src/translations.rs`). Users can also add languages in their data folder (`de.ftl`).
 Texts drawn on skins are not translated.
 
 ## Checks
@@ -52,8 +78,10 @@ Texts drawn on skins are not translated.
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-To see the interface without disturbing the desktop, run it in `Xvfb` with a window manager and a
-`HOME` of its own, and `volume = 0.0` in its `config.toml`.
+On GitHub, pull requests are only checked on Linux x86_64. ARM, Windows and macOS wait for the merge into
+`develop` or `master`: for code of these systems, run `gh workflow run ci.yml --ref BRANCH` before.
+
+To see the interface without disturbing the desktop: `.claude/skills/try-app/try.sh`.
 
 ## Versions
 
@@ -61,13 +89,8 @@ To see the interface without disturbing the desktop, run it in `Xvfb` with a win
 of `CHANGELOG.md`.
 
 `master` holds the published versions and `develop` the next one. Both only change through pull
-requests; work goes to `develop`. To publish, on an up-to-date `develop`:
+requests; work goes to `develop`. The skill `release` has the steps to publish.
 
-1. `packaging/release.sh X.Y.Z` commits the version on a branch `release-X.Y.Z`. Push it.
-2. Open a pull request from this branch to `master`, and merge it with a merge commit (no squash).
-3. `packaging/release.sh --tag X.Y.Z && git push origin vX.Y.Z`
-4. Merge the same branch into `develop` too, with a second pull request.
-
-The tag starts `release.yml`, which publishes the packages. The running programs look for
+A tag `vX.Y.Z` publishes the packages, and the running programs install them by themselves. They look for
 `power-llama-X.Y.Z-linux-<arch>.AppImage`, `-windows-<arch>.exe` or `-macos-<arch>.zip` in the latest
 release: never rename the packages without changing `package_name` (`src/update/install.rs`).

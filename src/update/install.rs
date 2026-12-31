@@ -75,6 +75,12 @@ pub fn package_name(version: &str) -> String {
     format!("power-llama-{version}-{os}-{arch}{extension}")
 }
 
+/// In hexadecimal.
+pub fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 pub fn install(
     program: &Path,
     package: &Package,
@@ -82,11 +88,7 @@ pub fn install(
     progress: impl Fn(u8),
 ) -> Result<(), Error> {
     let bytes = receive(from, package.size, progress)?;
-    let digest: String = Sha256::digest(&bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    if bytes.len() as u64 != package.size || digest != package.sha256 {
+    if bytes.len() as u64 != package.size || sha256(&bytes) != package.sha256 {
         return Err(Error::Damaged);
     }
     let mut name = program.file_name().unwrap_or_default().to_owned();

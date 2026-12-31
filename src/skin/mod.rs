@@ -138,6 +138,24 @@ impl Skin {
         }
     }
 
+    /// Of the characters of the font, for those that it lacks: the color farthest from what is behind.
+    pub fn text_color(&self) -> Color {
+        let sheet = self.sheet(Sheet::Text);
+        let blank = text::cell(' ');
+        let behind = sheet.get(blank.x, blank.y).unwrap_or_default();
+        let distance = |color: &Color| -> u32 {
+            let parts = color.iter().zip(behind).take(3);
+            parts.map(|(a, b)| u32::from(a.abs_diff(b)).pow(2)).sum()
+        };
+        let letters = ('a'..='z').map(text::cell);
+        let pixels = letters.flat_map(|cell| {
+            (cell.y..cell.y + cell.h)
+                .flat_map(move |y| (cell.x..cell.x + cell.w).map(move |x| (x, y)))
+        });
+        let colors = pixels.filter_map(|(x, y)| sheet.get(x, y));
+        colors.max_by_key(distance).unwrap_or(behind)
+    }
+
     /// Color of the line `y` (0 to 18) of the equalizer graph. Skins may have none: no graph then.
     pub fn graph_color(&self, y: i32) -> Option<Color> {
         let (x, top) = sprites::equalizer::GRAPH_COLORS;

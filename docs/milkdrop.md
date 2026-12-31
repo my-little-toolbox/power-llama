@@ -1,6 +1,6 @@
 # Full screen visualizations
 
-Study for [issue 39](https://github.com/my-little-toolbox/power-llama/issues/39), December 2026: can
+Study for [issue 39](https://github.com/power-llama/power-llama/issues/39), December 2026: can
 Power Llama show MilkDrop presets with [projectM](https://github.com/projectM-visualizer/projectm)?
 From its sources, packages and documentation: nothing was built nor run.
 
@@ -58,7 +58,7 @@ projectM, whether egui finds the state of OpenGL as it left it, and the cost of 
 - Our own renderer: [projectm-eval](https://github.com/projectM-visualizer/projectm-eval) (MIT) runs the
   equations of presets, but translating their shaders is a project of its own.
 
-**Chosen since** ([issue 130](https://github.com/my-little-toolbox/power-llama/issues/130)): effects of our own, in
+**Chosen since** ([issue 130](https://github.com/power-llama/power-llama/issues/130)): effects of our own, in
 `src/visuals/`, which do not read presets. What follows would only be for presets.
 
 ## Next steps

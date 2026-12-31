@@ -14,7 +14,7 @@ default skin was drawn for this program.
 ## Status
 
 The main window, the equalizer and the playlist work. What is left to do is in the
-[milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main limits:
+[milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
 
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
@@ -29,12 +29,12 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 
 The programs are not signed: a certificate is not free. Windows and macOS warn about it, and ask you to accept
 the program the first time. Only do it for a file that comes from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases) of this project.
+[releases](https://github.com/power-llama/power-llama/releases) of this project.
 
 ### Linux
 
 Download the AppImage from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
+[releases](https://github.com/power-llama/power-llama/releases), `x86_64` for most computers or
 `aarch64` for those with an ARM processor, then:
 
 ```bash
@@ -59,7 +59,7 @@ The menu follows it when it is moved, once it is started from its new place. It 
 ### Windows
 
 Download `power-llama-X.Y.Z-windows-x86_64.exe` from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), and put it in a folder that you can
+[releases](https://github.com/power-llama/power-llama/releases), and put it in a folder that you can
 write to: it is the whole program, and it updates itself like the AppImage. It needs a graphics driver with
 OpenGL.
 
@@ -76,7 +76,7 @@ Its settings, playlist and skins are in `%APPDATA%\power-llama`.
 ### macOS
 
 Download `power-llama-X.Y.Z-macos-aarch64.zip` from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases) (`x86_64` for Macs with an Intel
+[releases](https://github.com/power-llama/power-llama/releases) (`x86_64` for Macs with an Intel
 processor), open it, and move `Power Llama` to the Applications folder: it only updates itself once it was
 moved.
 
@@ -168,10 +168,16 @@ a menu. GNOME needs an extension for these icons. On Wayland, the window cannot 
 
 ## Languages
 
-The interface is in English and French. To translate it, `Add a language...`, in the preferences, opens a
-folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
+The program contains English and French. The others come from
+[power-llama/i18n](https://github.com/power-llama/i18n), on GitHub: the list of the languages, then the one that is
+needed, checked (SHA-256) and kept in the folder `translations` of the data of the program. This happens at the first
+launch, when the system uses another language, and when the preferences open or a language is chosen there. Without a
+network, the player starts in English after a few seconds, and tries again at the next launch. The requests say
+nothing about you.
+
+To translate the interface, `Add a language...`, in the preferences, opens a folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
 and choose the language there: again after each change. Texts that are missing stay in English. Please
-share your work in an issue, so that everyone gets it.
+share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
 
 ## Keys
 
@@ -200,7 +206,8 @@ Linux needs the ALSA headers (`libasound2-dev` on Debian and Ubuntu).
 cargo run -- some-folder
 ```
 
-[AGENTS.md](AGENTS.md) describes the code, and how to translate it, test it and publish a version.
+[AGENTS.md](AGENTS.md) describes the code and its rules, and [.claude/skills](.claude/skills) how to translate it,
+test it and publish a version. They are written for programming assistants, and people can read them too.
 
 ## License
 

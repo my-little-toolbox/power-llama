@@ -68,6 +68,8 @@ pub struct Preferences {
     /// Empty until the system answers.
     outputs: Arc<OnceLock<Vec<Device>>>,
     lists: Lists,
+    /// The languages, or one of them.
+    downloading: bool,
     /// The global shortcut whose keys are being chosen.
     choosing: Option<&'static str>,
 }
@@ -189,14 +191,21 @@ impl Form<'_> {
 }
 
 impl App {
+    fn languages(&self) -> Vec<(String, String)> {
+        let others = self.translations.languages().into_iter();
+        let others = others.map(|language| (language.code, language.name));
+        languages(&self.folders.texts(), others)
+    }
+
     fn preference_lists(&self) -> Lists {
         Lists {
             skins: self.folders.installed_skins(),
-            languages: languages(&self.folders.languages()),
+            languages: self.languages(),
         }
     }
 
     pub(super) fn open_preferences(&mut self, ctx: &egui::Context) {
+        self.translations.list();
         let outputs = Arc::new(OnceLock::new());
         let (found, ctx) = (outputs.clone(), ctx.clone());
         std::thread::spawn(move || {
@@ -206,6 +215,7 @@ impl App {
         self.preferences = Some(Preferences {
             window: Window::default(),
             page: self.last_page,
+            downloading: self.translations.is_working(),
             reveal: true,
             outputs,
             lists: self.preference_lists(),
@@ -225,6 +235,10 @@ impl App {
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
             if ui.input(|input| input.events.contains(&Event::WindowFocused(true))) {
                 state.lists = self.preference_lists();
+            }
+            let downloading = self.translations.is_working();
+            if std::mem::replace(&mut state.downloading, downloading) && !downloading {
+                state.lists.languages = self.languages();
             }
             let pages = PAGES.iter();
             let mut row = pages
@@ -299,6 +313,13 @@ impl App {
                 choices.extend(known.map(|(code, name)| (Some(code), name)));
                 let command = Command::SetLanguage;
                 form.choose("prefs-language", &choices, &config.language, command);
+                if let Some(error) = self.translations.error() {
+                    let (key, detail) = error.message();
+                    let error = self.i18n.format(key, &[("detail", &detail)]);
+                    form.ui.label(error);
+                    let again = Command::SetLanguage(config.language.clone());
+                    form.button("radios-again", again);
+                }
                 form.button("prefs-languages-folder", Command::OpenLanguagesFolder);
                 form.space();
                 let command = Command::ToggleAutoUpdate;

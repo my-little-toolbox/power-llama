@@ -4,6 +4,16 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-31
+
+- The project moved to [power-llama/power-llama](https://github.com/power-llama/power-llama), where the
+  updates now come from. Versions up to 0.9.0 announce the new one but cannot install it: download it once
+  from the page of the release.
+- German, Spanish, Japanese and simplified Chinese: the splash screen downloads the language of the system from
+  GitHub, and the preferences list all of them. They were not yet read by people who speak them.
+- The display shows the characters that the font of the skin lacks, such as Japanese, Chinese or Cyrillic, with
+  a font of the system. They were blank.
+
 ## [0.9.0] - 2026-12-31
 
 - The updates no longer need a token: the repository is public. `POWER_LLAMA_GITHUB_TOKEN` is ignored.

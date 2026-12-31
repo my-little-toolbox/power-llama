@@ -6,7 +6,7 @@ use super::{offset, window};
 use crate::skin::Skin;
 use crate::skin::canvas::{Canvas, Rect};
 use crate::skin::sprites::playlist as sprites;
-use crate::skin::text::CHAR_WIDTH;
+use crate::skin::text::{self, CHAR_WIDTH, Glyph};
 use crate::visualizer::Visualizer;
 
 #[derive(Debug, Clone)]
@@ -52,11 +52,13 @@ fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
         width - 50,
         0,
     );
-    let duration = view.duration.chars().count() as i32;
-    let duration_x = width - 30 - duration * CHAR_WIDTH;
-    let room = ((duration_x - 10) / CHAR_WIDTH).max(0) as usize;
-    skin.draw_text(canvas, &shorten(&view.title, room), 5, 4);
-    skin.draw_text(canvas, &view.duration, duration_x, 4);
+    skin.draw_text(
+        canvas,
+        &characters(shade_title(view)),
+        SHADE_TITLE.0,
+        SHADE_TITLE.1,
+    );
+    skin.draw_text(canvas, &view.duration, shade_duration(view), 4);
     if view.pressed == Some(Widget::Shade) {
         skin.draw(canvas, sprites::UNSHADE_PRESSED, width - 21, 3);
     }
@@ -65,12 +67,44 @@ fn draw_shade(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView) {
     }
 }
 
-fn shorten(value: &str, room: usize) -> String {
-    if value.chars().count() <= room {
-        return value.to_owned();
+/// Place of the title in windowshade mode.
+const SHADE_TITLE: (i32, i32) = (5, 4);
+
+/// Where the duration starts in windowshade mode.
+fn shade_duration(view: &PlaylistView) -> i32 {
+    view.size.width - 30 - view.duration.chars().count() as i32 * CHAR_WIDTH
+}
+
+/// The cells of the title in windowshade mode.
+fn shade_title(view: &PlaylistView) -> Vec<(char, usize)> {
+    let room = ((shade_duration(view) - 10) / CHAR_WIDTH).max(0) as usize;
+    shorten(text::columns(&view.title), room)
+}
+
+/// What the font of the skin lacks in the title of the windowshade mode. The interface draws it.
+pub fn shade_glyphs(view: &PlaylistView) -> Vec<Glyph> {
+    if !view.size.shade {
+        return Vec::new();
     }
-    let start: String = value.chars().take(room.saturating_sub(1)).collect();
-    start + "\u{2026}"
+    text::missing(&shade_title(view), SHADE_TITLE.0, SHADE_TITLE.1)
+}
+
+/// The character of each cell.
+fn characters(columns: Vec<(char, usize)>) -> String {
+    columns.into_iter().map(|(c, _)| c).collect()
+}
+
+fn shorten(mut columns: Vec<(char, usize)>, room: usize) -> Vec<(char, usize)> {
+    if columns.len() > room {
+        let mut end = room.saturating_sub(1);
+        // No half of a character.
+        while columns[end].1 > 0 {
+            end -= 1;
+        }
+        columns.truncate(end);
+        columns.push(('\u{2026}', 0));
+    }
+    columns
 }
 
 fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView, visualizer: &Visualizer) {
@@ -118,7 +152,10 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView, visualizer: 
     skin.draw(canvas, sprites::BOTTOM_LEFT, 0, bottom);
     skin.draw(canvas, sprites::BOTTOM_RIGHT, width - 150, bottom);
     // Blanks too have a look in some skins.
-    let total = format!("{:<18}", shorten(&view.total, 18));
+    let total = format!(
+        "{:<18}",
+        characters(shorten(text::columns(&view.total), 18))
+    );
     skin.draw_text(canvas, &total, width - 143, bottom + 10);
     draw_small_time(canvas, skin, view.time, width - 82, bottom + 23);
     if view.pressed == Some(Widget::Shade) {
@@ -137,5 +174,21 @@ fn draw_full(canvas: &mut Canvas, skin: &Skin, view: &PlaylistView, visualizer: 
         }
         let first = view.size.menu_item(menu, 0, count);
         skin.draw(canvas, sprites::menu_bar(menu), first.x - 3, first.y);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn never_cuts_a_character_in_two() {
+        let shorten = |text, room| characters(shorten(text::columns(text), room));
+        assert_eq!(shorten("abcd", 4), "abcd");
+        assert_eq!(shorten("abcde", 4), "abc\u{2026}");
+        // Twice each: they take two cells.
+        assert_eq!(shorten("音楽", 4), "音音楽楽");
+        assert_eq!(shorten("音楽a", 4), "音音\u{2026}");
+        assert_eq!(shorten("音楽", 0), "\u{2026}");
     }
 }
