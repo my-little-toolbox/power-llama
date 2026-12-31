@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
 - The updates no longer need a token: the repository is public. `POWER_LLAMA_GITHUB_TOKEN` is ignored.
 - An AppImage for Linux on ARM (aarch64), which updates itself like the other one.
 - Windows: the program is built, tested and published as a single `.exe`, with its icon, which updates
