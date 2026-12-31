@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use rodio::cpal::{self, ErrorKind, traits::HostTrait as _};
 use rodio::mixer::{Mixer, MixerSource, mixer};
 use rodio::{
-    ChannelCount, DeviceSinkBuilder, DeviceTrait as _, MixerDeviceSink, Sample, SampleRate, Source,
+    ChannelCount, DeviceSinkBuilder, DeviceTrait as _, MixerDeviceSink, Player, Sample, SampleRate,
+    Source,
 };
 use serde::{Deserialize, Serialize};
 
@@ -155,17 +156,26 @@ impl Output {
         }
     }
 
-    /// Does what waits for the thread of the sound, even if no output works.
-    pub fn during(&self, action: impl FnOnce() + Send) {
+    /// The thread of the sound does it: this waits for it, even if no output works. Some files cannot seek: they go
+    /// on from where they are.
+    pub fn seek(&self, player: &Player, position: Duration) {
         let started = Instant::now();
         std::thread::scope(|scope| {
-            let action = scope.spawn(action);
-            while !action.is_finished() {
+            let seek = scope.spawn(|| _ = player.try_seek(position));
+            while !seek.is_finished() {
                 std::thread::sleep(Duration::from_millis(1));
+                if player.empty() {
+                    // The sound ended before it saw the order. Another one frees the thread that waits for it.
+                    let _ = player.try_seek(position);
+                }
                 if started.elapsed() > Duration::from_millis(500)
                     && let Some(bus) = &self.bus
                 {
-                    let _ = lock(&bus.sound).next();
+                    let mut sound = lock(&bus.sound);
+                    // A whole frame: the channels stay in their places.
+                    for _ in 0..sound.channels().get() {
+                        sound.next();
+                    }
                 }
             }
         });
@@ -345,4 +355,88 @@ fn open_sound_server(lost: &Arc<AtomicBool>) -> Option<MixerDeviceSink> {
             .find(|device| device.id().is_ok_and(|id| id.id() == name))?;
         open(device.clone(), lost).ok()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use rodio::buffer::SamplesBuffer;
+
+    use super::*;
+
+    /// Orders are looked at every 441 samples: also in the middle of a frame.
+    const RATE: SampleRate = SampleRate::new(44_100).unwrap();
+    const STEREO: ChannelCount = ChannelCount::new(2).unwrap();
+
+    #[test]
+    fn a_slow_seek_does_not_swap_the_channels() {
+        struct Slow(SamplesBuffer);
+        impl Iterator for Slow {
+            type Item = Sample;
+
+            fn next(&mut self) -> Option<Sample> {
+                self.0.next()
+            }
+        }
+        impl Source for Slow {
+            fn current_span_len(&self) -> Option<usize> {
+                self.0.current_span_len()
+            }
+
+            fn channels(&self) -> ChannelCount {
+                self.0.channels()
+            }
+
+            fn sample_rate(&self) -> SampleRate {
+                self.0.sample_rate()
+            }
+
+            fn total_duration(&self) -> Option<Duration> {
+                None
+            }
+
+            fn try_seek(&mut self, _: Duration) -> Result<(), rodio::source::SeekError> {
+                Ok(())
+            }
+        }
+        let (mixer, sound) = mixer(STEREO, RATE);
+        let sound = Arc::new(Mutex::new(sound));
+        let output = Output {
+            bus: Some(Bus {
+                mixer: mixer.clone(),
+                sound: sound.clone(),
+            }),
+            ..Output::default()
+        };
+        let player = Player::connect_new(&mixer);
+        // Left, then right.
+        let samples = [0.25, 0.5].repeat(48_000);
+        player.append(Slow(SamplesBuffer::new(STEREO, RATE, samples)));
+        // The mixer takes the first samples for the silence that was there before.
+        assert_eq!(lock(&sound).by_ref().take(4096).count(), 4096);
+        while lock(&sound).next() != Some(0.5) {}
+        // Nothing asks for the sound: the seek must do it by itself.
+        output.seek(&player, Duration::ZERO);
+        let mut sound = lock(&sound);
+        assert_eq!([sound.next(), sound.next()], [Some(0.25), Some(0.5)]);
+    }
+
+    #[test]
+    fn does_not_wait_for_a_sound_that_ended() {
+        let (player, mut sound) = Player::new();
+        player.append(SamplesBuffer::new(STEREO, RATE, [0.5; 4]));
+        // Orders are only looked at from time to time: not before the end of this one.
+        while sound.next() != Some(0.5) {}
+        let (done, finished) = channel();
+        std::thread::spawn(move || {
+            Output::default().seek(&player, Duration::ZERO);
+            let _ = done.send(());
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        for _ in 0..4 {
+            sound.next();
+        }
+        assert!(finished.recv_timeout(Duration::from_secs(5)).is_ok());
+    }
 }

@@ -13,6 +13,11 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A wrong value in `config.toml` no longer loses the other settings, and the file is kept as `config.bak`.
 - A crash while the playlist is saved no longer leaves half of it.
 - A damaged file no longer stops the sound, nor the reading of titles, until the next launch.
+- A radio that changes its rate, or goes from stereo to mono, no longer plays at the wrong speed from then on.
+- A song of a plugin that ends before its announced time lets the next one play.
+- The left and the right are no longer swapped after a slow seek, and a seek at the very end of a song no longer blocks
+  the player.
+- A server that sends less than it says is asked a few times again, and no longer without end.
 
 ## [0.9.3] - 2026-12-31
 
