@@ -146,9 +146,9 @@ impl Look {
         // Chosen with Tab.
         if response.has_focus() {
             let stroke = Stroke::new(pixel, text_color);
-            let inside = place.shrink(3.0 * pixel);
+            let around = place.expand(pixel);
             ui.painter()
-                .rect_stroke(inside, 0.0, stroke, StrokeKind::Inside);
+                .rect_stroke(around, 0.0, stroke, StrokeKind::Outside);
         }
         response.clicked()
     }
