@@ -225,6 +225,8 @@ struct App {
     seen_update: update::State,
     translations: Translations,
     plugins: Plugins,
+    /// The user was told about the plugins that no longer fit.
+    unfit_told: bool,
 }
 
 impl App {
@@ -235,13 +237,13 @@ impl App {
         (request, instance): (Request, Instance),
         updater: Updater,
         translations: Translations,
+        plugins: Plugins,
     ) -> Self {
         let wake = || {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
         midi::choose_bank(config.sound_bank.clone());
-        let plugins = Plugins::new(folders.plugins(), wake());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -314,6 +316,7 @@ impl App {
             seen_update: update::State::Idle,
             translations,
             plugins,
+            unfit_told: false,
             config,
         };
         app.visualizer.mode = app.config.visualizer;
@@ -324,9 +327,6 @@ impl App {
         match Bookmarks::load(&app.folders.bookmarks_file()) {
             Ok(bookmarks) => app.bookmarks = bookmarks,
             Err(_) => app.show(app.i18n.text("display-cannot-read")),
-        }
-        if app.config.auto_update {
-            app.plugins.refresh();
         }
         app.read_scenes();
         app.apply_sound();
@@ -645,6 +645,7 @@ impl App {
         if self.plugins.take_changed() {
             self.read_scenes();
         }
+        self.tell_unfit();
     }
 
     /// Takes the language that was chosen, or what can be read of it until it is downloaded.

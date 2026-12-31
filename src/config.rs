@@ -51,6 +51,8 @@ pub struct Config {
     pub auto_update: bool,
     /// Those that are missing are downloaded anyway.
     pub auto_update_translations: bool,
+    /// Those that are installed.
+    pub auto_update_plugins: bool,
     /// Identifiers of the plugins that are installed but do not serve.
     pub plugins_off: BTreeSet<String>,
     /// The equalizer and the playlist can stay without the main window.
@@ -173,6 +175,7 @@ impl Default for Config {
             always_on_top: false,
             auto_update: true,
             auto_update_translations: true,
+            auto_update_plugins: true,
             plugins_off: BTreeSet::new(),
             main_visible: true,
             main_shade: false,
