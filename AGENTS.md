@@ -8,7 +8,9 @@ GitHub milestones what is left to do.
 
 - Answer the owner **in French**. Code, comments, documentation, commits and issues are **in
   English**. The interface is in English and translated, French first.
-- Faithful to classic skins: when in doubt, draw them as their authors saw them.
+- The main window, the equalizer and the playlist are faithful to classic skins: when in doubt, draw
+  them as their authors saw them. The other windows are ours: they only take the colors of the skin,
+  and may look more modern.
 - Name Winamp only to say which skins are supported, or that the project is not affiliated with it: in
   the code, the interface, the documentation, commits, issues and releases.
 - Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.

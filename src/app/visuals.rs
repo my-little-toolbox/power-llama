@@ -17,7 +17,7 @@ use super::menu::Page;
 use super::window::{self, Window};
 use super::{APP_ID, App, NAME, Panel, surface};
 use crate::render::main_window::Playback;
-use crate::skin::Skin;
+use crate::skin::GenericColors;
 use crate::visuals::renderer::{Frame, Renderer, Target};
 use crate::visuals::sound::{SIZE as SAMPLES, Sound};
 use crate::visuals::{Director, Scene};
@@ -61,7 +61,8 @@ struct Stage {
     renderer: Option<Renderer>,
     events: Vec<Event>,
     full_screen: bool,
-    skin: Skin,
+    /// Of the frame.
+    colors: GenericColors,
     title: String,
     window: Window,
     /// In points, when it is a plain window.
@@ -156,12 +157,12 @@ impl Stage {
         }
     }
 
-    /// That of the skin, unless in full screen. Returns the room inside.
+    /// None in full screen. Returns the room inside.
     fn show_frame(&mut self, ui: &egui::Ui) -> Rect {
         if ui.input(|input| input.viewport().fullscreen == Some(true)) {
             return ui.max_rect();
         }
-        let frame = window::show_resizable(ui, &self.skin, &mut self.window, &self.title);
+        let frame = window::show_frame(ui, &self.colors, &mut self.window, &self.title, true);
         if frame.closed {
             self.events.push(Event::Close);
             ui.ctx().request_repaint_of(ViewportId::ROOT);
@@ -237,7 +238,7 @@ impl App {
             renderer: None,
             events: Vec::new(),
             full_screen: false,
-            skin: self.skin.clone(),
+            colors: self.skin.window_colors(),
             title: String::new(),
             window: Window::default(),
             size: None,
@@ -290,15 +291,6 @@ impl App {
                 stage.quiet = 0.0;
             }
             None => self.open_visuals(ctx),
-        }
-    }
-
-    /// The frame of the window is drawn with the new skin.
-    pub(super) fn update_visuals_skin(&mut self) {
-        if let Some(visuals) = &self.visuals {
-            let mut stage = lock(&visuals.stage);
-            stage.skin = self.skin.clone();
-            stage.window = Window::default();
         }
     }
 
@@ -379,6 +371,7 @@ impl App {
             let mut stage = lock(&visuals.stage);
             stage.auto = self.config.visuals.auto;
             stage.title = name;
+            stage.colors = self.skin.window_colors();
             stage.rate = self.metadata.hertz.unwrap_or(44100);
             let playing = self.playback == Playback::Playing;
             let started = playing && !stage.playing;

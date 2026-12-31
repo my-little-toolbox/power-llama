@@ -1,8 +1,8 @@
-//! Letters and colors of generic windows: gen.bmp and genex.bmp.
+//! Colors of generic windows: genex.bmp, or the playlist.
 
-use super::canvas::{Color, Rect, rgb};
+use super::Skin;
+use super::canvas::{Color, rgb};
 use super::sprites::{Sheet, generic as sprites};
-use super::{Skin, text};
 
 /// Colors of lists, menus and dialogs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,34 +17,9 @@ pub struct GenericColors {
     pub selected_fg: Color,
 }
 
-pub struct Letters([Rect; 26]);
-
-impl Letters {
-    /// Place of a letter in gen.bmp, which only has those of English.
-    pub fn get(&self, c: char) -> Option<Rect> {
-        let index = (text::simplify(c) as usize).checked_sub('a' as usize)?;
-        self.0.get(index).copied().filter(|rect| rect.w > 0)
-    }
-}
-
 impl Skin {
-    pub fn generic_letters(&self, focused: bool) -> Letters {
-        let sheet = self.sheet(Sheet::Gen);
-        let (lit, dim) = sprites::LETTERS;
-        let y = if focused { lit } else { dim };
-        let separator = sheet.get(0, y);
-        let mut x = 1;
-        Letters(std::array::from_fn(|_| {
-            let start = x;
-            while x < sheet.width && sheet.get(x, y) != separator {
-                x += 1;
-            }
-            x += 1;
-            Rect::new(start, y, x - 1 - start, sprites::LETTER_HEIGHT)
-        }))
-    }
-
-    /// Colors of the content of generic windows, which go with their frame.
+    /// Colors of generic windows. A skin that draws their frame without telling them in genex.bmp has
+    /// those of the playlist.
     pub fn window_colors(&self) -> GenericColors {
         if self.has(Sheet::Gen) && !self.has(Sheet::GenEx) {
             self.list_colors()
@@ -98,21 +73,5 @@ impl Skin {
             selected_fg: newer(18, item_fg),
             selected_bg: newer(19, known(6, list.selected_bg)),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn finds_the_letters_of_the_default_skin() {
-        let letters = Skin::builtin().generic_letters(true);
-        for c in 'a'..='z' {
-            assert_eq!(letters.get(c).map(|rect| rect.w), Some(5), "{c}");
-        }
-        assert_eq!(letters.get('É'), letters.get('e'));
-        assert_eq!(letters.get(' '), None);
-        assert_eq!(letters.get('漢'), None);
     }
 }

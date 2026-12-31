@@ -96,7 +96,7 @@ impl App {
         let mut window = std::mem::take(&mut browser.window);
         let mut commands = Vec::new();
         let frame = ("skins", title.as_str(), SIZE);
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| {
+        let open = window::show(ctx, &look, &mut window, frame, |ui| {
             // The buttons, the check box, and the spaces between them.
             let below = look.button_height(ui) + ui.spacing().interact_size.y + 24.0;
             let mut list = ui.available_rect_before_wrap();

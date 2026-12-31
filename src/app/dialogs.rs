@@ -122,7 +122,7 @@ impl App {
         let mut command = None;
         let title = self.i18n.text("about-title");
         let frame = ("about", title.as_str(), Vec2::new(380.0, 390.0));
-        let open = window::show(ctx, &self.skin, &look, &mut window, frame, |ui| {
+        let open = window::show(ctx, &look, &mut window, frame, |ui| {
             ui.vertical_centered(|ui| {
                 ui.image((picture, splash::ABOUT_SIZE));
                 ui.add_space(8.0);
@@ -230,7 +230,7 @@ impl App {
             text,
             ready,
         } = &mut jump;
-        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+        let open = window::show(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             go = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
@@ -286,7 +286,7 @@ impl App {
             wrong,
             ..
         } = &mut address;
-        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+        let open = window::show(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             done = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.label(self.i18n.text("address-text"));
@@ -344,7 +344,7 @@ impl App {
             ready,
             ..
         } = &mut editor;
-        let open = window::show(ctx, &self.skin, &look, window, frame, |ui| {
+        let open = window::show(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             save = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.label(self.i18n.text("editor-path"));
