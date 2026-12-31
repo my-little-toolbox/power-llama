@@ -56,7 +56,12 @@ fn installs_replaces_and_removes_while_it_runs() {
     assert!(plugins.installed().is_empty());
 
     plugins.add(&plugin(&description("modules"))).unwrap();
-    plugins.add(&plugin(&description("midi"))).unwrap();
+    let opened = folder.join("midi-1.2.0.LLAMA");
+    fs::write(&opened, plugin(&description("midi"))).unwrap();
+    assert!(package::is_plugin(&opened));
+    plugins.add_file(&opened).unwrap();
+    assert_eq!(plugins.add_file(&folder), Err(Error::Damaged));
+    fs::remove_file(&opened).unwrap();
     let mut newer = description("modules");
     newer["version"] = json!("1.10.0");
     plugins.add(&plugin(&newer)).unwrap();
@@ -110,9 +115,9 @@ fn refuses_what_does_not_fit_and_keeps_the_old_one() {
 fn starts_with_damaged_files_in_the_folder() {
     let folder = folder("damaged");
     let good = plugin(&description("modules"));
-    fs::write(folder.join("modules.zip"), &good).unwrap();
-    fs::write(folder.join("copy.zip"), &good).unwrap();
-    fs::write(folder.join("half.zip"), &good[..40]).unwrap();
+    fs::write(folder.join("modules.llama"), &good).unwrap();
+    fs::write(folder.join("copy.llama"), &good).unwrap();
+    fs::write(folder.join("half.llama"), &good[..40]).unwrap();
     fs::write(folder.join("notes.txt"), "mine").unwrap();
     fs::write(folder.join(CATALOG), "404: Not Found").unwrap();
     let plugins = Plugins::new(folder.clone(), || ());

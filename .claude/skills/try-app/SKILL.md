@@ -29,6 +29,8 @@ Then **look at the picture** (Read): a command without an error proves nothing.
   them while it is stopped: `language = "en"`, `double_size = true`... `volume = 0.0` must stay.
 - The fixtures only last a second: with them alone, the title changes all the time. Make a longer file with
   `ffmpeg -f lavfi -i sine=440:duration=60 target/try/long.wav`.
+- If the program dies with `Illegal instruction` when the visualization window opens, it is the software OpenGL of this
+  screen (seen with llvmpipe on an Intel Core Ultra 5): start it again with `GALLIUM_DRIVER=softpipe`, which is slower.
 - To reach a radio, serve something on `127.0.0.1` rather than use a real one.
 
 ## What to look at

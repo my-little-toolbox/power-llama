@@ -47,7 +47,7 @@ starting, and correct it in the same pull request when it is wrong.
 | --- | --- |
 | `src/skin/` | reads `.wsz` files; `sprites.rs` has the place of each element in the bitmaps; `builtin.rs` draws the default skin |
 | `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
-| `src/visuals/` | full screen visualizations: `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has an effect in each file (`origin` moves the picture before, `paint` adds light); no egui there either |
+| `src/visuals/` | full screen visualizations, whose effects are plugins: `effects.rs` reads them, `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has what all the effects share; no egui there either |
 | `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `gain.rs` applies ReplayGain to each file; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; `stream/` plays Internet addresses, each one from a thread that waits for the network and decodes; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
 | `src/radios.rs` | asks a directory for radios, in threads of its own |

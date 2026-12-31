@@ -15,7 +15,6 @@ use crate::audio::output::{self, Device};
 use crate::audio::presets::{self, Preset};
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
-use crate::visuals::Scene;
 
 /// How long the system may take to place the window, and how often it is asked.
 const SETTLING: Duration = Duration::from_secs(2);
@@ -266,15 +265,18 @@ impl App {
             }
             Page::Visualizer => {
                 let now = config.visualizer_options;
-                let mut items = vec![
-                    Check(
-                        text("menu-visuals"),
-                        self.visuals.is_some(),
-                        Command::ToggleVisuals,
-                    ),
-                    Submenu(text("menu-scenes"), Page::Scenes),
-                    Separator,
-                ];
+                let mut items = Vec::new();
+                if !self.scenes.is_empty() {
+                    items.extend([
+                        Check(
+                            text("menu-visuals"),
+                            self.visuals.is_some(),
+                            Command::ToggleVisuals,
+                        ),
+                        Submenu(text("menu-scenes"), Page::Scenes),
+                        Separator,
+                    ]);
+                }
                 let modes = [
                     ("menu-visualizer-spectrum", Mode::Spectrum),
                     ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
@@ -333,8 +335,11 @@ impl App {
                     Separator,
                 ];
                 let shown = self.scene();
-                items.extend(Scene::ALL.map(|scene| {
-                    Check(text(scene.key()), scene == shown, Command::SetScene(scene))
+                let code = self.i18n.code();
+                items.extend(self.scenes.iter().map(|scene| {
+                    let name = scene.name(&code).to_owned();
+                    let chosen = shown.as_ref() == Some(scene);
+                    Check(name, chosen, Command::SetScene(scene.clone()))
                 }));
                 items
             }

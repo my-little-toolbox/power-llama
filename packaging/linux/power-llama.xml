@@ -6,4 +6,10 @@
     <sub-class-of type="application/zip"/>
     <glob pattern="*.wsz"/>
   </mime-type>
+  <mime-type type="application/x-power-llama-plugin">
+    <comment>Power Llama plugin</comment>
+    <comment xml:lang="fr">Plugin Power Llama</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.llama"/>
+  </mime-type>
 </mime-info>

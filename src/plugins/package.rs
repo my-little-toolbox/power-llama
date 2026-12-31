@@ -1,4 +1,5 @@
-//! A plugin: a .zip file with its description, `plugin.json`, and what its kind needs.
+//! A plugin: a `.llama` file, which is a .zip one with its description, `plugin.json`, and what its kind
+//! needs. The name is ours for the desktop to open it with the program, which installs it.
 
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};
@@ -16,9 +17,12 @@ pub const INTERFACE: u32 = 1;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 
+/// Of the files.
+pub const EXTENSION: &str = "llama";
+
 const DESCRIPTION: &str = "plugin.json";
 /// In bytes, once unpacked: damaged files may claim anything.
-const LARGEST: u64 = 64 << 20;
+pub const LARGEST: u64 = 64 << 20;
 const LONGEST_DESCRIPTION: u64 = 64 << 10;
 const LONGEST_ID: usize = 40;
 
@@ -108,6 +112,11 @@ impl Description {
             formats.any(|format| format.extensions.contains(&extension))
         })
     }
+}
+
+pub fn is_plugin(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
 }
 
 fn fits(interface: u32) -> bool {

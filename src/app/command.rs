@@ -23,7 +23,7 @@ use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
 use crate::visualizer::{self, Mode};
-use crate::visuals::Scene;
+use crate::visuals::effects::Scene;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -265,7 +265,7 @@ impl App {
             Command::ToggleVisuals => self.toggle_visuals(ctx),
             Command::ToggleFullScreen => self.toggle_full_screen(ctx),
             Command::SetScene(scene) => self.show_scene(ctx, scene),
-            Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
+            Command::StepScene(by) => self.step_scene(ctx, by),
             Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
             Command::SetPlace(place) => self.set_place(place),
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,

@@ -74,6 +74,7 @@ impl App {
             let pointer = &input.pointer;
             pointer.latest_pos().or(pointer.interact_pos())
         });
+        let dropped = self.install_plugins(dropped);
         if !dropped.is_empty() {
             let under = self
                 .drop_position(ctx, surface)

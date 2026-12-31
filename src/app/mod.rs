@@ -45,7 +45,8 @@ use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
-use crate::plugins::Plugins;
+use crate::plugins::package::is_plugin;
+use crate::plugins::{self, Plugins};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -55,6 +56,7 @@ use crate::translations::Translations;
 use crate::tray::Tray;
 use crate::update::{self, Updater};
 use crate::visualizer::Visualizer;
+use crate::visuals::effects::Scene;
 use crate::visuals::renderer::Renderer;
 use files::{Choice, Dialogs};
 use menu::Menu;
@@ -150,6 +152,8 @@ struct App {
     lists: usize,
     visualizer: Visualizer,
     visuals: Option<visuals::Visuals>,
+    /// The effects of that window. None: nothing tells that it exists.
+    scenes: Vec<Scene>,
     /// Of the closed windows, until OpenGL can free them.
     old_renderers: Vec<Renderer>,
 
@@ -258,6 +262,7 @@ impl App {
             lists: 0,
             visualizer: Visualizer::default(),
             visuals: None,
+            scenes: Vec::new(),
             old_renderers: Vec::new(),
             active: Panel::Main,
             pressed: None,
@@ -322,6 +327,7 @@ impl App {
         if app.config.auto_update {
             app.plugins.refresh();
         }
+        app.read_scenes();
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine
@@ -343,7 +349,8 @@ impl App {
                     .format("display-cannot-load-skin", &[("error", &e.to_string())]),
             );
         }
-        let replaces = |path: &PathBuf| !request.add && !config::is_skin(path);
+        let is_music = |path: &PathBuf| !config::is_skin(path) && !is_plugin(path);
+        let replaces = |path: &PathBuf| !request.add && is_music(path);
         if !request.paths().iter().any(replaces) {
             app.add(&[app.folders.playlist_file()]);
             // That of the last time is where changes start.
@@ -634,6 +641,9 @@ impl App {
         if self.translations.take_arrived() {
             self.read_texts();
         }
+        if self.plugins.take_changed() {
+            self.read_scenes();
+        }
     }
 
     /// Takes the language that was chosen, or what can be read of it until it is downloaded.
@@ -785,6 +795,24 @@ impl App {
                 );
             }
         }
+    }
+
+    /// Installs the plugins among the files that were opened, and returns the others.
+    fn install_plugins(&mut self, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+        for path in paths.extract_if(.., |path| is_plugin(path)) {
+            let message = match self.plugins.add_file(&path) {
+                Ok(plugin) => self
+                    .i18n
+                    .format("display-plugin", &[("name", &plugin.name)]),
+                Err(plugins::Error::Damaged) => self.i18n.text("display-plugin-damaged"),
+                Err(plugins::Error::Interface(_)) => self.i18n.text("display-plugin-version"),
+                Err(plugins::Error::Write(error)) => self
+                    .i18n
+                    .format("display-cannot-save", &[("error", &error)]),
+            };
+            self.show(message);
+        }
+        paths
     }
 
     // Messages of the slides
