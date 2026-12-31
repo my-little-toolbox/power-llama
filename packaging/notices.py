@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TEXTS = ROOT / "packaging" / "notices"
 
 # From the same author as power-llama: no notice to give.
-OWN = "https://github.com/my-little-toolbox/"
+OWN = "https://github.com/power-llama/"
 
 # Crates published without their license: start of their repository -> folder of TEXTS, whose
 # files come from that repository.

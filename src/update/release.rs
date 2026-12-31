@@ -8,8 +8,8 @@ use serde_json::Value;
 
 use super::Error;
 
-pub const REPOSITORY: &str = "https://github.com/my-little-toolbox/power-llama";
-const API: &str = "https://api.github.com/repos/my-little-toolbox/power-llama/releases";
+pub const REPOSITORY: &str = "https://github.com/power-llama/power-llama";
+const API: &str = "https://api.github.com/repos/power-llama/power-llama/releases";
 /// GitHub demands one. It says nothing about the user.
 const USER_AGENT: &str = "power-llama";
 

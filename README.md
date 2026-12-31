@@ -14,7 +14,7 @@ default skin was drawn for this program.
 ## Status
 
 The main window, the equalizer and the playlist work. What is left to do is in the
-[milestones](https://github.com/my-little-toolbox/power-llama/milestones). The main limits:
+[milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
 
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
@@ -29,12 +29,12 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 
 The programs are not signed: a certificate is not free. Windows and macOS warn about it, and ask you to accept
 the program the first time. Only do it for a file that comes from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases) of this project.
+[releases](https://github.com/power-llama/power-llama/releases) of this project.
 
 ### Linux
 
 Download the AppImage from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
+[releases](https://github.com/power-llama/power-llama/releases), `x86_64` for most computers or
 `aarch64` for those with an ARM processor, then:
 
 ```bash
@@ -59,7 +59,7 @@ The menu follows it when it is moved, once it is started from its new place. It 
 ### Windows
 
 Download `power-llama-X.Y.Z-windows-x86_64.exe` from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases), and put it in a folder that you can
+[releases](https://github.com/power-llama/power-llama/releases), and put it in a folder that you can
 write to: it is the whole program, and it updates itself like the AppImage. It needs a graphics driver with
 OpenGL.
 
@@ -76,7 +76,7 @@ Its settings, playlist and skins are in `%APPDATA%\power-llama`.
 ### macOS
 
 Download `power-llama-X.Y.Z-macos-aarch64.zip` from the
-[releases](https://github.com/my-little-toolbox/power-llama/releases) (`x86_64` for Macs with an Intel
+[releases](https://github.com/power-llama/power-llama/releases) (`x86_64` for Macs with an Intel
 processor), open it, and move `Power Llama` to the Applications folder: it only updates itself once it was
 moved.
 
