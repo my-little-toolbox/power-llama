@@ -3,13 +3,16 @@
 pub mod app;
 pub mod audio;
 pub mod config;
-#[cfg(target_os = "linux")]
 pub mod desktop;
 pub mod i18n;
+pub mod instance;
+pub mod media;
 pub mod playlist;
 pub mod radios;
 pub mod render;
+pub mod shortcuts;
 pub mod skin;
+pub mod tray;
 pub mod update;
 pub mod visualizer;
 pub mod visuals;

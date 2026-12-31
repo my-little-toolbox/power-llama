@@ -28,7 +28,11 @@ GitHub milestones what is left to do.
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
 | `src/radios.rs` | asks a directory for radios, in threads of its own |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |
-| `src/desktop.rs` | adds the AppImage to the applications menu, with its icon and file types (Linux) |
+| `src/instance.rs` | keeps a single player: the others give it their command line |
+| `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
+| `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
+| `src/shortcuts/` | global shortcuts: `keys.rs` reads and writes keys, `direct.rs` asks X11, Windows or macOS for them, `portal.rs` a Wayland desktop |
+| `src/desktop/` | tells the desktop which files the program opens: `linux.rs` adds the AppImage to the applications menu, with its icon and its types; `windows.rs` writes in the registry |
 | `src/update/` | looks for a release, checks it and installs it |
 
 - `skin/` and `render/` do not depend on egui: they are tested without a screen.
@@ -39,7 +43,8 @@ GitHub milestones what is left to do.
 
 Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). For a new language,
 copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
-languages have the same keys and variables. Texts drawn on skins are not translated.
+languages have the same keys and variables. Users can also add languages in their data folder (`de.ftl`).
+Texts drawn on skins are not translated.
 
 ## Checks
 

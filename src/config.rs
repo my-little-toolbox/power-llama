@@ -14,6 +14,7 @@ use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
+use crate::shortcuts;
 use crate::visualizer::{self, Mode};
 use crate::visuals::Scene;
 
@@ -43,6 +44,7 @@ pub struct Config {
     /// In the windowshade mode.
     pub shade_visualizer: Mode,
     pub title_scroll: TitleScroll,
+    pub place: Place,
     pub double_size: bool,
     pub always_on_top: bool,
     /// Installs new versions without asking.
@@ -64,8 +66,21 @@ pub struct Config {
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
+    /// Global ones.
+    pub shortcuts: shortcuts::Settings,
     /// Last folder of the file dialogs.
     pub folder: Option<PathBuf>,
+}
+
+/// Where the desktop shows the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    #[default]
+    Taskbar,
+    /// The notification area.
+    Tray,
+    Both,
 }
 
 /// How a title too long for the taskbar moves.
@@ -148,6 +163,7 @@ impl Default for Config {
             visualizer: Mode::default(),
             shade_visualizer: Mode::default(),
             title_scroll: TitleScroll::default(),
+            place: Place::default(),
             double_size: false,
             always_on_top: false,
             auto_update: true,
@@ -162,6 +178,7 @@ impl Default for Config {
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
+            shortcuts: shortcuts::Settings::default(),
             folder: None,
         }
     }
@@ -295,9 +312,23 @@ impl Folders {
         self.config.join("config.toml")
     }
 
+    /// Where launches of the program find each other.
+    pub fn instance(&self) -> PathBuf {
+        self.data.clone()
+    }
+
     /// The playlist, found again at the next launch.
     pub fn playlist_file(&self) -> PathBuf {
         self.data.join("playlist.m3u8")
+    }
+
+    /// The languages that the user adds.
+    pub fn languages(&self) -> PathBuf {
+        self.data.join("languages")
+    }
+
+    pub fn bookmarks_file(&self) -> PathBuf {
+        self.data.join("bookmarks.m3u8")
     }
 
     /// The presets of the equalizer.

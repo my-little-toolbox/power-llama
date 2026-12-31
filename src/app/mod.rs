@@ -1,5 +1,6 @@
 //! The application: its state, and what each command does.
 
+mod bookmarks;
 mod browser;
 mod command;
 mod cursors;
@@ -11,15 +12,19 @@ mod info;
 mod input;
 mod menu;
 mod pointer;
+mod preferences;
 mod presets;
 mod radios;
+mod remote;
 mod screens;
 mod search;
 mod shape;
+mod shortcuts;
 mod snap;
 mod splash;
 mod surface;
 mod title;
+mod tray;
 mod view;
 mod visuals;
 mod window;
@@ -34,13 +39,18 @@ use crate::audio::stream::{self, is_address};
 use crate::audio::{Engine, Event, Next, midi};
 use crate::config::{self, Config, Folders};
 use crate::i18n::I18n;
+use crate::instance::{Instance, Request};
+use crate::media::Controls;
+use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
+use crate::shortcuts::Shortcuts;
 use crate::skin::Skin;
+use crate::tray::Tray;
 use crate::update::{self, Updater};
 use crate::visualizer::Visualizer;
 use crate::visuals::renderer::Renderer;
@@ -54,7 +64,8 @@ const ICON: &[u8] = include_bytes!("../../assets/power-llama.png");
 /// How long a message replaces the title, when it fits there.
 const MESSAGE: Duration = Duration::from_secs(4);
 
-pub fn run(files: Vec<PathBuf>) -> eframe::Result {
+/// `request`: what the command line asked.
+pub fn run(request: Request, instance: Instance) -> eframe::Result {
     let folders = Folders::new();
     let mut config = Config::load(&folders.config_file());
     let icon = eframe::icon_data::from_png_bytes(ICON);
@@ -76,7 +87,7 @@ pub fn run(files: Vec<PathBuf>) -> eframe::Result {
     };
     let create = move |context: &eframe::CreationContext<'_>| {
         config.system_places = shape::system_places(context);
-        let app = splash::Program::new(&context.egui_ctx, folders, config, files);
+        let app = splash::Program::new(&context.egui_ctx, folders, config, (request, instance));
         Ok(Box::new(app) as Box<dyn eframe::App>)
     };
     eframe::run_native(APP_ID, options, Box::new(create))
@@ -186,8 +197,21 @@ struct App {
     search: Option<search::Search>,
     radios: Option<radios::Radios>,
     browser: Option<browser::Browser>,
+    bookmarks: Bookmarks,
+    bookmark_window: Option<bookmarks::List>,
     preset_window: Option<presets::Presets>,
     dialogs: Dialogs,
+    instance: Instance,
+    /// `None` until the main window is known.
+    preferences: Option<preferences::Preferences>,
+    /// The page of the preferences to open again.
+    last_page: preferences::Page,
+    shortcuts: Option<Shortcuts>,
+    tray: Option<Tray>,
+    /// The user just chose to have it: a failure is told.
+    tray_asked: bool,
+    out_of_taskbar: bool,
+    media: Option<Controls>,
     updater: Updater,
     seen_update: update::State,
 }
@@ -197,7 +221,7 @@ impl App {
         ctx: &egui::Context,
         folders: Folders,
         config: Config,
-        files: Vec<PathBuf>,
+        (request, instance): (Request, Instance),
         updater: Updater,
     ) -> Self {
         let wake = || {
@@ -212,8 +236,8 @@ impl App {
             titles_changed: false,
             presets: Library::default(),
             first_gains: Preset::default(),
+            i18n: I18n::new(config.language.as_deref(), &folders.languages()),
             folders,
-            i18n: I18n::new(config.language.as_deref()),
             skin: Skin::builtin(),
             engine: Engine::new(wake()),
             reader: Reader::new(wake()),
@@ -259,8 +283,18 @@ impl App {
             search: None,
             radios: None,
             browser: None,
+            bookmarks: Bookmarks::default(),
+            bookmark_window: None,
             preset_window: None,
             dialogs: Dialogs::new(wake()),
+            instance,
+            preferences: None,
+            last_page: preferences::Page::default(),
+            shortcuts: None,
+            tray: None,
+            tray_asked: false,
+            out_of_taskbar: false,
+            media: None,
             updater,
             seen_update: update::State::Idle,
             config,
@@ -270,14 +304,16 @@ impl App {
         app.visualizer.options = app.config.visualizer_options;
         app.fonts.request(None);
         app.load_presets();
+        match Bookmarks::load(&app.folders.bookmarks_file()) {
+            Ok(bookmarks) => app.bookmarks = bookmarks,
+            Err(_) => app.show(app.i18n.text("display-cannot-read")),
+        }
         app.apply_sound();
         let output = app.config.output.as_ref();
         app.engine
             .set_output(output.map(|output| output.id.clone()));
-        // The other systems have no AppImage: there, an installer does this.
-        #[cfg(target_os = "linux")]
-        if let Some(appimage) = &app.updater.program
-            && let Err(e) = crate::desktop::register(appimage)
+        if let Some(program) = &app.updater.program
+            && let Err(e) = crate::desktop::register(program)
         {
             let error = e.to_string();
             app.show(
@@ -293,18 +329,14 @@ impl App {
                     .format("display-cannot-load-skin", &[("error", &e.to_string())]),
             );
         }
-        let (skins, music): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| config::is_skin(p));
-        if let Some(skin) = skins.first() {
-            app.load_skin(skin);
-        }
-        if music.is_empty() {
+        let replaces = |path: &PathBuf| !request.add && !config::is_skin(path);
+        if !request.paths().iter().any(replaces) {
             app.add(&[app.folders.playlist_file()]);
             // That of the last time is where changes start.
             app.playlist.forget_changes();
             app.playlist_changed = false;
-        } else {
-            app.open(&music);
         }
+        app.receive(ctx, &request);
         app
     }
 
@@ -829,6 +861,10 @@ impl App {
 impl App {
     fn logic(&mut self, ctx: &egui::Context) {
         self.poll();
+        self.poll_requests(ctx);
+        self.update_media(ctx);
+        self.update_tray(ctx);
+        self.update_shortcuts(ctx);
         self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);

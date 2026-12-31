@@ -5,18 +5,20 @@ use std::path::PathBuf;
 use eframe::egui::{self, ViewportCommand, ViewportId};
 
 use super::App;
-use super::files::Request;
+use super::files::Request as Question;
 use super::menu::Page;
 use super::window::Window;
 use crate::audio::equalizer::{BANDS, Frequencies};
 use crate::audio::gain;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
-use crate::config::TitleScroll;
-use crate::i18n::I18n;
+use crate::config::{Place, TitleScroll};
+use crate::i18n::{I18n, write_model};
+use crate::instance::Request;
 use crate::playlist::Step;
 use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
+use crate::shortcuts::keys::Keys;
 use crate::skin::Skin;
 use crate::update::install;
 use crate::update::release::Release;
@@ -40,6 +42,8 @@ pub enum Command {
     Last,
     /// In seconds.
     SeekBy(f32),
+    /// In seconds, from the start.
+    SeekTo(f32),
     ChangeVolume(f32),
     ToggleShuffle,
     ToggleRepeat,
@@ -64,8 +68,9 @@ pub enum Command {
     StepScene(isize),
     ToggleSceneChanges,
     SetTitleScroll(TitleScroll),
+    SetPlace(Place),
 
-    Ask(Request),
+    Ask(Question),
     /// Asks for an address, to play it.
     OpenAddress,
     /// The same, to add it to the playlist.
@@ -77,6 +82,16 @@ pub enum Command {
     PlayRadio(Radio),
     /// To the playlist.
     AddRadio(Radio),
+    /// The selected lines of the playlist, or what plays.
+    AddBookmarks,
+    ShowBookmarks,
+    /// Plays it, in the place of the playlist.
+    OpenBookmark(PathBuf),
+    AddBookmarkToPlaylist(PathBuf),
+    RemoveBookmark(PathBuf),
+    RenameBookmark(PathBuf, String),
+    /// By a number of lines.
+    MoveBookmark(PathBuf, isize),
     ClearPlaylist,
     RemoveSelected,
     CropToSelected,
@@ -129,6 +144,8 @@ pub enum Command {
     /// The three parts in a single window, or not.
     ToggleAttached,
     Minimize,
+    /// In front of the other programs.
+    Raise,
     /// `None`: the skin of Power Llama.
     SetSkin(Option<PathBuf>),
     RandomSkin,
@@ -138,7 +155,9 @@ pub enum Command {
     ShowSkins,
     OpenSkinsFolder,
     /// `None`: that of the system.
-    SetLanguage(Option<&'static str>),
+    SetLanguage(Option<String>),
+    /// Where the user adds some.
+    OpenLanguagesFolder,
     OpenMenu(Page),
     ShowInfo,
     /// Those of the window about a file.
@@ -148,6 +167,13 @@ pub enum Command {
     /// Finds a file of the playlist.
     ShowSearch,
     ShowAbout,
+    ShowPreferences,
+    /// The global ones.
+    ToggleShortcuts,
+    /// By the name of what it does. `None`: no keys.
+    SetShortcut(&'static str, Option<Keys>),
+    /// In the settings of the desktop.
+    ConfigureShortcuts,
 
     ToggleAutoUpdate,
     CheckUpdates,
@@ -195,6 +221,7 @@ impl App {
             Command::SeekBy(seconds) => {
                 self.seek(self.engine.position().as_secs_f32() + seconds);
             }
+            Command::SeekTo(seconds) => self.seek(seconds),
             Command::ChangeVolume(change) => {
                 self.config.volume = (self.config.volume + change).clamp(0.0, 1.0);
                 self.apply_sound();
@@ -238,6 +265,7 @@ impl App {
             Command::SetScene(scene) => self.show_scene(ctx, scene),
             Command::StepScene(by) => self.show_scene(ctx, self.scene().step(by)),
             Command::ToggleSceneChanges => self.config.visuals.auto ^= true,
+            Command::SetPlace(place) => self.set_place(place),
             Command::SetTitleScroll(scroll) => self.config.title_scroll = scroll,
 
             Command::Ask(request) => {
@@ -250,6 +278,13 @@ impl App {
             Command::FilterRadios(filter) => self.filter_radios(filter),
             Command::PlayRadio(radio) => self.open_radio(radio, true),
             Command::AddRadio(radio) => self.open_radio(radio, false),
+            Command::AddBookmarks => self.add_bookmarks(),
+            Command::ShowBookmarks => self.open_bookmarks(),
+            Command::OpenBookmark(path) => self.open_bookmark(&path, true),
+            Command::AddBookmarkToPlaylist(path) => self.open_bookmark(&path, false),
+            Command::RemoveBookmark(path) => self.remove_bookmark(&path),
+            Command::RenameBookmark(path, name) => self.rename_bookmark(&path, &name),
+            Command::MoveBookmark(path, by) => self.move_bookmark(&path, by),
             Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
             Command::RemoveSelected => self.edit_playlist(|list| list.remove_selected()),
             Command::CropToSelected => self.edit_playlist(|list| list.crop_to_selected()),
@@ -327,9 +362,8 @@ impl App {
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
             Command::ToggleAttached => self.toggle_attached(),
-            Command::Minimize => {
-                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(true))
-            }
+            Command::Minimize => self.minimize(ctx),
+            Command::Raise => super::remote::raise(ctx),
             Command::SetSkin(None) => {
                 self.config.skin = None;
                 self.set_skin(Skin::builtin());
@@ -348,14 +382,29 @@ impl App {
                 }
             }
             Command::SetLanguage(code) => {
-                self.config.language = code.map(str::to_owned);
-                self.i18n = I18n::new(code);
+                self.i18n = I18n::new(code.as_deref(), &self.folders.languages());
+                self.config.language = code;
+            }
+            Command::OpenLanguagesFolder => {
+                let folder = self.folders.languages();
+                match write_model(&folder) {
+                    Ok(()) => open(&folder),
+                    error => self.report(error),
+                }
             }
             Command::OpenMenu(page) => self.open_menu(ctx, page),
             Command::ShowInfo => self.open_info(ctx),
             Command::SaveTags => self.save_tags(ctx),
             Command::ShowJump => self.open_jump(),
             Command::ShowSearch => self.open_search(),
+            Command::ToggleShortcuts => self.config.shortcuts.on ^= true,
+            Command::SetShortcut(id, keys) => self.config.shortcuts.set(id, keys),
+            Command::ConfigureShortcuts => {
+                if let Some(shortcuts) = &self.shortcuts {
+                    shortcuts.configure();
+                }
+            }
+            Command::ShowPreferences => self.open_preferences(ctx),
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
@@ -369,7 +418,7 @@ impl App {
                 if let Some(program) = self.updater.program.clone() {
                     // Before the new one reads them.
                     self.save();
-                    match install::restart(&program, &[]) {
+                    match install::restart(&program, &Request::default()) {
                         Ok(()) => {
                             ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close)
                         }
@@ -411,7 +460,7 @@ impl App {
             Some(id) => self.play(id),
             None => {
                 let folder = self.config.folder.as_deref();
-                self.dialogs.ask(Request::OpenFiles, &self.i18n, folder);
+                self.dialogs.ask(Question::OpenFiles, &self.i18n, folder);
             }
         }
     }

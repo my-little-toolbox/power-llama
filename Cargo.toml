@@ -1,6 +1,6 @@
 [package]
 name = "power-llama"
-version = "0.7.4"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A cross-platform audio player that loads classic Winamp skins"
@@ -16,7 +16,11 @@ fluent-bundle = "0.16"
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 # Already there: egui opens links with it.
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
+# Keys that work while another program has the focus. On Wayland: src/shortcuts/portal.rs.
+global-hotkey = "0.11"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
+# Reaches the player that is already there. Local sockets, or pipes on Windows.
+interprocess = { version = "2.4", default-features = false }
 lofty = "0.26"
 mpt = "0.2"
 opus-pure = "0.2"
@@ -43,11 +47,28 @@ zip = { version = "9", default-features = false, features = ["deflate", "deflate
 [target.'cfg(target_os = "linux")'.dependencies]
 # The list of the outputs of PulseAudio and PipeWire. The version is that of rodio.
 cpal = { version = "0.18", features = ["pulseaudio"] }
+# The icon in the notification area, on D-Bus. 0.4 needs another version of zbus than egui.
+ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 x11rb = { version = "0.13", default-features = false, features = ["shape"] }
+# Media controls of the desktop. Already there: egui needs it for screen readers.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# Already there: only to take the window out of the taskbar.
+winit = { version = "0.30", default-features = false }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# Media controls of Windows and macOS, and more.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+souvlaki = { version = "0.9", default-features = false }
+# The icon in the notification area.
+tray-icon = { version = "0.29", default-features = false }
+
+# Already there: to take the program out of the Dock.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
 
 # Replaces a running .exe or Mach-O binary. An AppImage is a plain file: see src/update/install.rs.
 [target.'cfg(not(target_os = "linux"))'.dependencies]

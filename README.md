@@ -43,12 +43,30 @@ POWER_LLAMA_GITHUB_TOKEN=$(gh auth token) ./power-llama-*.AppImage
 ```
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
-programs that open audio files and playlists: it opens those for which no other program was chosen.
-The menu follows it when it is moved, once it is started from its new place. It writes two files in
+programs that open audio files, playlists and skins (`.wsz`): it opens those for which no other program was chosen.
+The menu follows it when it is moved, once it is started from its new place. It writes three files in
 `~/.local/share`, to delete with it:
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
+- `mime/packages/power-llama.xml`, the type of skins
+
+## Command line
+
+```bash
+power-llama [OPTION]... [FILE|ADDRESS]...
+```
+
+There is a single player for each user: when it is already open, it receives the files and the options, and
+the command ends at once. Without any, it comes to the front.
+
+| Option | Action |
+| --- | --- |
+| `--add` | add the files to the playlist, instead of replacing it |
+| `--play`, `--pause`, `--play-pause`, `--stop` | what they say; `--play` and `--play-pause` open the player if needed |
+| `--next`, `--previous` | play another file |
+
+The media keys of the keyboard and the controls of the desktop work too (MPRIS on Linux).
 
 ## Skins
 
@@ -70,6 +88,24 @@ cargo run --example export_skin -- my-skin
 what is searched and which radio plays from this window, and nothing while the window is closed. Radios
 that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
 
+## Preferences
+
+`Ctrl+P`, or the menu, opens the window of the settings, with a tree of pages. What changes often is also in
+the menu.
+
+## Global shortcuts
+
+The media keys of the keyboard always work. In the preferences, `Global shortcuts` adds keys that drive the
+player while another program has the focus: `Ctrl+Alt+Insert` plays, `Ctrl+Alt+PageDown` goes to the next
+file... Each one can be changed, and says when another program already has it. On Wayland, the desktop asks
+which keys to give: KDE, GNOME 48 and Hyprland can do it.
+
+## Bookmarks
+
+`Alt+I` keeps what plays, file or address, or the selected lines when the playlist is active. The menu plays
+them. `Ctrl+Alt+I` opens their window, which names, removes and orders them (`Alt+↑` `Alt+↓`). They are in
+`bookmarks.m3u8`, in the data folder, which other players can read.
+
 ## Visualizations
 
 `Ctrl+Shift+K`, or the menu, opens a window with effects that follow the music and fade into one another.
@@ -83,6 +119,19 @@ They are drawn by this program, with OpenGL 3.1 or later: it does not read MilkD
 | right click | choice of an effect, and whether they change by themselves |
 
 The other keys are those of the main window.
+
+## Notification area
+
+`Taskbar`, in the preferences, shows the player in the taskbar, in the notification area, or in both. There, a click
+shows or hides it, the middle button pauses, the wheel changes the volume (Linux), and the right button opens
+a menu. GNOME needs an extension for these icons. On Wayland, the window cannot leave the taskbar.
+
+## Languages
+
+The interface is in English and French. To translate it, `Add a language...`, in the preferences, opens a
+folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
+and choose the language there: again after each change. Texts that are missing stay in English. Please
+share your work in an issue, so that everyone gets it.
 
 ## Keys
 
@@ -100,7 +149,8 @@ The other keys are those of the main window.
 | `Ctrl+E` | edit the path of an entry of the playlist | `Q` | queue the selected lines of the playlist, or not |
 | `J` | jump to a file: `Enter` plays it, `Ctrl+Enter` queues it | `Alt+3` | file info, and its tags |
 | `Ctrl+L` | play an address (add it, in the playlist) | `Ctrl+Shift+K` | visualization window |
-| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | | |
+| `Ctrl+R` | find radios: `Enter` plays one, `Ctrl+Enter` adds it | `Alt+I`, `Ctrl+Alt+I` | add to the bookmarks, edit them |
+| `Ctrl+P` | preferences | | |
 
 ## Development
 

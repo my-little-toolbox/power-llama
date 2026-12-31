@@ -19,8 +19,12 @@ const ICON: &str = "icons/hicolor/scalable/apps/power-llama.svg";
 const MARK: &str = "X-PowerLlama-AppImage";
 const VERSION_MARK: &str = "X-AppImage-Version";
 
-const TEMPLATE: &str = include_str!("../packaging/linux/power-llama.desktop");
-const ICON_TEXT: &str = include_str!("../assets/power-llama.svg");
+/// The type of skins, that desktops do not know.
+const TYPES: &str = "mime/packages/power-llama.xml";
+
+const TEMPLATE: &str = include_str!("../../packaging/linux/power-llama.desktop");
+const ICON_TEXT: &str = include_str!("../../assets/power-llama.svg");
+const TYPES_TEXT: &str = include_str!("../../packaging/linux/power-llama.xml");
 
 /// Registers this AppImage, if not already done.
 pub fn register(appimage: &Path) -> io::Result<()> {
@@ -29,23 +33,27 @@ pub fn register(appimage: &Path) -> io::Result<()> {
     };
     let data = dirs.data_dir();
     if install(appimage, data)? {
-        // The desktop finds which files a launcher opens in a cache.
-        let applications = data.join("applications");
+        // The desktop finds the types of files, then which ones a launcher opens, in caches.
+        let caches = [
+            ("update-mime-database", data.join("mime")),
+            ("update-desktop-database", data.join("applications")),
+        ];
         std::thread::spawn(move || {
-            // Without this tool, the desktop does without the cache, or updates it itself.
-            let _ = Command::new("update-desktop-database")
-                .arg("-q")
-                .arg(applications)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            for (tool, folder) in caches {
+                // Without this tool, the desktop does without the cache, or updates it itself.
+                let _ = Command::new(tool)
+                    .arg(folder)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
         });
     }
     Ok(())
 }
 
-/// Returns whether the launcher was written.
+/// Returns whether the launcher or the types were written.
 fn install(appimage: &Path, data: &Path) -> io::Result<bool> {
     let launcher = data.join(LAUNCHER);
     let current = match fs::read(&launcher) {
@@ -70,10 +78,15 @@ fn install(appimage: &Path, data: &Path) -> io::Result<bool> {
         let _ = File::open(data.join("icons/hicolor"))
             .and_then(|folder| folder.set_modified(SystemTime::now()));
     }
+    let types = data.join(TYPES);
+    let new_types = !up_to_date || !types.exists();
+    if new_types {
+        write_atomically(&types, TYPES_TEXT).map_err(|e| describe(&types, e))?;
+    }
     if !up_to_date {
         write_atomically(&launcher, &entry(path)).map_err(|e| describe(&launcher, e))?;
     }
-    Ok(!up_to_date)
+    Ok(new_types)
 }
 
 /// Path of the AppImage, unless `Exec` would need to escape it.
@@ -141,7 +154,9 @@ mod tests {
             assert_eq!(value(&text, "Exec"), Some("\"/My Apps/llama.AppImage\" %F"));
             assert_eq!(value(&text, "TryExec"), None);
             assert!(value(&text, "MimeType").unwrap().contains("audio/mpeg;"));
+            assert!(value(&text, "MimeType").unwrap().contains("x-winamp-skin;"));
             assert!(data.join(ICON).is_file());
+            assert!(data.join(TYPES).is_file());
         });
     }
 

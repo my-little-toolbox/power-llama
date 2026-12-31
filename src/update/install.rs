@@ -8,11 +8,13 @@ use std::fs;
 use std::io::{Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use sha2::{Digest as _, Sha256};
 
 use super::Error;
 use super::release::Package;
+use crate::instance::Request;
 
 /// The file to replace. `None`: built from the sources, or installed by something else, which
 /// takes care of the updates.
@@ -114,12 +116,20 @@ fn replace(_program: &Path, new: &Path) -> std::io::Result<()> {
 /// Tells the new program that it comes from an update.
 const RESTARTED: &str = "POWER_LLAMA_RESTARTED";
 
+/// To ask first when no other thread runs: it forgets the variable, which the programs that this one
+/// starts must not see.
 pub fn just_restarted() -> bool {
-    std::env::var_os(RESTARTED).is_some()
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    *FOUND.get_or_init(|| {
+        let found = std::env::var_os(RESTARTED).is_some();
+        // SAFETY: `main` asks before it starts any thread.
+        unsafe { std::env::remove_var(RESTARTED) };
+        found
+    })
 }
 
-/// Starts the new version, which opens `files`.
-pub fn restart(program: &Path, files: &[PathBuf]) -> std::io::Result<()> {
+/// Starts the new version, which is asked the same.
+pub fn restart(program: &Path, request: &Request) -> std::io::Result<()> {
     // An AppImage stays mounted as long as a program holds a pipe inherited from it: the new one
     // must not keep the old one.
     let mut command = if cfg!(target_os = "linux") {
@@ -133,7 +143,7 @@ pub fn restart(program: &Path, files: &[PathBuf]) -> std::io::Result<()> {
     } else {
         Command::new(program)
     };
-    command.args(files).env(RESTARTED, "1");
+    command.args(request.arguments()).env(RESTARTED, "1");
     command.spawn().map(drop)
 }
 

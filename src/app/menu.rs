@@ -11,11 +11,8 @@ use super::command::Command;
 use super::files::Request;
 use super::view::color;
 use crate::audio::equalizer::Frequencies;
-use crate::audio::gain::{self, Settings};
 use crate::audio::output::{self, Device};
 use crate::audio::presets::{self, Preset};
-use crate::config::TitleScroll;
-use crate::i18n::languages;
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 use crate::visuals::Scene;
@@ -24,14 +21,8 @@ use crate::visuals::Scene;
 const SETTLING: Duration = Duration::from_secs(2);
 const RETRY: Duration = Duration::from_millis(10);
 
-/// Durations to choose from, in seconds.
-const CROSSFADES: [u32; 7] = [0, 2, 4, 6, 8, 10, 12];
-
 /// Of the font of the playlist.
-const FONT_SIZES: [u32; 8] = [8, 10, 12, 14, 16, 18, 20, 24];
-
-/// Of ReplayGain, in decibels.
-const PREAMPS: [i8; 9] = [12, 9, 6, 3, 0, -3, -6, -9, -12];
+pub const FONT_SIZES: [u32; 8] = [8, 10, 12, 14, 16, 18, 20, 24];
 
 const WIDTH: f32 = 250.0;
 const ITEM: f32 = 22.0;
@@ -72,6 +63,7 @@ impl Colors {
 pub enum Page {
     Main,
     Playback,
+    Bookmarks,
     Skins,
     Visualizer,
     /// Speeds of the visualizer.
@@ -80,12 +72,7 @@ pub enum Page {
     ShadeVisualizer,
     /// The effects of the window of the visualizations.
     Scenes,
-    Crossfade,
-    ReplayGain,
-    Bank,
     Output,
-    TitleScroll,
-    Language,
     Presets,
     Sort,
     Remove,
@@ -94,7 +81,7 @@ pub enum Page {
 }
 
 /// The outputs of a card have long names, which only differ at their end.
-fn end_of(name: &str) -> String {
+pub fn end_of(name: &str) -> String {
     const LONGEST: usize = 30;
     let hidden = name.chars().count().saturating_sub(LONGEST);
     if hidden == 0 {
@@ -215,20 +202,12 @@ impl App {
                     ),
                     Separator,
                     Submenu(text("menu-playback"), Page::Playback),
+                    Submenu(text("menu-bookmarks"), Page::Bookmarks),
                     Submenu(text("menu-skins"), Page::Skins),
                     Submenu(text("menu-visualizer"), Page::Visualizer),
                     Submenu(text("menu-output"), Page::Output),
-                    Submenu(text("menu-crossfade"), Page::Crossfade),
-                    Submenu(text("menu-replay-gain"), Page::ReplayGain),
-                    Submenu(text("menu-bank"), Page::Bank),
-                    Submenu(text("menu-title-scroll"), Page::TitleScroll),
-                    Submenu(text("menu-language"), Page::Language),
                     Separator,
-                    Check(
-                        text("menu-auto-update"),
-                        config.auto_update,
-                        Command::ToggleAutoUpdate,
-                    ),
+                    Action(text("menu-preferences"), Command::ShowPreferences),
                     Action(text("menu-check-updates"), Command::CheckUpdates),
                     Action(text("menu-about"), Command::ShowAbout),
                     Separator,
@@ -254,6 +233,18 @@ impl App {
                 Action(text("menu-first"), Command::First),
                 Action(text("menu-last"), Command::Last),
             ],
+            Page::Bookmarks => {
+                let mut items = vec![
+                    Action(text("menu-bookmark-add"), Command::AddBookmarks),
+                    Action(text("menu-bookmarks-edit"), Command::ShowBookmarks),
+                    Separator,
+                ];
+                items.extend(self.bookmarks.entries().iter().map(|entry| {
+                    let command = Command::OpenBookmark(entry.path.clone());
+                    Action(entry.title.clone(), command)
+                }));
+                items
+            }
             Page::Skins => {
                 let mut items = vec![
                     Action(text("menu-skin-load"), Command::Ask(Request::LoadSkin)),
@@ -379,69 +370,6 @@ impl App {
                 });
                 items.collect()
             }
-            Page::Crossfade => {
-                let mut items: Vec<_> = CROSSFADES
-                    .iter()
-                    .map(|&seconds| {
-                        let name = match seconds {
-                            0 => text("menu-crossfade-off"),
-                            _ => {
-                                let seconds = seconds.to_string();
-                                self.i18n
-                                    .format("menu-crossfade-seconds", &[("seconds", &seconds)])
-                            }
-                        };
-                        let chosen = config.crossfade == seconds;
-                        Check(name, chosen, Command::SetCrossfade(seconds))
-                    })
-                    .collect();
-                items.push(Separator);
-                items.push(Check(
-                    text("menu-crossfade-albums"),
-                    !config.crossfade_albums,
-                    Command::ToggleCrossfadeAlbums,
-                ));
-                items
-            }
-            Page::ReplayGain => {
-                let now = config.replay_gain;
-                let mut items: Vec<_> = [
-                    ("menu-replay-gain-off", gain::Mode::Off),
-                    ("menu-replay-gain-track", gain::Mode::Track),
-                    ("menu-replay-gain-album", gain::Mode::Album),
-                ]
-                .map(|(key, mode)| {
-                    let settings = Settings { mode, ..now };
-                    Check(
-                        text(key),
-                        now.mode == mode,
-                        Command::SetReplayGain(settings),
-                    )
-                })
-                .into();
-                items.push(Separator);
-                items.extend(PREAMPS.map(|decibels| {
-                    let preamp = f32::from(decibels);
-                    let sign = if decibels > 0 { "+" } else { "" };
-                    let decibels = format!("{sign}{decibels}");
-                    let name = self
-                        .i18n
-                        .format("menu-replay-gain-preamp", &[("decibels", &decibels)]);
-                    let settings = Settings { preamp, ..now };
-                    Check(name, now.preamp == preamp, Command::SetReplayGain(settings))
-                }));
-                items.push(Separator);
-                let settings = Settings {
-                    prevent_clipping: !now.prevent_clipping,
-                    ..now
-                };
-                items.push(Check(
-                    text("menu-replay-gain-clipping"),
-                    now.prevent_clipping,
-                    Command::SetReplayGain(settings),
-                ));
-                items
-            }
             Page::Output => {
                 let mut items = vec![
                     Check(
@@ -461,48 +389,6 @@ impl App {
                 items.extend(found.iter().chain(missing).map(|device| {
                     let command = Command::SetOutput(Some(device.clone()));
                     Check(end_of(&device.name), chosen(device), command)
-                }));
-                items
-            }
-            Page::Bank => {
-                let system = config.sound_bank.is_none();
-                let mut items = vec![Check(
-                    text("menu-bank-system"),
-                    system,
-                    Command::SetBank(None),
-                )];
-                if let Some(path) = &config.sound_bank {
-                    let name = path.file_stem().unwrap_or(path.as_os_str());
-                    let name = name.to_string_lossy().into_owned();
-                    items.push(Check(name, true, Command::SetBank(Some(path.clone()))));
-                }
-                items.push(Separator);
-                items.push(Action(
-                    text("menu-bank-load"),
-                    Command::Ask(Request::LoadBank),
-                ));
-                items
-            }
-            Page::TitleScroll => [
-                ("menu-title-scroll-off", TitleScroll::Off),
-                ("menu-title-scroll-loop", TitleScroll::Loop),
-                ("menu-title-scroll-bounce", TitleScroll::Bounce),
-            ]
-            .map(|(key, scroll)| {
-                let chosen = config.title_scroll == scroll;
-                Check(text(key), chosen, Command::SetTitleScroll(scroll))
-            })
-            .into(),
-            Page::Language => {
-                let system = config.language.is_none();
-                let mut items = vec![Check(
-                    text("menu-language-system"),
-                    system,
-                    Command::SetLanguage(None),
-                )];
-                items.extend(languages().into_iter().map(|(code, name)| {
-                    let chosen = config.language.as_deref() == Some(code);
-                    Check(name, chosen, Command::SetLanguage(Some(code)))
                 }));
                 items
             }
@@ -546,7 +432,10 @@ impl App {
                 if !self.presets.presets().is_empty() {
                     items.push(Separator);
                 }
-                items.extend(presets::builtin().map(item));
+                items.extend(presets::builtin().map(|preset| {
+                    let name = self.i18n.preset(&preset.name);
+                    Check(name, same(&preset), Command::SetPreset(preset))
+                }));
                 return items;
             }
             Page::Remove => {

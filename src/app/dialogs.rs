@@ -108,7 +108,9 @@ impl App {
         self.show_search(ctx);
         self.show_radios(ctx);
         self.show_browser(ctx);
+        self.show_bookmarks(ctx);
         self.show_presets(ctx);
+        self.show_preferences(ctx);
     }
 
     fn show_about(&mut self, ctx: &egui::Context) {

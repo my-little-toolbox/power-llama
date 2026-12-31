@@ -4,6 +4,29 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+- A single player at a time: files opened from elsewhere go to the one that is already open.
+- Options of the command line drive it: `--play`, `--pause`, `--play-pause`, `--stop`, `--next`,
+  `--previous`, and `--add` to add files to the playlist.
+- The media keys and the controls of the desktop drive the player, and show what plays: MPRIS on Linux, and
+  those of Windows and macOS.
+- A double click on a skin (`.wsz`) in the file manager loads it. Windows is told about the audio files,
+  playlists and skins that the program opens too.
+- Bookmarks for files and addresses: `Alt+I` adds what plays, or the selected lines of the playlist. They are
+  in the menu, and `Ctrl+Alt+I` opens a window to name, order and remove them.
+- The llama has something to say on the splash screen, when there is no update.
+- A new description, in the window about Power Llama and in the applications menu on Linux.
+- Languages can be added without building the program: `Add a language...`, in the preferences, opens their folder.
+- The names of the equalizer presets are translated.
+- An icon in the notification area, with a menu: a click shows or hides the player, the middle button pauses,
+  the wheel changes the volume. `Taskbar`, in the preferences, chooses between the taskbar, the notification area
+  and both.
+- `Ctrl+P` opens the preferences, with a tree of pages. The language, crossfade, ReplayGain, MIDI sound bank,
+  title in the taskbar and automatic updates are now there, and no longer in the menu, which was too long.
+- Global shortcuts, to turn on in the preferences: keys that drive the player from any program. On Wayland, the
+  desktop chooses the keys, through its portal.
+
 ## [0.7.4] - 2026-12-31
 
 - `Ctrl+R`, or Radios in the menu, finds Internet radios by name, genre and country in a directory, Radio
