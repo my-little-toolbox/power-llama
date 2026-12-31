@@ -22,9 +22,16 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - no media library, nor plugins;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
-- only Linux is built and tested. The code targets Windows and macOS, but was never run there.
+- the program for Windows is recent, and little used yet. The code targets macOS, but nothing is published
+  for it.
 
 ## Install
+
+The programs are not signed: a certificate is not free. Windows and macOS warn about it, and ask you to accept
+the program the first time. Only do it for a file that comes from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases) of this project.
+
+### Linux
 
 Download the AppImage from the
 [releases](https://github.com/my-little-toolbox/power-llama/releases), `x86_64` for most computers or
@@ -33,6 +40,9 @@ Download the AppImage from the
 ```bash
 chmod +x power-llama-*.AppImage
 ```
+
+Linux does not ask for a signature: this command, which allows the file to run, is enough. File managers can do
+it too, in the properties of the file, under the permissions.
 
 It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
 replaces its own file, and restarts in the new version. The menu turns this off.
@@ -45,6 +55,23 @@ The menu follows it when it is moved, once it is started from its new place. It 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
 - `mime/packages/power-llama.xml`, the type of skins
+
+### Windows
+
+Download `power-llama-X.Y.Z-windows-x86_64.exe` from the
+[releases](https://github.com/my-little-toolbox/power-llama/releases), and put it in a folder that you can
+write to: it is the whole program, and it updates itself like the AppImage. It needs a graphics driver with
+OpenGL.
+
+To accept it, the first time:
+
+1. If the browser holds the download back, choose to keep the file.
+2. Open the program. Windows shows "Windows protected your PC".
+3. Click "More info", then "Run anyway".
+
+When Smart App Control is on, Windows 11 blocks unsigned programs, and has no button to accept a single one.
+
+Its settings, playlist and skins are in `%APPDATA%\power-llama`.
 
 ## Command line
 

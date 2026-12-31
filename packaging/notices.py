@@ -3,7 +3,7 @@
 
     packaging/notices.py [--target TRIPLE] FOLDER
 
-Started by packaging/linux/appimage/build.sh. It writes in FOLDER:
+Started by the packaging scripts of each system. It writes in FOLDER:
 
 - RustCrates.txt: the crates linked for this target (by default: this machine) and their texts;
 - RustStandardLibrary.html: the notices of the standard library, provided with Rust.
@@ -31,6 +31,7 @@ OWN = "https://github.com/my-little-toolbox/"
 # files come from that repository.
 SUPPLEMENTS = {
     "https://github.com/AccessKit/accesskit": "accesskit",
+    "https://github.com/DoumanAsh/clipboard-win": "clipboard-win",
     "https://github.com/emilk/egui": "egui",
     "https://github.com/madsmtm/objc2": "objc2",
     "https://github.com/aclysma/profiling": "profiling",
