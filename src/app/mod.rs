@@ -38,22 +38,19 @@ mod visuals;
 mod window;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use crate::audio::presets::{Library, Preset};
 use crate::audio::{Engine, bank, lengths};
-use crate::config::{self, Config, Folders};
+use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
-use crate::link::is_link;
 use crate::media::Controls;
 use crate::playlist::Playlist;
 use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
-use crate::plugins::package::is_plugin;
 use crate::plugins::{self, Plugins};
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -362,16 +359,10 @@ impl App {
         {
             app.show_skin_error(&e);
         }
-        let is_music = |path: &PathBuf| {
-            !config::is_skin(path) && !is_plugin(path) && !is_link(path.as_os_str())
-        };
-        let replaces = |path: &PathBuf| !request.add && is_music(path);
-        if !request.paths().iter().any(replaces) {
-            app.add(&[app.folders.playlist_file()]);
-            // That of the last time is where changes start.
-            app.playlist.forget_changes();
-            app.playlist_changed = false;
-        }
+        app.add(&[app.folders.playlist_file()]);
+        // The playlist of the last time is where changes start, also when files take its place.
+        app.playlist.forget_changes();
+        app.playlist_changed = false;
         app.receive(ctx, &request);
         app
     }

@@ -88,7 +88,7 @@ impl App {
                     Widget::Row(row) => Some(self.scroll + row as usize),
                     _ => None,
                 };
-                self.add_with(&dropped, |_| {}, at);
+                self.add_at(&dropped, at);
             } else {
                 self.open(&dropped);
             }

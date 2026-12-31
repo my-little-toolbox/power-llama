@@ -15,33 +15,31 @@ use crate::render::main_window::Playback;
 const MOST_LISTS: usize = 5;
 
 impl App {
-    /// Replaces the playlist and plays it.
+    /// Replaces the playlist and plays it, unless there is nothing to play.
     pub(super) fn open(&mut self, paths: &[PathBuf]) {
-        self.scroll = 0;
-        let count = self.add_with(paths, |list| list.clear(), None);
+        let paths = existing(paths);
+        let count = self.edit_playlist(|list| {
+            let count = paths.map(|path| list.add(path)).sum();
+            list.keep_last(count);
+            count
+        });
         if count > 0 {
+            self.scroll = 0;
             let first = self.playlist.entries()[0].id;
             self.play(first);
+        } else {
+            self.show(self.i18n.text("display-cannot-read"));
         }
     }
 
     pub(super) fn add(&mut self, paths: &[PathBuf]) -> usize {
-        self.add_with(paths, |_| {}, None)
+        self.add_at(paths, None)
     }
 
-    /// `prepare` changes the list first: both are undone together. `at`: line of the first new entry,
-    /// or else they go to the end.
-    pub(super) fn add_with(
-        &mut self,
-        paths: &[PathBuf],
-        prepare: impl FnOnce(&mut Playlist),
-        at: Option<usize>,
-    ) -> usize {
-        let paths = paths
-            .iter()
-            .filter(|path| is_address(path) || song::file(path).exists());
+    /// `at`: line of the first new entry, or else they go to the end.
+    pub(super) fn add_at(&mut self, paths: &[PathBuf], at: Option<usize>) -> usize {
+        let paths = existing(paths);
         self.edit_playlist(|list| {
-            prepare(list);
             let end = list.entries().len();
             let count = paths.map(|path| list.add(path)).sum();
             let first = at.map_or(end, |at| at.min(end));
@@ -161,4 +159,9 @@ impl App {
         }
         self.report(result);
     }
+}
+
+fn existing(paths: &[PathBuf]) -> impl Iterator<Item = &PathBuf> {
+    let paths = paths.iter();
+    paths.filter(|path| is_address(path) || song::file(path).exists())
 }

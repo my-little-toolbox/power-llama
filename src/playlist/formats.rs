@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use super::Entry;
 use crate::audio::song;
 use crate::audio::stream::is_address;
+use crate::config::write_atomically;
 
 pub fn is_playlist(path: &Path) -> bool {
     path.extension()
@@ -145,7 +146,7 @@ pub fn write(path: &Path, entries: &[Entry]) -> io::Result<()> {
             text += &format!("{}\n", name(entry));
         }
     }
-    fs::write(path, text)
+    write_atomically(path, text)
 }
 
 #[cfg(test)]

@@ -34,9 +34,7 @@ impl App {
         let titles = std::mem::take(&mut self.titles_changed);
         if std::mem::take(&mut self.playlist_changed) || titles {
             let path = self.folders.playlist_file();
-            let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
-            let result = folder.and_then(|()| formats::write(&path, self.playlist.entries()));
-            self.report(result);
+            self.report(formats::write(&path, self.playlist.entries()));
         }
     }
 }
