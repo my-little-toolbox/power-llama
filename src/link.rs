@@ -185,7 +185,7 @@ pub fn receive(
     let (sender, receiver) = channel();
     let target = target.clone();
     std::thread::spawn(move || {
-        let received = files::receive(target.address(), LARGEST);
+        let received = files::receive(target.address(), LARGEST, files::LONG_PATIENCE);
         let content = received.map_err(Error::Download);
         let _ = sender.send(content.and_then(|bytes| recognize(target.name(), bytes)));
         wake();

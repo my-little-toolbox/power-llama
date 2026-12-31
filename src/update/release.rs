@@ -65,9 +65,23 @@ pub fn get(
         .map_err(|e| Error::Network(e.to_string()))
 }
 
-/// Asks GitHub for the last version.
-pub fn latest(package_name: Option<&dyn Fn(&str) -> String>) -> Result<Latest, Error> {
-    let url = format!("{API}/latest");
+/// Whether this version is a beta or a release candidate.
+pub fn is_prerelease() -> bool {
+    env!("CARGO_PKG_VERSION").contains('-')
+}
+
+/// Asks GitHub for the last version. `prereleases`: also betas and release candidates, which a player that is one of
+/// them always gets. The latest release of GitHub is never one.
+pub fn latest(
+    prereleases: bool,
+    package_name: Option<&dyn Fn(&str) -> String>,
+) -> Result<Latest, Error> {
+    let running = env!("CARGO_PKG_VERSION");
+    let prereleases = prereleases || is_prerelease();
+    let url = match prereleases {
+        true => format!("{API}?per_page=20"),
+        false => format!("{API}/latest"),
+    };
     let mut response = get(&url, "application/vnd.github+json", Duration::from_secs(30))?;
     match response.status().as_u16() {
         200 => {}
@@ -78,8 +92,25 @@ pub fn latest(package_name: Option<&dyn Fn(&str) -> String>) -> Result<Latest, E
     let body = body
         .read_to_vec()
         .map_err(|e| Error::Network(e.to_string()))?;
-    let release = serde_json::from_slice(&body).map_err(|_| Error::Answer)?;
-    compare(env!("CARGO_PKG_VERSION"), &release, package_name)
+    let answer: Value = serde_json::from_slice(&body).map_err(|_| Error::Answer)?;
+    if !prereleases {
+        return compare(running, &answer, package_name);
+    }
+    let releases = answer.as_array().ok_or(Error::Answer)?;
+    match newest(releases) {
+        Some(release) => compare(running, release, package_name),
+        None => Ok(Latest::NoRelease),
+    }
+}
+
+/// They come by date: a correction of an old version may be the first one.
+fn newest(releases: &[Value]) -> Option<&Value> {
+    let version =
+        |release: &Value| Version::parse(release["tag_name"].as_str()?.strip_prefix('v')?).ok();
+    let releases = releases.iter().filter(|release| release["draft"] != true);
+    let releases = releases.filter_map(|release| Some((version(release)?, release)));
+    let newest = releases.max_by(|(a, _), (b, _)| a.cmp(b));
+    newest.map(|(_, release)| release)
 }
 
 fn compare(
@@ -158,6 +189,26 @@ mod tests {
         };
         assert_eq!(newer.version, "1.10.0");
         assert_eq!(newer.package.unwrap().sha256, "ab");
+    }
+
+    #[test]
+    fn prereleases_lead_to_the_final_version() {
+        let newest = |tags: &[&str]| {
+            let releases: Vec<_> = tags.iter().map(|tag| release(tag, "")).collect();
+            newest(&releases).map(|release| release["tag_name"].as_str().unwrap().to_owned())
+        };
+        let betas = ["v0.9.4", "v1.0.0-beta2", "v1.0.0-beta1", "nightly"];
+        assert_eq!(newest(&betas).as_deref(), Some("v1.0.0-beta2"));
+        let candidates = ["v1.0.0-beta9", "v1.0.0-rc2", "v1.0.0-rc1", "v0.9.4"];
+        assert_eq!(newest(&candidates).as_deref(), Some("v1.0.0-rc2"));
+        let last = ["v1.0.0", "v1.0.0-rc2", "v1.0.0-beta2"];
+        assert_eq!(newest(&last).as_deref(), Some("v1.0.0"));
+        assert_eq!(newest(&["nightly"]), None);
+        let compare = |tag| compare("1.0.0-beta1", &release(tag, ""), None);
+        assert!(matches!(compare("v1.0.0-beta2"), Ok(Latest::Newer(_))));
+        assert!(matches!(compare("v1.0.0-rc1"), Ok(Latest::Newer(_))));
+        assert!(matches!(compare("v1.0.0"), Ok(Latest::Newer(_))));
+        assert_eq!(compare("v0.9.4"), Ok(Latest::UpToDate));
     }
 
     #[test]

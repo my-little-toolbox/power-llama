@@ -10,8 +10,9 @@ use lofty::file::{AudioFile as _, TaggedFileExt as _};
 use lofty::probe::Probe;
 use lofty::tag::Accessor as _;
 
-use crate::audio::decoders;
+use crate::audio::replay::guard;
 use crate::audio::stream::{is_address, without_password};
+use crate::audio::{decoders, song};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
@@ -25,6 +26,9 @@ pub struct Metadata {
     /// Names that some formats have, such as modules.
     pub samples: Vec<String>,
     pub instruments: Vec<String>,
+    pub copyright: Option<String>,
+    /// The number of this song in its file, and how many there are.
+    pub song: Option<(u32, u32)>,
 }
 
 impl Metadata {
@@ -43,14 +47,18 @@ pub fn file_title(path: &Path) -> String {
     if is_address(path) {
         return without_password(&path.to_string_lossy());
     }
-    path.file_stem()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+    let (file, song) = song::split(path);
+    let name = file.file_stem().unwrap_or(file.as_os_str());
+    let name = name.to_string_lossy();
+    song.map_or_else(|| name.to_string(), |song| format!("{name} ({song})"))
 }
 
 /// Reads what the file says. Empty when it cannot be read: the player will tell why.
 pub fn read(path: &Path) -> Metadata {
+    guard(|| read_unguarded(path)).unwrap_or_default()
+}
+
+fn read_unguarded(path: &Path) -> Metadata {
     if let Some(metadata) = ask_plugins(path) {
         return metadata;
     }
@@ -87,9 +95,21 @@ fn ask_plugins(path: &Path) -> Option<Metadata> {
     };
     let seconds = about.duration().map(|duration| duration.as_secs());
     let seconds = seconds.filter(|seconds| *seconds > 0);
-    let bits = path.metadata().map_or(0, |file| file.len() * 8);
+    let bits = song::file(path).metadata().map_or(0, |file| file.len() * 8);
+    let text = |text: String| Some(text).filter(|text| !text.is_empty());
+    let song = about.song.unwrap_or_default();
+    // They all have the title of the file. As many digits everywhere, for the order of the titles.
+    let digits = song.count.to_string().len();
+    let number = format!(" ({:0digits$}/{})", song.number, song.count);
+    let title = text(about.title).map(|title| match song.count {
+        0 | 1 => title,
+        _ => title + &number,
+    });
     Some(Metadata {
-        title: Some(about.title).filter(|title| !title.is_empty()),
+        title,
+        artist: text(song.artist),
+        copyright: text(song.copyright),
+        song: (song.count > 1).then_some((song.number, song.count)),
         seconds,
         kbps: seconds.map(|seconds| bits.div_ceil(1000 * seconds) as u32),
         hertz: Some(about.rate),
@@ -180,6 +200,11 @@ impl Reader {
             queue.rest = jobs.into();
             queue.done.clear();
         });
+    }
+
+    /// After all the others.
+    pub fn read_also(&self, jobs: Vec<Job>) {
+        self.change(|queue| queue.rest.extend(jobs));
     }
 
     /// Nothing is left, but maybe the file being read.

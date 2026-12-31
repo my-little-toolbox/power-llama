@@ -22,6 +22,10 @@ use crate::update::install::sha256;
 
 /// In bytes. Sound banks take hundreds of megabytes.
 const LARGEST_MEMORY: usize = 1 << 30;
+/// Places for functions.
+const LARGEST_TABLE: usize = 1 << 20;
+/// What a function may answer, in bytes.
+const LARGEST_ANSWER: usize = 16 << 20;
 /// How precisely the time of the calls is measured.
 const TICK: Duration = Duration::from_millis(100);
 
@@ -111,7 +115,12 @@ pub struct Machine {
 impl Machine {
     fn new(module: &Module) -> wasmtime::Result<Self> {
         let clock = Clock::get();
-        let limits = StoreLimitsBuilder::new().memory_size(LARGEST_MEMORY);
+        // The sizes are those of each memory and of each table.
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(LARGEST_MEMORY)
+            .memories(1)
+            .table_elements(LARGEST_TABLE)
+            .tables(4);
         let mut store = Store::new(&ENGINE, limits.build());
         store.limiter(|limits| limits);
         store.set_epoch_deadline(ticks(Duration::from_secs(1)));
@@ -163,6 +172,9 @@ impl Machine {
     /// What a function answered.
     pub fn read(&mut self, answer: u64) -> Result<&[u8], String> {
         let (place, size) = ((answer >> 32) as usize, answer as u32 as usize);
+        if size > LARGEST_ANSWER {
+            return Err("an answer that is too large".to_owned());
+        }
         let memory = self
             .instance
             .get_memory(&mut self.store, "memory")
@@ -220,6 +232,27 @@ mod tests {
         let started = std::time::Instant::now();
         assert!(machine.call::<(), ()>("forever", (), TICK).is_err());
         assert!(started.elapsed() < 20 * TICK);
+        let _ = fs::remove_dir_all(&cache);
+    }
+
+    #[test]
+    fn limits_what_plugins_take() {
+        let cache = cache("limits");
+        let starts = |text: &str| {
+            let code = Code::load(text.as_bytes(), &cache, "limits").unwrap();
+            code.start().is_ok()
+        };
+        assert!(starts("(module (memory 1) (table 100 funcref))"));
+        assert!(!starts("(module (memory 1) (memory 1))"));
+        assert!(!starts("(module (memory 20000))"));
+        assert!(!starts("(module (table 2000000 funcref))"));
+        let tables = "(table 1 funcref)".repeat(5);
+        assert!(!starts(&format!("(module {tables})")));
+        let large = r#"(module (memory (export "memory") 300))"#;
+        let code = Code::load(large.as_bytes(), &cache, "limits").unwrap();
+        let mut machine = code.start().unwrap();
+        assert!(machine.read(LARGEST_ANSWER as u64).is_ok());
+        assert!(machine.read(LARGEST_ANSWER as u64 + 1).is_err());
         let _ = fs::remove_dir_all(&cache);
     }
 

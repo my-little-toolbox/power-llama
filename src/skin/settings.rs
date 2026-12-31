@@ -1,6 +1,7 @@
 //! Text files of skins: viscolor.txt, pledit.txt and region.txt.
 
 use super::canvas::{Canvas, Color, Rect, rgb};
+use super::sprites::{equalizer, main};
 
 /// Background, dots, 16 lines of the analyzer from top to bottom, 5 of the oscilloscope, peaks.
 pub type VisColors = [Color; 24];
@@ -77,29 +78,66 @@ pub fn playlist_font(text: &str) -> Option<String> {
 
 type Polygon = Vec<(f32, f32)>;
 
+/// For a window. Skins cut line by line have a few thousand.
+const MOST_POINTS: usize = 1 << 16;
+
 /// Shape of a window: what lies outside of its polygons is transparent.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Region(Vec<Polygon>);
+pub struct Region(Option<Mask>);
+
+/// Whether each pixel is visible.
+#[derive(Debug, Clone, PartialEq)]
+struct Mask {
+    width: i32,
+    pixels: Vec<bool>,
+}
 
 impl Region {
-    fn contains(&self, x: f32, y: f32) -> bool {
-        self.0.iter().any(|polygon| {
-            let mut inside = false;
-            let mut previous = polygon[polygon.len() - 1];
-            for &point in polygon {
-                let ((x1, y1), (x2, y2)) = (previous, point);
-                if (y1 > y) != (y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1 {
-                    inside = !inside;
+    /// `window`: its size. Without polygons, all of it is visible.
+    fn new(polygons: &[Polygon], window: Rect) -> Self {
+        if polygons.is_empty() {
+            return Self(None);
+        }
+        let width = window.w as usize;
+        let mut pixels = vec![false; width * window.h as usize];
+        let mut crossings = Vec::new();
+        for polygon in polygons {
+            for (y, line) in pixels.chunks_mut(width).enumerate() {
+                let y = y as f32 + 0.5;
+                crossings.clear();
+                let mut previous = polygon[polygon.len() - 1];
+                for &point in polygon {
+                    let ((x1, y1), (x2, y2)) = (previous, point);
+                    if (y1 > y) != (y2 > y) {
+                        crossings.push((x2 - x1) * (y - y1) / (y2 - y1) + x1);
+                    }
+                    previous = point;
                 }
-                previous = point;
+                crossings.sort_by(f32::total_cmp);
+                // The line goes in, then out.
+                for [from, to] in crossings.as_chunks().0 {
+                    let [from, to] =
+                        [from, to].map(|x| (x - 0.5).ceil().clamp(0.0, width as f32) as usize);
+                    line[from..to].fill(true);
+                }
             }
-            inside
+        }
+        Self(Some(Mask {
+            width: window.w,
+            pixels,
+        }))
+    }
+
+    fn contains(&self, x: i32, y: i32) -> bool {
+        self.0.as_ref().is_none_or(|mask| {
+            let place = (0..mask.width).contains(&x).then_some(y * mask.width + x);
+            place.is_some_and(|i| mask.pixels.get(i as usize) == Some(&true))
         })
     }
 
     /// The visible part of a window of this size.
     pub fn rects(&self, width: i32, height: i32) -> Vec<Rect> {
-        if self.0.is_empty() {
+        if self.0.is_none() {
             return vec![Rect::new(0, 0, width, height)];
         }
         let mut rects: Vec<Rect> = Vec::new();
@@ -109,7 +147,7 @@ impl Region {
             let mut line = Vec::new();
             let mut start = None;
             for x in 0..=width {
-                let inside = x < width && self.contains(x as f32 + 0.5, y as f32 + 0.5);
+                let inside = x < width && self.contains(x, y);
                 match start {
                     None if inside => start = Some(x),
                     Some(from) if !inside => {
@@ -135,12 +173,12 @@ impl Region {
     }
 
     pub fn apply(&self, canvas: &mut Canvas) {
-        if self.0.is_empty() {
+        if self.0.is_none() {
             return;
         }
         for y in 0..canvas.height {
             for x in 0..canvas.width {
-                if !self.contains(x as f32 + 0.5, y as f32 + 0.5) {
+                if !self.contains(x, y) {
                     canvas.set(x, y, [0; 4]);
                 }
             }
@@ -158,7 +196,21 @@ pub struct Regions {
 
 pub fn regions(text: &str) -> Regions {
     let mut regions = Regions::default();
-    for name in ["normal", "windowshade", "equalizer", "equalizerws"] {
+    let windows = [
+        ("normal", main::BACKGROUND, &mut regions.main),
+        (
+            "windowshade",
+            main::SHADE_TITLE.normal,
+            &mut regions.main_shade,
+        ),
+        ("equalizer", equalizer::BACKGROUND, &mut regions.equalizer),
+        (
+            "equalizerws",
+            equalizer::SHADE_TITLE.normal,
+            &mut regions.equalizer_shade,
+        ),
+    ];
+    for (name, window, target) in windows {
         let numbers = |wanted: &str| -> Vec<i32> {
             ini(text)
                 .find(|(section, key, _)| section == name && key == wanted)
@@ -166,6 +218,7 @@ pub fn regions(text: &str) -> Regions {
                     value
                         .split(|c: char| !c.is_ascii_digit() && c != '-')
                         .filter_map(|part| part.parse().ok())
+                        .take(2 * MOST_POINTS)
                         .collect()
                 })
                 .unwrap_or_default()
@@ -183,13 +236,7 @@ pub fn regions(text: &str) -> Regions {
                 polygons.push(polygon);
             }
         }
-        let target = match name {
-            "normal" => &mut regions.main,
-            "windowshade" => &mut regions.main_shade,
-            "equalizer" => &mut regions.equalizer,
-            _ => &mut regions.equalizer_shade,
-        };
-        *target = Region(polygons);
+        *target = Region::new(&polygons, window.rect);
     }
     regions
 }
@@ -232,6 +279,50 @@ mod tests {
             "Comic Sans MS"
         );
         assert_eq!(font("[Text]\nFont=\nNormal=#1"), None);
+    }
+
+    /// Point by point, as the format tells it.
+    #[test]
+    fn cuts_any_shape() {
+        let mut seed = 1_u32;
+        let mut random = |most: u32| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) % most
+        };
+        for _ in 0..50 {
+            let mut polygon = || -> Polygon {
+                let mut points = || (random(320) as f32 - 20.0, random(150) as f32 - 20.0);
+                (0..9).map(|_| points()).collect()
+            };
+            let polygons = [polygon(), polygon()];
+            let region = Region::new(&polygons, Rect::new(0, 0, 275, 116));
+            let inside = |x: f32, y: f32| {
+                polygons.iter().any(|polygon| {
+                    let edges = polygon.iter().zip(polygon.iter().cycle().skip(1));
+                    let crossed = edges.filter(|((x2, y2), (x1, y1))| {
+                        (*y1 > y) != (*y2 > y) && x < (x2 - x1) * (y - y1) / (y2 - y1) + x1
+                    });
+                    crossed.count() % 2 == 1
+                })
+            };
+            for (x, y) in (0..116).flat_map(|y| (0..275).map(move |x| (x, y))) {
+                let expected = inside(x as f32 + 0.5, y as f32 + 0.5);
+                assert_eq!(region.contains(x, y), expected, "{x}, {y}: {polygons:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hostile_shape_takes_little_time() {
+        let points = "0,0 9,200 ".repeat(1 << 19);
+        let text = format!("[Normal]\nNumPoints={}\nPointList={points}", 1 << 20);
+        let start = std::time::Instant::now();
+        let regions = regions(&text);
+        let mut canvas = Canvas::new(275, 116);
+        for _ in 0..10 {
+            regions.main.apply(&mut canvas);
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]

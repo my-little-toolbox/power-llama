@@ -58,6 +58,8 @@ pub struct Connection {
     /// The body ended.
     ended: bool,
     lost: bool,
+    /// To connect again, since something came.
+    attempts: usize,
     pub kbps: Option<u32>,
     /// `Answer::address` of the first one.
     pub place: String,
@@ -120,6 +122,7 @@ impl Connection {
             at: 0,
             ended: false,
             lost: false,
+            attempts: 0,
             kbps,
         })
     }
@@ -156,7 +159,8 @@ impl Connection {
 
     /// Whether it worked, after some attempts.
     pub fn reconnect(&mut self) -> bool {
-        for delay in DELAYS {
+        while let Some(delay) = DELAYS.get(self.attempts) {
+            self.attempts += 1;
             for _ in 0..delay * 10 {
                 std::thread::sleep(Duration::from_millis(100));
                 if self.cancelled.load(Relaxed) {
@@ -215,6 +219,7 @@ impl Read for Connection {
         while !self.ended && !self.cancelled.load(Relaxed) {
             let result = self.receive(buffer);
             if let Ok(count @ 1..) = result {
+                self.attempts = 0;
                 self.at += if self.live { 0 } else { count as u64 };
                 return Ok(count);
             }

@@ -21,6 +21,8 @@ $try stop                          # always, even after a failure
 Then **look at the picture** (Read): a command without an error proves nothing.
 
 - `$try x power-llama --next` talks to this player from the command line, as another program would.
+- In a worktree with a long path, `$try x power-llama` opens a second player instead: the socket of the first one needs
+  a path of less than 108 characters. Go through a short symbolic link to the worktree.
 - Mouse: `$try x xdotool mousemove X Y click 1`. Positions are those of the screenshot, 1280 x 1200.
 - Keys go to the active window. The playlist has some of its own: activate a window first with
   `$try x xdotool search --onlyvisible --name TITLE windowactivate`. Titles are in the language of the system.

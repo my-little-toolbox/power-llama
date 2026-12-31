@@ -4,6 +4,7 @@ use opus_pure::{MAX_PACKET_SAMPLES, OpusDecoder, OpusMSDecoder, packet};
 use rodio::{ChannelCount, Sample, SampleRate};
 
 use crate::audio::decoders::{self, Packets};
+use crate::audio::equalizer::decibels;
 
 /// Opus is always decoded at this rate, which is also that of its times.
 const OPUS_RATE: u32 = 48000;
@@ -63,11 +64,6 @@ impl Codec {
         header.starts_with(b"OpusHead") || decoders::knows_packets(header)
     }
 
-    /// It may take long: not for the thread of the sound.
-    pub fn is_of_plugin(&self) -> bool {
-        matches!(self.decoder, Decoder::Other(_))
-    }
-
     /// RFC 7845, section 5.1.
     fn opus(header: &[u8]) -> Result<Self, String> {
         let &[
@@ -104,7 +100,7 @@ impl Codec {
             decoder: Decoder::Opus {
                 decoder: decoder.map_err(|e| e.to_string())?,
                 skipped: u16::from_le_bytes([skip_low, skip_high]),
-                gain: 10.0_f32.powf(gain / 20.0),
+                gain: decibels(gain),
                 order: channel_order(count).filter(|_| family == 1),
             },
             channels,

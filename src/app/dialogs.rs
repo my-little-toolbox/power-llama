@@ -1,7 +1,7 @@
 //! The windows about the program and its updates, and those that ask for a text.
 
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, RichText, Vec2};
 
@@ -53,8 +53,16 @@ impl Paste {
         let is_paste = |event: &&egui::Event| matches!(event, egui::Event::Paste(_));
         let pasted = ctx.input(|input| input.events.iter().filter(is_paste).cloned().collect());
         // It comes a few pictures after the key, also when nothing plays.
-        ctx.request_repaint_after(Duration::from_millis(50));
+        let asked: Option<Instant> = ctx.data(|data| data.get_temp(Self::asked()));
+        if asked.is_some_and(|asked| asked.elapsed() < Duration::from_secs(1)) {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         Self(pasted)
+    }
+
+    /// Where egui keeps when the last one was asked.
+    fn asked() -> egui::Id {
+        egui::Id::unique("paste asked")
     }
 
     /// Before the fields of the window that has the keyboard.
@@ -64,6 +72,7 @@ impl Paste {
         }
         let paste = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::V);
         if ui.input_mut(|input| input.consume_shortcut(&paste)) {
+            ui.data_mut(|data| data.insert_temp(Self::asked(), Instant::now()));
             let paste = egui::ViewportCommand::RequestPaste;
             ui.ctx().send_viewport_cmd_to(egui::ViewportId::ROOT, paste);
         }
@@ -199,8 +208,7 @@ impl App {
                 }
             }
             State::Failed(error) => {
-                let (key, detail) = error.message();
-                let error = self.i18n.format(key, &[("detail", &detail)]);
+                let error = self.i18n.explain(&error.message());
                 ui.label(self.i18n.format("update-failed", &[("error", &error)]));
                 return check(ui);
             }

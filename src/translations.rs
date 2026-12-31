@@ -198,7 +198,7 @@ fn is_wanted(folder: &Path, language: &Language, update: bool) -> bool {
 }
 
 fn receive(name: &str) -> Result<Vec<u8>, Error> {
-    files::receive(&format!("{SOURCE}/{name}"), LARGEST)
+    files::receive(&format!("{SOURCE}/{name}"), LARGEST, files::PATIENCE)
 }
 
 /// The languages of a list. Codes become names of files: only those written as we do are taken.

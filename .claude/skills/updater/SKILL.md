@@ -1,6 +1,6 @@
 ---
 name: updater
-description: How installed copies of Power Llama find, check and install new versions, and how to try a real update. Use for work in src/update or src/app/splash.rs, for downloads of translations or plugins at startup, for moving the repository (issue 157), or when an update fails ("la mise à jour ne marche pas").
+description: How installed copies of Power Llama find, check and install new versions, and how to try a real update. Use for work in src/update or src/app/splash.rs, for downloads of translations or plugins at startup, or when an update fails ("la mise à jour ne marche pas").
 ---
 
 # Updates of installed players
@@ -12,7 +12,7 @@ code that decides is that of the version already installed**, not the new one.
 
 1. The splash screen (`src/app/splash.rs`) starts `Updater::check`. The player starts after 10 seconds without
    news.
-2. `release.rs` asks GitHub for the latest release, compares the versions, and takes the file called
+2. `release.rs` asks GitHub for the latest release, or for the newest of all when it is a beta or a release candidate, or when `prereleases` is set, compares the versions, and takes the file called
    `package_name`, only if its address starts with that of the API of the repository, and if GitHub gives its
    SHA-256.
 3. `install.rs` receives it in memory, checks size and SHA-256, writes it next to the program, and renames it:
@@ -39,12 +39,6 @@ code that decides is that of the version already installed**, not the new one.
 that has a newer version for this `INTERFACE`. To try it before a merge in the repository of the plugins, build once
 with `SOURCE` on a branch there, put an older package in `target/try/home/.local/share/power-llama/plugins/ID.llama`,
 and set `auto_update_plugins = true`. Never commit this address.
-
-## Moving the repository
-
-#157 has the steps. `REPOSITORY` and `API` (`release.rs`) refuse packages from elsewhere.
-`git grep my-little-toolbox` finds the other places. The version that accepts both addresses comes out
-**before** the move.
 
 ## Trying a real update
 

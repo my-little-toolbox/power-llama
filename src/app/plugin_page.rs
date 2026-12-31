@@ -1,17 +1,19 @@
-//! The page of the preferences that installs plugins, removes them and turns them off.
+//! The plugins that are added and used, and the page of the preferences that installs them, removes them and
+//! turns them off.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use eframe::egui::{self, CornerRadius, Key, Modifiers, Rect, ScrollArea, Stroke, StrokeKind};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
-use super::window::{self, Look};
-use crate::audio::decoders;
+use super::view;
+use super::window::{Look, moved};
+use crate::audio::{decoders, song};
 use crate::desktop;
-use crate::plugins::package::{Format, Kind, Plugin};
-use crate::plugins::{Files, Job, Known};
+use crate::plugins::package::{Description, Format, Kind, Plugin, is_plugin};
+use crate::plugins::{self, Files, Job, Known};
 
 const LIST: f32 = 90.0;
 
@@ -27,6 +29,37 @@ pub struct State {
 }
 
 impl App {
+    /// Installs the plugins among the files that were opened, and returns the others.
+    pub(super) fn install_plugins(&mut self, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+        for path in paths.extract_if(.., |path| is_plugin(path)) {
+            self.plugins.open(move |plugins| plugins.add_file(&path));
+        }
+        paths
+    }
+
+    pub(super) fn plugin_added(&mut self, added: Result<Description, plugins::Error>) {
+        match added {
+            Ok(plugin) => {
+                if self.config.plugins_off.remove(&plugin.id) {
+                    self.take_plugins();
+                }
+                let name = plugin.texts(&self.i18n.code()).name;
+                self.show(self.i18n.format("display-plugin", &[("name", &name)]));
+            }
+            Err(error) => self.show_plugin_error(error),
+        }
+    }
+
+    pub(super) fn show_plugin_error(&mut self, error: plugins::Error) {
+        self.show(match error {
+            plugins::Error::Damaged => self.i18n.text("display-plugin-damaged"),
+            plugins::Error::Interface(_) => self.i18n.text("display-plugin-version"),
+            plugins::Error::Write(error) => self
+                .i18n
+                .format("display-cannot-save", &[("error", &error)]),
+        });
+    }
+
     /// Those that are installed and not turned off.
     pub(super) fn plugins_in_use(&self) -> Vec<Arc<Plugin>> {
         let mut plugins = self.plugins.installed();
@@ -53,7 +86,7 @@ impl App {
         // What was read without them said nothing.
         let extensions = &files.extensions;
         self.playlist.read_again(|path| {
-            let extension = path.extension().and_then(|e| e.to_str());
+            let extension = song::file(path).extension().and_then(|e| e.to_str());
             extension.is_some_and(|e| extensions.contains(&e.to_lowercase()))
         });
         self.reader.read_later(self.playlist.unknown());
@@ -160,7 +193,7 @@ impl App {
             state.has_keys = true;
         }
         if state.has_keys {
-            let edge = Stroke::new(1.0, window::color(look.colors.window_fg));
+            let edge = Stroke::new(1.0, view::color(look.colors.window_fg));
             let painter = ui.painter();
             painter.rect_stroke(place, CornerRadius::ZERO, edge, StrokeKind::Inside);
         }
@@ -187,8 +220,8 @@ impl App {
             if look.button(ui, &self.i18n.text("update-check")) {
                 commands.push(Command::UpdatePlugins);
             }
-            if let Some((key, detail)) = self.plugins.update_message() {
-                let message = self.i18n.format(key, &[("detail", &detail)]);
+            if let Some(message) = self.plugins.update_message() {
+                let message = self.i18n.explain(&message);
                 ui.add(egui::Label::new(&message).truncate())
                     .on_hover_text(&message);
             }
@@ -208,8 +241,7 @@ impl App {
                 ui.label(self.i18n.text("prefs-plugins-loading"));
             }
             (false, Some(error)) => {
-                let (key, detail) = error.message();
-                let error = self.i18n.format(key, &[("detail", &detail)]);
+                let error = self.i18n.explain(&error.message());
                 ui.horizontal(|ui| {
                     if look.button(ui, &self.i18n.text("sources-again")) {
                         commands.push(Command::ListPlugins);
@@ -294,8 +326,7 @@ impl App {
         ui.set_max_width(room.width() - 12.0);
         let description = &plugin.description;
         if let Some(Job::Failed(error)) = &plugin.job {
-            let (key, detail) = error.message();
-            let error = self.i18n.format(key, &[("detail", &detail)]);
+            let error = self.i18n.explain(&error.message());
             let error = [("error", error.as_str())];
             ui.label(self.i18n.format("prefs-plugin-failed", &error));
         }

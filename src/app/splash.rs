@@ -171,8 +171,7 @@ impl Splash {
             }
             State::Installed(new) => version("update-installed", new),
             State::Failed(error) => {
-                let (key, detail) = error.message();
-                let error = self.i18n.format(key, &[("detail", &detail)]);
+                let error = self.i18n.explain(&error.message());
                 self.i18n.format("update-failed", &[("error", &error)])
             }
         }
@@ -205,7 +204,7 @@ impl Program {
         let updater = Updater::new(move || wake.request_repaint());
         // Not again after an update: a faulty release would restart for ever.
         if config.auto_update && updater.program.is_some() && !install::just_restarted() {
-            updater.check(true);
+            updater.check(true, config.prereleases);
         }
         let wake = ctx.clone();
         let translations =

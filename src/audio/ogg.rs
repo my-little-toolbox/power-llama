@@ -13,7 +13,6 @@ use std::time::Duration;
 use rodio::source::SeekError;
 use rodio::{ChannelCount, Sample, SampleRate, Source};
 
-use super::replay::{BLOCK, Performer, Replay};
 use codec::Codec;
 use pages::{Page, Pages};
 
@@ -199,33 +198,6 @@ impl<R: Read + Seek> Ogg<R> {
     }
 }
 
-impl<R: Read + Seek + Send + 'static> Ogg<R> {
-    /// What plays it: a plugin decodes in a thread of its own.
-    pub fn into_source(self) -> Result<Box<dyn Source + Send>, String> {
-        if !self.codec.is_of_plugin() {
-            return Ok(Box::new(self));
-        }
-        let (channels, rate) = (self.codec.channels, self.codec.rate);
-        let length = self.end.map(|end| (end - self.first).max(0) as u64);
-        Ok(Box::new(Replay::new(self, channels, rate, length)?))
-    }
-}
-
-impl<R: Read + Seek + Send + 'static> Performer for Ogg<R> {
-    fn render(&mut self, block: &mut Vec<Sample>) {
-        let samples = BLOCK * usize::from(self.codec.channels.get());
-        block.extend(self.take(samples));
-    }
-
-    fn seek(&mut self, now: &dyn Fn() -> Option<u64>) -> Option<u64> {
-        let frame = now()?;
-        let seconds = frame as f64 / f64::from(self.codec.rate.get());
-        let position = Duration::try_from_secs_f64(seconds).ok()?;
-        self.try_seek(position).ok()?;
-        Some(frame)
-    }
-}
-
 impl<R: Read + Seek> Iterator for Ogg<R> {
     type Item = Sample;
 
@@ -294,38 +266,33 @@ mod tests {
 
     #[test]
     fn seeks_to_the_exact_frame() {
-        {
-            let mut ogg = open(OPUS);
-            let rate = ogg.sample_rate().get() as usize;
-            let all: Vec<f32> = ogg.by_ref().collect();
-            for thousandths in [900, 0, 500, 1000, 250] {
-                ogg.try_seek(Duration::from_millis(thousandths)).unwrap();
-                let rest: Vec<f32> = ogg.by_ref().collect();
-                let start = 2 * (rate * thousandths as usize / 1000);
-                let expected = &all[start.min(all.len())..];
-                assert_eq!(rest.len(), expected.len(), "at {thousandths}");
-                let far = |(a, b): (&f32, &f32)| (a - b).abs() > 0.01;
-                assert!(!rest.iter().zip(expected).any(far), "at {thousandths}");
-            }
+        let mut ogg = open(OPUS);
+        let rate = ogg.sample_rate().get() as usize;
+        let all: Vec<f32> = ogg.by_ref().collect();
+        for thousandths in [900, 0, 500, 1000, 250] {
+            ogg.try_seek(Duration::from_millis(thousandths)).unwrap();
+            let rest: Vec<f32> = ogg.by_ref().collect();
+            let start = 2 * (rate * thousandths as usize / 1000);
+            let expected = &all[start.min(all.len())..];
+            assert_eq!(rest.len(), expected.len(), "at {thousandths}");
+            let far = |(a, b): (&f32, &f32)| (a - b).abs() > 0.01;
+            assert!(!rest.iter().zip(expected).any(far), "at {thousandths}");
         }
     }
 
     #[test]
     fn survives_damaged_files() {
-        {
-            let data = OPUS;
-            let length = open(data).count();
-            for at in (0..data.len()).step_by(97) {
-                if let Some(Ok(ogg)) = Ogg::open(Cursor::new(&data[..at])) {
-                    assert!(ogg.count() <= length);
-                }
-                let mut damaged = data.to_vec();
-                damaged[at] ^= 0x55;
-                if let Some(Ok(mut ogg)) = Ogg::open(Cursor::new(damaged.as_slice())) {
-                    assert!(ogg.by_ref().count() <= length);
-                    let _ = ogg.try_seek(Duration::from_millis(500));
-                    assert!(ogg.count() <= length);
-                }
+        let length = open(OPUS).count();
+        for at in (0..OPUS.len()).step_by(97) {
+            if let Some(Ok(ogg)) = Ogg::open(Cursor::new(&OPUS[..at])) {
+                assert!(ogg.count() <= length);
+            }
+            let mut damaged = OPUS.to_vec();
+            damaged[at] ^= 0x55;
+            if let Some(Ok(mut ogg)) = Ogg::open(Cursor::new(damaged.as_slice())) {
+                assert!(ogg.by_ref().count() <= length);
+                let _ = ogg.try_seek(Duration::from_millis(500));
+                assert!(ogg.count() <= length);
             }
         }
     }

@@ -4,6 +4,43 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.0-beta1] - 2026-12-31
+
+- SID files, the music of the Commodore 64, play with a new plugin. Each song of a file has its own line in the playlist,
+  and the one that the file names plays first. The file info shows the copyright.
+- These songs never end by themselves. They play for the time that the list of the High Voltage SID Collection gives when
+  the files are in it, or for three minutes. The page `Song durations` of the preferences changes this time, and chooses
+  another list.
+- Opening a file that is no longer there leaves the playlist as it was: it was emptied, also for the next launch.
+- A wrong value in `config.toml` no longer loses the other settings, and the file is kept as `config.bak`.
+- A crash while the playlist is saved no longer leaves half of it.
+- A damaged file no longer stops the sound, nor the reading of titles, until the next launch.
+- A radio that changes its rate, or goes from stereo to mono, no longer plays at the wrong speed from then on.
+- A song of a plugin that ends before its announced time lets the next one play.
+- The left and the right are no longer swapped after a slow seek, and a seek at the very end of a song no longer blocks
+  the player.
+- A server that sends less than it says is asked a few times again, and no longer without end.
+- Files are read two seconds in advance: a network drive or a slow disk that stops for a moment is no longer heard, and a
+  longer stop gives silence instead of losing the sound output.
+- Pause and stop answer at once while a file opens, also with a slow plugin.
+- Skins and plugins can no longer use up the memory or the processor: their pictures, shapes, animations and code have
+  limits. In a skin that is a folder, a file that cannot be read no longer refuses the others.
+- Playlist files no longer lose the songs whose names start with `#` or a space, those that come after a missing number in
+  a PLS, nor those written as `file://` addresses. Large PLS files open at once.
+- A link to a folder inside itself no longer adds its songs several times.
+- Large folders are listed, and opened plugins prepared, without freezing the windows.
+- The size and the effect of the visualization window are also kept when the player quits with it open.
+- A folder of a radio plugin plays at once, even if the player is minimized just after.
+- Windows with a field for a text no longer use the processor all the time.
+- A plugin or a skin of a link has an hour to arrive on a slow connection, and no longer 30 seconds.
+- "Stop after current" is no longer forgotten when a plugin is offered, a right click no longer blocks the position slide
+  that is held, and the rate of high resolution files (192 kHz) stays in its place.
+- The media controls of Windows no longer show the artist and the album of the file before with a radio or a file without
+  tags.
+- With shuffle, choosing a song no longer skips those that were still to come: they play after it.
+- Betas and release candidates come before important versions. Only a player that is in one installs the next ones, up to
+  the final version, or a player that asks for them in the preferences, on the page `General`.
+
 ## [0.9.3] - 2026-12-31
 
 - Effects applied to the sound come as plugins. The first one has a reverb and a compressor. The page `Effects` of the

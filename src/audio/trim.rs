@@ -37,7 +37,7 @@ fn read_index(file: &mut File) -> Option<Vec<u8>> {
     if &header[4..] != b"ftyp" {
         return None;
     }
-    let mut at = 0;
+    let mut at = 0_u64;
     loop {
         let mut header_length = 8;
         let mut length = u64::from(number(&header, 0)?);
@@ -55,7 +55,7 @@ fn read_index(file: &mut File) -> Option<Vec<u8>> {
                 .read_to_end(&mut index);
             return (read.ok()? as u64 == content).then_some(index);
         }
-        at += length;
+        at = at.checked_add(length)?;
         file.seek(SeekFrom::Start(at)).ok()?;
         file.read_exact(&mut header).ok()?;
     }
@@ -311,6 +311,18 @@ mod tests {
 
     fn found(index: &[u8]) -> Option<(u64, u64)> {
         range(index).map(|range| (range.start, range.length))
+    }
+
+    #[test]
+    fn refuses_a_box_that_goes_back() {
+        // A length written in 64 bits: the end of this box is the start of the file.
+        let start = make(b"ftyp", b"M4A ");
+        let back = (start.len() as u64).wrapping_neg().to_be_bytes();
+        let file = [&start[..], &1_u32.to_be_bytes(), b"free", &back, &[0; 32]].concat();
+        let path = std::env::temp_dir().join(format!("power-llama-box-{}", std::process::id()));
+        std::fs::write(&path, file).unwrap();
+        assert_eq!(mp4_range(&mut File::open(&path).unwrap()), None);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

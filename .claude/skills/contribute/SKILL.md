@@ -47,6 +47,8 @@ Checked in Xvfb: ...
 **Not checked**: macOS, a real Wayland desktop.
 ```
 
+- One line for each paragraph and each item of a list, however long, in issues, pull requests and their comments: GitHub
+  shows each cut there. Files of the repository are still cut to stay readable.
 - Repeat the keyword for each issue: `Closes #1, closes #2`. `develop` is the default branch: the merge closes
   them.
 - An issue that is only partly done stays open: `Part of #N`, and tick what is done in it.
@@ -55,6 +57,16 @@ Checked in Xvfb: ...
 - Put the label `awaiting merge` on the issue once the pull request is open, and remove it after the merge.
 - Wait for the CI. It only checks pull requests on Linux x86_64: when the change touches ARM, Windows or macOS,
   also run `gh workflow run ci.yml --ref BRANCH`, which uses all the machines.
+
+## Changes in several repositories
+
+The program is one of several: [i18n](https://github.com/power-llama/i18n) has its translations,
+[plugins](https://github.com/power-llama/plugins) what is added on demand, [skins](https://github.com/power-llama/skins) the
+official skins, and [power-llama.github.io](https://github.com/power-llama/power-llama.github.io) the website. In these, work
+goes straight to `main`, through a pull request, and **a merge publishes at once**.
+
+Each one gets its own pull request, which names the issue here (`power-llama/power-llama#N`), and says when to merge it: the
+program, then the translations, then the plugin. The website waits for the version (skill `release`).
 
 ## Not without the owner
 

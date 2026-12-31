@@ -5,16 +5,29 @@
 #   packaging/release.sh X.Y.Z          on develop: commits the version on a branch release-X.Y.Z
 #   packaging/release.sh --tag X.Y.Z    tags origin/master, once that branch is merged there
 #   packaging/release.sh --notes X.Y.Z  prints what CHANGELOG.md says about it
+#
+# Test versions are X.Y.Z-betaN, then X.Y.Z-rcN, from 1 to 9: beta10 would come before beta2 for the program. Only the
+# players that are in one, or that asked for them, get them.
 set -eu
 cd "$(dirname -- "$0")/.."
 
 fail() { echo "$1" >&2; exit 1; }
 
+# Joins the lines that CHANGELOG.md cuts to stay readable: GitHub would show each cut on the page of the release.
+# Lists, titles, tables, quotes and blocks of code keep their lines.
+whole_lines() {
+    awk '
+        /^ *```/ { code = !code; alone = 1 }
+        !alone && !code && open && /[^ ]/ && !/^ *([-*+] |[0-9]+\. |#|\||>)/ { sub(/^ +/, ""); printf " %s", $0; next }
+        { if (NR > 1) print ""; printf "%s", $0; open = /[^ ]/ && !/^ *(#|\|)/ && !alone && !code; alone = 0 }
+        END { if (NR) print "" }'
+}
+
 if [ "${1-}" = --notes ]; then
     notes=$(awk -v title="## [$2]" '
         index($0, title) == 1 { found = 1; next }
         /^## \[/ { found = 0 }
-        found' CHANGELOG.md)
+        found' CHANGELOG.md | whole_lines)
     [ -n "$notes" ] || fail "CHANGELOG.md says nothing about $2."
     printf '%s\n' "$notes"
     exit
@@ -23,7 +36,7 @@ fi
 action=prepare
 if [ "${1-}" = --tag ]; then action=tag; shift; fi
 version=${1-}
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--tag | --notes] X.Y.Z"
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)[1-9])?$' || fail "Usage: $0 [--tag | --notes] X.Y.Z[-betaN|-rcN]"
 git fetch --quiet --tags origin
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then fail "v$version exists."; fi
 

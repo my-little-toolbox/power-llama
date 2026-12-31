@@ -66,6 +66,11 @@ pub struct Skin {
     pub cursors: HashMap<&'static str, Cursor>,
 }
 
+/// What is kept of the pictures: `sprites` has nothing beyond.
+const LARGEST_SHEET: i32 = 512;
+/// The sides of those that are not Windows bitmaps, which must be read whole.
+const LARGEST_PNG: u32 = 2048;
+
 static BUILTIN: LazyLock<Skin> = LazyLock::new(builtin::skin);
 
 impl Skin {
@@ -170,18 +175,18 @@ fn picture(archive: &Archive, name: &str) -> Option<Canvas> {
         if bytes.starts_with(b"BM") {
             return bitmap::read(bytes);
         }
-        Some(decode(bytes)?.opaque())
+        Some(decode(bytes, LARGEST_PNG)?.cropped(LARGEST_SHEET).opaque())
     })
 }
 
-/// Reads a picture that is not a Windows bitmap.
-fn decode(bytes: &[u8]) -> Option<Canvas> {
+/// Reads a picture that is not a Windows bitmap. `largest`: its sides.
+fn decode(bytes: &[u8], largest: u32) -> Option<Canvas> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
     let mut limits = image::Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
+    limits.max_image_width = Some(largest);
+    limits.max_image_height = Some(largest);
     reader.limits(limits);
     let picture = reader.decode().ok()?.into_rgba8();
     let (width, height) = picture.dimensions();

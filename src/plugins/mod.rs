@@ -130,8 +130,11 @@ struct Shared {
     refreshing: bool,
     /// Plugins came or went, or the catalog did.
     changed: bool,
+    /// What became of those that the user opened.
+    opened: Vec<Result<Description, Error>>,
 }
 
+#[derive(Clone)]
 pub struct Plugins {
     folder: PathBuf,
     shared: Arc<Mutex<Shared>>,
@@ -345,6 +348,20 @@ impl Plugins {
         Some((key, String::new()))
     }
 
+    /// Installs a plugin behind the program: its code takes a while to prepare. `take_opened` tells the result.
+    pub fn open(&self, plugin: impl FnOnce(&Self) -> Result<Description, Error> + Send + 'static) {
+        let plugins = self.clone();
+        std::thread::spawn(move || {
+            let result = plugin(&plugins);
+            plugins.shared.lock().unwrap().opened.push(result);
+            (plugins.wake)();
+        });
+    }
+
+    pub fn take_opened(&self) -> Vec<Result<Description, Error>> {
+        std::mem::take(&mut self.shared.lock().unwrap().opened)
+    }
+
     /// Installs a plugin that the user opened.
     pub fn add_file(&self, path: &Path) -> Result<Description, Error> {
         let mut bytes = Vec::new();
@@ -384,7 +401,7 @@ impl Plugins {
 }
 
 fn receive_catalog(folder: &Path) -> Result<Vec<Entry>, update::Error> {
-    let bytes = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST)?;
+    let bytes = files::receive(&format!("{SOURCE}/{CATALOG}"), LARGEST, files::PATIENCE)?;
     let catalog = catalog::read(&bytes).ok_or(update::Error::Answer)?;
     // Without room on the disk, it still serves until the end.
     let _ = files::write(folder, CATALOG, &bytes);

@@ -105,6 +105,14 @@ prefs-effect-reset = Default values
 prefs-bank = MIDI sound bank
 prefs-bank-system = That of the system
 prefs-bank-load = Choose a file...
+prefs-songs = Song durations
+prefs-songs-usual = When it is not known
+prefs-songs-minutes = { $minutes ->
+    [one] 1 minute
+   *[other] { $minutes } minutes
+}
+prefs-songs-list = List of durations
+prefs-songs-collection = That of the collection
 prefs-taskbar = Taskbar
 prefs-place-taskbar = In the taskbar
 prefs-place-tray = In the notification area
@@ -120,6 +128,8 @@ prefs-check-translations = Check for new translations
 prefs-translations-new = The translation was updated.
 prefs-translations-current = The translation is up to date.
 prefs-auto-update = Update the program automatically
+prefs-prereleases = Also receive test versions (betas and release candidates)
+prefs-prereleases-now = This is a test version: it gets the next ones, up to the final version.
 prefs-plugins = Plugins
 prefs-auto-update-plugins = Update the plugins automatically
 prefs-plugins-updated = The plugins were updated.
@@ -189,6 +199,7 @@ dialog-playlists = Playlists
 dialog-html = Web pages
 dialog-skins = Winamp skins
 dialog-banks = Sound banks
+dialog-song-list = Lists of durations
 dialog-presets = Equalizer presets
 
 # Display of the main window
@@ -362,6 +373,7 @@ info-file = File
 info-artist = Artist
 info-song = Title
 info-album = Album
+info-copyright = Copyright
 info-date = Date
 info-genre = Genre
 info-track = Track

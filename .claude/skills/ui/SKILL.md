@@ -19,6 +19,9 @@ Buttons, menus and keys never act by themselves: they give a `Command`, and `App
 What the outside asks (command line, media keys, icon, global shortcuts) is an `Action` (`src/instance.rs`) or
 an `Order` (`src/media/mod.rs`), which `src/app/remote.rs` carries out.
 
+`App::edit_playlist` (`src/app/entries.rs`) makes the changes of the playlist: they can be undone, are saved, and their new
+files are read.
+
 ## A setting
 
 - A field of `Config` (`src/config.rs`), with its default value. An older `config.toml` must still load:
@@ -35,7 +38,8 @@ and is called by `show_dialogs` (`dialogs.rs`). While it draws, a window collect
 after.
 
 - `window::show` gives the frame, the colors of the skin and `Escape`. `Look` has the buttons, choices and
-  lists: use them rather than the widgets of egui, or add one there.
+  lists: use them rather than the widgets of egui, or add one there. Beside them, `list_keys` moves in a list from
+  the keyboard, `cell` aligns names, and `Raise` brings in front a window that nobody asked for.
 - Colors only come from the skin (`Look::colors`). Try a light skin and a dark one.
 - Everything works from the keyboard: arrows, `Enter`, `Escape`, and the field ready to type in.
 - `Ctrl+V` is a shortcut of the player: a field for a text needs `dialogs::Paste` or `only_field`.

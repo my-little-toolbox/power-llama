@@ -53,6 +53,10 @@ pub enum Command {
     SetReplayGain(gain::Settings),
     /// `None`: that of the system.
     SetBank(Option<PathBuf>),
+    /// Of the songs whose duration is not known.
+    SetSongSeconds(u32),
+    /// `None`: that of the collection where the files are.
+    SetSongList(Option<PathBuf>),
     /// `None`: the default one of the system.
     SetOutput(Option<Device>),
     ToggleTime,
@@ -176,6 +180,7 @@ pub enum Command {
     ConfigureShortcuts,
 
     ToggleAutoUpdate,
+    TogglePrereleases,
     ToggleAutoUpdateTranslations,
     CheckTranslations,
     ToggleAutoUpdatePlugins,
@@ -207,8 +212,9 @@ impl App {
                 _ => self.play_current(),
             },
             Command::PlayIndex(index) => {
-                if let Some(entry) = self.playlist.entries().get(index) {
-                    self.play(entry.id);
+                if let Some(id) = self.playlist.entries().get(index).map(|entry| entry.id) {
+                    self.playlist.bring_forward(id);
+                    self.play(id);
                 }
             }
             Command::Pause => match self.playback {
@@ -229,6 +235,7 @@ impl App {
                     _ => entries.last(),
                 };
                 if let Some(id) = entry.map(|entry| entry.id) {
+                    self.playlist.bring_forward(id);
                     self.go_to(id);
                 }
             }
@@ -256,6 +263,14 @@ impl App {
                 self.apply_sound();
             }
             Command::SetBank(path) => self.set_bank(path),
+            Command::SetSongSeconds(seconds) => {
+                self.config.song_seconds = seconds;
+                self.set_song_lengths();
+            }
+            Command::SetSongList(path) => {
+                self.config.song_list = path;
+                self.set_song_lengths();
+            }
             Command::SetOutput(device) => {
                 self.engine
                     .set_output(device.as_ref().map(|d| d.id.clone()));
@@ -425,6 +440,7 @@ impl App {
             Command::ShowAbout => self.about = Some(Window::default()),
 
             Command::ToggleAutoUpdate => self.config.auto_update ^= true,
+            Command::TogglePrereleases => self.config.prereleases ^= true,
             Command::ToggleAutoUpdateTranslations => {
                 self.config.auto_update_translations ^= true;
             }
@@ -440,7 +456,7 @@ impl App {
             Command::SetSoundEffects(effects) => self.set_sound_effects(effects),
             Command::CheckUpdates => {
                 self.about = Some(Window::default());
-                self.updater.check(false);
+                self.updater.check(false, self.config.prereleases);
             }
             Command::InstallUpdate(release) => self.updater.install(release),
             Command::OpenPage(url) => ctx.open_url(egui::OpenUrl::new_tab(url)),
@@ -457,41 +473,6 @@ impl App {
                 }
             }
             Command::Exit => ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close),
-        }
-    }
-
-    fn edit_playlist(&mut self, edit: impl FnOnce(&mut crate::playlist::Playlist)) {
-        self.playlist.edit(edit);
-        self.playlist_changed = true;
-        self.reader.read_later(self.playlist.unknown());
-    }
-
-    fn undo(&mut self) {
-        let Some(back) = self.playlist.undo() else {
-            self.show(self.i18n.text("display-no-undo"));
-            return;
-        };
-        self.playlist_changed = true;
-        self.reader.read_later(self.playlist.unknown());
-        if let Some(first) = back.first() {
-            self.reveal(*first);
-        }
-    }
-
-    /// The current entry, or else the first selected one, or the first.
-    fn play_current(&mut self) {
-        let entries = self.playlist.entries();
-        let entry = self
-            .playlist
-            .current()
-            .or_else(|| self.playlist.selected())
-            .or_else(|| entries.first());
-        match entry.map(|entry| entry.id) {
-            Some(id) => self.play(id),
-            None => {
-                let folder = self.config.folder.as_deref();
-                self.dialogs.ask(Question::OpenFiles, &self.i18n, folder);
-            }
         }
     }
 }

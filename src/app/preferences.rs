@@ -1,24 +1,22 @@
 //! The window of the settings: a tree of pages, and the page that is chosen.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
 
 use eframe::egui::{self, Event, Key, Modifiers, Rect, Slider, Vec2};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
 use super::files::Request;
 use super::menu::{FONT_SIZES, end_of};
 use super::plugin_page;
 use super::sound_effects;
-use super::window::{self, Look, Window};
+use super::window::{self, Look, Outputs, Window, find_outputs, moved};
 use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
-use crate::audio::gain::{self, Settings};
-use crate::audio::output::{self, Device};
+use crate::audio::gain::{self, MAX_PREAMP, Settings};
 use crate::config::{Place, TitleScroll};
 use crate::i18n::{I18n, languages};
+use crate::update::release::is_prerelease;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 
 const SIZE: Vec2 = Vec2::new(580.0, 330.0);
@@ -30,8 +28,6 @@ const CHOICES: f32 = 200.0;
 const SLIDER: f32 = 130.0;
 /// In seconds.
 const LONGEST_CROSSFADE: u32 = 12;
-/// Of ReplayGain, in decibels.
-const MAX_PREAMP: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
@@ -45,6 +41,7 @@ pub enum Page {
     Equalizer,
     Effects,
     Midi,
+    Songs,
     Display,
     Skins,
     Visualizer,
@@ -52,7 +49,7 @@ pub enum Page {
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 13] = [
+const PAGES: [(Page, usize, &str); 14] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -62,18 +59,22 @@ const PAGES: [(Page, usize, &str); 13] = [
     (Page::Equalizer, 1, "menu-equalizer"),
     (Page::Effects, 1, "prefs-effects"),
     (Page::Midi, 1, "prefs-bank"),
+    (Page::Songs, 1, "prefs-songs"),
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
     (Page::Visualizer, 1, "menu-visualizer"),
     (Page::Plugins, 0, "prefs-plugins"),
 ];
 
+/// Durations of the songs that never end by themselves.
+const SONG_MINUTES: [u32; 6] = [1, 2, 3, 5, 10, 20];
+
 pub struct Preferences {
     window: Window,
     page: Page,
     reveal: bool,
     /// Empty until the system answers.
-    outputs: Arc<OnceLock<Vec<Device>>>,
+    outputs: Outputs,
     lists: Lists,
     /// The languages, or one of them.
     downloading: bool,
@@ -105,13 +106,8 @@ struct Form<'a> {
 
 impl Form<'_> {
     fn label(&mut self, key: &str) {
-        let size = Vec2::new(LABELS, self.ui.spacing().interact_size.y);
-        let layout = egui::Layout::left_to_right(egui::Align::Center);
-        let text = self.i18n.text(key);
-        self.ui.allocate_ui_with_layout(size, layout, |ui| {
-            ui.set_min_width(LABELS);
-            ui.add(egui::Label::new(text).truncate());
-        });
+        let height = self.ui.spacing().interact_size.y;
+        window::cell(self.ui, LABELS, height, &self.i18n.text(key));
     }
 
     fn check(&mut self, key: &str, mut on: bool, command: Command) {
@@ -215,12 +211,7 @@ impl App {
 
     pub(super) fn open_preferences(&mut self, ctx: &egui::Context) {
         self.translations.list();
-        let outputs = Arc::new(OnceLock::new());
-        let (found, ctx) = (outputs.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let _ = found.set(output::devices());
-            ctx.request_repaint();
-        });
+        let outputs = find_outputs(ctx);
         self.preferences = Some(Preferences {
             window: Window::default(),
             page: self.last_page,
@@ -253,11 +244,13 @@ impl App {
             }
             // The page of what only a plugin uses leaves with it.
             let with_bank = decoders::use_a_bank();
+            let with_songs = decoders::have_songs();
             let with_effects = !self.sound_effects.is_empty();
             let pages: Vec<_> = PAGES
                 .iter()
                 .filter(|(page, ..)| match page {
                     Page::Midi => with_bank,
+                    Page::Songs => with_songs,
                     Page::Effects => with_effects,
                     _ => true,
                 })
@@ -352,13 +345,24 @@ impl App {
                 let on = config.auto_update_translations;
                 form.check("prefs-auto-update-translations", on, command);
                 form.button("prefs-check-translations", Command::CheckTranslations);
-                if let Some((key, detail)) = self.translations.message() {
-                    let message = self.i18n.format(key, &[("detail", &detail)]);
-                    form.ui.label(message);
+                if let Some(message) = self.translations.message() {
+                    form.ui.label(self.i18n.explain(&message));
                 }
                 form.space();
                 let command = Command::ToggleAutoUpdate;
                 form.check("prefs-auto-update", config.auto_update, command);
+                // One of them goes on with the next ones, whatever the setting.
+                let is_one = is_prerelease();
+                let shown = form.ui.add_enabled_ui(!is_one, |ui| {
+                    let mut on = config.prereleases || is_one;
+                    ui.checkbox(&mut on, text("prefs-prereleases")).changed()
+                });
+                if shown.inner {
+                    form.commands.push(Command::TogglePrereleases);
+                }
+                if is_one {
+                    form.ui.label(text("prefs-prereleases-now"));
+                }
                 form.button("menu-check-updates", Command::CheckUpdates);
             }
             Page::Taskbar => {
@@ -378,11 +382,8 @@ impl App {
                 let (now, command) = (&config.title_scroll, Command::SetTitleScroll);
                 form.choose_text("prefs-title-scroll", &scrolls, now, command);
             }
-            // Not a form: `App::shortcuts_page`.
-            Page::Shortcuts => {}
-            // The same: `App::plugins_page`.
-            Page::Effects => {}
-            Page::Plugins => {}
+            // Not forms: `shortcuts_page`, `effects_page` and `plugins_page`.
+            Page::Shortcuts | Page::Effects | Page::Plugins => {}
             Page::Playback => {
                 let name = |seconds: f64| match seconds as u32 {
                     0 => text("prefs-crossfade-off"),
@@ -472,6 +473,30 @@ impl App {
                 let now = &config.sound_bank;
                 form.choose("prefs-bank", &choices, now, Command::SetBank);
                 form.button("prefs-bank-load", Command::Ask(Request::LoadBank));
+            }
+            Page::Songs => {
+                let name = |seconds: u32| {
+                    let minutes = (seconds / 60).to_string();
+                    let minutes = [("minutes", minutes.as_str())];
+                    self.i18n.format("prefs-songs-minutes", &minutes)
+                };
+                let mut lengths = SONG_MINUTES.map(|minutes| 60 * minutes).to_vec();
+                let now = config.song_seconds;
+                if !lengths.contains(&now) {
+                    // Written by hand.
+                    lengths.push(now);
+                    lengths.sort_unstable();
+                }
+                let lengths: Vec<_> = lengths.iter().map(|time| (*time, name(*time))).collect();
+                form.choose("prefs-songs-usual", &lengths, &now, Command::SetSongSeconds);
+                let mut lists = vec![(None, text("prefs-songs-collection"))];
+                if let Some(path) = &config.song_list {
+                    let name = path.file_name().unwrap_or(path.as_os_str());
+                    lists.push((Some(path.clone()), name.to_string_lossy().into_owned()));
+                }
+                let now = &config.song_list;
+                form.choose("prefs-songs-list", &lists, now, Command::SetSongList);
+                form.button("prefs-bank-load", Command::Ask(Request::LoadSongList));
             }
             Page::Display => {
                 let command = Command::ToggleDoubleSize;

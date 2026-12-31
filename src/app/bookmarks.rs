@@ -4,10 +4,9 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Key, Modifiers, Vec2};
 
-use super::browser::moved;
 use super::command::Command;
 use super::dialogs::Paste;
-use super::window::{self, Window};
+use super::window::{self, Window, list_keys};
 use super::{App, Panel};
 use crate::playlist::formats::Item;
 
@@ -125,13 +124,9 @@ impl App {
                         list.reveal = true;
                     }
                 }
-                for key in [Key::ArrowUp, Key::ArrowDown, Key::PageUp, Key::PageDown] {
-                    if input.consume_key(Modifiers::NONE, key)
-                        && let Some(target) = moved(key, row, entries.len())
-                    {
-                        row = target;
-                        list.reveal = true;
-                    }
+                if let Some(target) = list_keys(input, row, entries.len()) {
+                    row = target;
+                    list.reveal = true;
                 }
                 // In the field, this key ends the name.
                 play = !typing && input.consume_key(Modifiers::NONE, Key::Enter);

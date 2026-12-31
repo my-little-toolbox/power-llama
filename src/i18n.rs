@@ -62,6 +62,11 @@ impl I18n {
         self.format(key, &[])
     }
 
+    /// A text with its `detail`, as the parts behind the interface tell what happened.
+    pub fn explain(&self, (key, detail): &(&str, String)) -> String {
+        self.format(key, &[("detail", detail)])
+    }
+
     pub fn format(&self, key: &str, values: &[(&str, &str)]) -> String {
         let mut args = FluentArgs::new();
         for (name, value) in values {
@@ -315,7 +320,7 @@ mod tests {
             assert_eq!(texts(other), 0, "{other}");
         }
         let nowhere = Path::new("");
-        // French is downloaded again for those who had it in the program, chosen or not.
+        // French is not in the program: it is downloaded, chosen or not.
         assert!(!is_there("fr", true, nowhere) && !is_there("fr_FR.UTF-8", false, nowhere));
         assert!(is_there("en", true, nowhere) && is_there("en-GB", false, nowhere));
         assert!(is_there("C", false, nowhere));

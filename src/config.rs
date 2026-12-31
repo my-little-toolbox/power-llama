@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
+use crate::audio::lengths;
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
@@ -39,6 +40,10 @@ pub struct Config {
     pub effects: Vec<Applied>,
     /// A .sf2 file, for MIDI. `None`: that of the system.
     pub sound_bank: Option<PathBuf>,
+    /// Of the songs that never end by themselves, when no list knows them.
+    pub song_seconds: u32,
+    /// A Songlengths.md5 file. `None`: that of the collection where the files are.
+    pub song_list: Option<PathBuf>,
     /// `None`: the default one of the system.
     pub output: Option<Device>,
     pub time_remaining: bool,
@@ -51,6 +56,8 @@ pub struct Config {
     pub always_on_top: bool,
     /// Installs new versions without asking.
     pub auto_update: bool,
+    /// Also betas and release candidates.
+    pub prereleases: bool,
     /// Those that are missing are downloaded anyway.
     pub auto_update_translations: bool,
     /// Those that are installed.
@@ -80,7 +87,6 @@ pub struct Config {
     pub folder: Option<PathBuf>,
 }
 
-/// Where the desktop shows the player.
 /// An effect of a plugin.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -93,6 +99,7 @@ pub struct Applied {
     pub values: BTreeMap<String, f32>,
 }
 
+/// Where the desktop shows the player.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -180,6 +187,8 @@ impl Default for Config {
             crossfade_albums: false,
             effects: Vec::new(),
             sound_bank: None,
+            song_seconds: lengths::USUAL,
+            song_list: None,
             output: None,
             time_remaining: false,
             visualizer: Mode::default(),
@@ -189,6 +198,7 @@ impl Default for Config {
             double_size: false,
             always_on_top: false,
             auto_update: true,
+            prereleases: false,
             auto_update_translations: true,
             auto_update_plugins: true,
             plugins_off: BTreeSet::new(),
@@ -250,10 +260,23 @@ impl Default for Playlist {
 }
 
 impl Config {
-    /// Default settings when the file is missing or unreadable.
+    /// Default settings when the file is missing. What cannot be understood is left out, and the file is kept as a
+    /// `.bak`: the next change would replace it.
     pub fn load(path: &Path) -> Self {
-        let text = fs::read_to_string(path).unwrap_or_default();
-        toml::from_str::<Self>(&text).unwrap_or_default().checked()
+        let text = match fs::read_to_string(path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Self::default(),
+            text => text.unwrap_or_default(),
+        };
+        let config = toml::from_str(&text).unwrap_or_else(|_| {
+            let _ = fs::copy(path, path.with_extension("bak"));
+            let mut settings: toml::Table = text.parse().unwrap_or_default();
+            settings.retain(|name, value| {
+                let alone = toml::Table::from_iter([(name.to_owned(), value.clone())]);
+                alone.try_into::<Self>().is_ok()
+            });
+            settings.try_into().unwrap_or_default()
+        });
+        Self::checked(config)
     }
 
     /// The file may have been edited by hand.
@@ -268,6 +291,8 @@ impl Config {
         self.volume = within(self.volume, 0.0, 1.0);
         self.balance = within(self.balance, -1.0, 1.0);
         self.crossfade = self.crossfade.min(12);
+        // An hour.
+        self.song_seconds = self.song_seconds.clamp(60, 3600);
         if self.visualizer == Mode::Meter {
             self.visualizer = Mode::default();
         }
@@ -290,6 +315,13 @@ impl Config {
             *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
         }
         self
+    }
+
+    pub fn song_lengths(&self) -> lengths::Settings {
+        lengths::Settings {
+            seconds: self.song_seconds,
+            list: self.song_list.clone(),
+        }
     }
 
     pub fn is_attached(&self) -> bool {
@@ -486,8 +518,30 @@ mod tests {
         assert_eq!(loaded.volume, 1.0);
         assert_eq!(loaded.playlist.font_size, 32);
         assert!(loaded.playlist.shade && loaded.playlist.visible);
+        let backup = path.with_extension("bak");
+        assert!(!backup.exists());
         fs::write(&path, "nonsense").unwrap();
         assert_eq!(Config::load(&path), Config::default());
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "nonsense");
+        // A single wrong value does not take the others with it.
+        let text = "volume = 0.25\nplace = \"tary\"\nshuffle = true\n[equalizer]\non = false\n";
+        fs::write(&path, text).unwrap();
+        let expected = Config {
+            volume: 0.25,
+            shuffle: true,
+            ..Config::default()
+        };
+        let loaded = Config::load(&path);
+        assert!(!loaded.equalizer.on);
+        let equalizer = expected.equalizer.clone();
+        assert_eq!(
+            Config {
+                equalizer,
+                ..loaded
+            },
+            expected
+        );
+        assert_eq!(fs::read_to_string(&backup).unwrap(), text);
         fs::remove_dir_all(&folder).unwrap();
     }
 }

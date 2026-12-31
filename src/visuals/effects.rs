@@ -12,6 +12,10 @@ use crate::plugins::package::{Kind, Plugin};
 const LIST: &str = "effects.json";
 /// For an effect. The oldest versions of OpenGL give 16 places, and two are taken.
 const MOST_PICTURES: usize = 4;
+/// For a plugin.
+const MOST_EFFECTS: usize = 100;
+/// Of all the files of its effects, in bytes: several may use the same one.
+const LARGEST: usize = 64 << 20;
 
 /// How the picture moves, and what is drawn over it.
 #[derive(Debug, Default)]
@@ -99,18 +103,26 @@ fn effects(plugin: &Plugin) -> Vec<Effect> {
     let list = plugin.file(LIST).ok();
     let list = list.and_then(|list| serde_json::from_slice::<List>(&list).ok());
     let lines = list.map(|list| list.effects).unwrap_or_default();
+    let mut left = LARGEST;
+    let mut file = |name: &str| {
+        let content = plugin.file(name).ok()?;
+        left = left.checked_sub(content.len())?;
+        Some(content)
+    };
     let read = |line: Line| {
         let pictures = line.pictures.into_iter().take(MOST_PICTURES);
-        let pictures = pictures.map(|(name, file)| Some((name, plugin.file(&file).ok()?)));
+        let pictures = pictures.map(|(name, path)| Some((name, file(&path)?)));
+        let pictures = pictures.collect::<Option<_>>()?;
         Some(Effect {
             id: line.id,
             name: line.name,
             names: line.names,
-            shader: String::from_utf8(plugin.file(&line.shader).ok()?).ok()?,
-            pictures: pictures.collect::<Option<_>>()?,
+            shader: String::from_utf8(file(&line.shader)?).ok()?,
+            pictures,
         })
     };
-    lines.into_iter().filter_map(read).collect()
+    let lines = lines.into_iter().take(MOST_EFFECTS);
+    lines.filter_map(read).collect()
 }
 
 #[cfg(test)]

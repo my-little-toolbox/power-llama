@@ -11,6 +11,7 @@ use std::sync::mpsc::Sender;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use crate::audio::song;
 use crate::audio::stream::{is_address, without_password};
 use crate::instance::Action;
 
@@ -71,6 +72,7 @@ pub fn address(path: &Path) -> String {
     if is_address(path) {
         return without_password(&path.to_string_lossy());
     }
+    let path = song::file(path);
     #[cfg(unix)]
     let (start, bytes) = {
         use std::os::unix::ffi::OsStrExt as _;

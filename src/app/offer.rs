@@ -1,16 +1,12 @@
 //! The window that offers the plugin of a file that nothing plays. A plugin that was refused is not offered
 //! again until the next launch: once is enough for a whole playlist.
 
-use std::time::{Duration, Instant};
-
-use eframe::egui::{self, Event, Key, RichText, Vec2, ViewportCommand};
+use eframe::egui::{self, Event, Key, RichText, Vec2};
 
 use super::window::{self, Look};
 use super::{App, Playback};
+use crate::audio::song;
 use crate::plugins::{Job, Known};
-
-/// Nobody asked for this window: it comes in front once the others are in place.
-const SETTLING: Duration = Duration::from_millis(300);
 
 pub struct Offer {
     window: window::Window,
@@ -22,8 +18,10 @@ pub struct Offer {
     /// Why the file does not play.
     error: String,
     accepted: bool,
-    opened: Instant,
-    raised: bool,
+    /// Of the player, which stopped for the question.
+    stop_after: bool,
+    failures: usize,
+    raise: window::Raise,
 }
 
 impl App {
@@ -32,7 +30,7 @@ impl App {
         let Some(entry) = self.playlist.current() else {
             return false;
         };
-        let (id, path) = (entry.id, entry.path.clone());
+        let (id, path) = (entry.id, song::file(&entry.path).to_owned());
         let file = path.file_name().unwrap_or(path.as_os_str());
         let file = file.to_string_lossy().into_owned();
         let Some(plugin) = self.plugins.which_plays(&path) else {
@@ -46,6 +44,7 @@ impl App {
         if !plugin.fits() || self.declined.contains(&plugin.id) || is_used(&plugin.id) {
             return false;
         }
+        let (stop_after, failures) = (self.stop_after, self.failures);
         self.stop();
         self.offer = Some(Offer {
             window: window::Window::default(),
@@ -54,8 +53,9 @@ impl App {
             file,
             error: error.to_owned(),
             accepted: false,
-            opened: Instant::now(),
-            raised: false,
+            stop_after,
+            failures,
+            raise: window::Raise::new(),
         });
         true
     }
@@ -73,9 +73,10 @@ impl App {
             }
             return;
         }
-        let entry = offer.entry;
+        let (entry, stop_after) = (offer.entry, offer.stop_after);
         self.offer = None;
         if self.is_waiting(entry) {
+            self.stop_after |= stop_after;
             self.play(entry);
         }
     }
@@ -101,12 +102,7 @@ impl App {
         let mut window = std::mem::take(&mut offer.window);
         let (mut accept, mut refuse) = (false, false);
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
-            if !offer.raised && offer.opened.elapsed() >= SETTLING {
-                offer.raised = true;
-                ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
-            } else if !offer.raised {
-                ui.ctx().request_repaint_after(SETTLING);
-            }
+            offer.raise.update(ui.ctx());
             (accept, refuse) = self.offer_content(ui, &look, &offer, &plugin);
         });
         offer.window = window;
@@ -116,6 +112,8 @@ impl App {
             if !offer.accepted && self.is_waiting(offer.entry) {
                 // It was stopped for the question: the next file plays, as after any error.
                 self.playback = Playback::Playing;
+                self.stop_after |= offer.stop_after;
+                self.failures = offer.failures;
                 self.cannot_play(&offer.error);
             }
             return;
@@ -159,8 +157,7 @@ impl App {
             return (false, false);
         }
         if let Some(Job::Failed(error)) = &plugin.job {
-            let (key, detail) = error.message();
-            let error = self.i18n.format(key, &[("detail", &detail)]);
+            let error = self.i18n.explain(&error.message());
             let error = [("error", error.as_str())];
             ui.label(self.i18n.format("prefs-plugin-failed", &error));
         }

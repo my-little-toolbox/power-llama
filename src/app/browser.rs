@@ -1,18 +1,17 @@
-//! The skin browser: a list of the skins, applied as the selection moves.
+//! The skins, and their browser: a list of the skins, applied as the selection moves.
 
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Key, Vec2};
+use eframe::egui::{self, Vec2};
 
 use super::App;
 use super::command::Command;
 use super::files::Request;
-use super::window::{self, Window};
+use super::window::{self, Window, moved};
 use crate::playlist::shuffle;
+use crate::skin::{Skin, SkinError};
 
 const SIZE: Vec2 = Vec2::new(320.0, 300.0);
-/// Rows for the keys Page Up and Page Down.
-const PAGE: usize = 10;
 
 pub struct Browser {
     window: Window,
@@ -36,21 +35,37 @@ impl Browser {
     }
 }
 
-/// Where a key leads in a list of `count` rows.
-pub(super) fn moved(key: Key, selected: usize, count: usize) -> Option<usize> {
-    let target = match key {
-        Key::ArrowUp => selected.saturating_sub(1),
-        Key::ArrowDown => selected + 1,
-        Key::PageUp => selected.saturating_sub(PAGE),
-        Key::PageDown => selected + PAGE,
-        Key::Home => 0,
-        Key::End => count,
-        _ => return None,
-    };
-    Some(target.min(count.checked_sub(1)?)).filter(|target| *target != selected)
-}
-
 impl App {
+    pub(super) fn set_skin(&mut self, skin: Skin) {
+        if self.skin.playlist_font != skin.playlist_font {
+            self.fonts.request(skin.playlist_font.clone());
+        }
+        self.skin = skin;
+        self.cursors.reset();
+        for window in self.windows.iter_mut().flatten() {
+            window.shaped = None;
+        }
+        self.controls = None;
+    }
+
+    pub(super) fn load_skin(&mut self, path: &Path) {
+        match Skin::load(path) {
+            Ok(skin) => {
+                self.set_skin(skin);
+                let installed = self.folders.install_skin(path);
+                self.config.skin = Some(installed.unwrap_or_else(|_| path.to_owned()));
+                let name = path.file_stem().unwrap_or_default().to_string_lossy();
+                self.show(self.i18n.format("display-skin", &[("name", &name)]));
+            }
+            Err(error) => self.show_skin_error(&error),
+        }
+    }
+
+    pub(super) fn show_skin_error(&mut self, error: &SkinError) {
+        let error = [("error", &*error.to_string())];
+        self.show(self.i18n.format("display-cannot-load-skin", &error));
+    }
+
     fn skins(&self) -> Vec<(String, Option<PathBuf>)> {
         let default = (self.i18n.text("menu-skin-default"), None);
         let installed = self.folders.installed_skins().into_iter();
@@ -196,20 +211,5 @@ impl App {
             browser.skins = skins;
             browser.select(self.config.skin.as_deref());
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_move_the_selection() {
-        assert_eq!(moved(Key::ArrowDown, 0, 3), Some(1));
-        assert_eq!(moved(Key::ArrowDown, 2, 3), None);
-        assert_eq!(moved(Key::ArrowUp, 0, 3), None);
-        assert_eq!(moved(Key::PageDown, 1, 30), Some(11));
-        assert_eq!(moved(Key::End, 0, 30), Some(29));
-        assert_eq!(moved(Key::A, 0, 30), None);
     }
 }

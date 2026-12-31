@@ -9,6 +9,9 @@ Power Llama is an independent project, not affiliated with Winamp or its owners,
 It names Winamp only to say which skins it can load. It contains none of its code or files: the
 default skin was drawn for this program.
 
+The [website](https://power-llama.github.io/) has the downloads, the plugins, the skins, and a manual with pictures. It is in
+English, French, German, Spanish, Japanese and Chinese.
+
 <p align="center"><img src="docs/screenshot.png" alt="The main window, the equalizer and the playlist" width="275"></p>
 
 ## Status
@@ -46,7 +49,9 @@ Linux does not ask for a signature: this command, which allows the file to run, 
 it too, in the properties of the file, under the permissions.
 
 It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
-replaces its own file, and restarts in the new version. The menu turns this off.
+replaces its own file, and restarts in the new version. The menu turns this off. Betas and release
+candidates are only for those who ask for them in the preferences, or who download one: it then updates itself to the
+next ones, up to the final version.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
 programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
@@ -191,10 +196,17 @@ share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so t
 ## Formats
 
 The program plays MP3, MP2, MP1, FLAC, AAC, ALAC, Vorbis, Opus, WAV and AIFF. [Plugins](#plugins) add others: modules of
-trackers (MOD, S3M, XM, IT), MIDI and Speex. When a file needs one, a window offers to download it, and the file plays at
+trackers (MOD, S3M, XM, IT), MIDI, SID and Speex. When a file needs one, a window offers to download it, and the file plays at
 once. Refused, a plugin is not offered again until the next launch.
 
 MIDI files play with a sound bank (`.sf2`): that of the system, or another one chosen in the preferences.
+
+SID files, the music of the Commodore 64, often have several songs: each one gets its own line in the playlist, and the one that the
+file names plays first. In playlists and on the command line, `tune.sid#3` is the third song. They never end by themselves: the
+program takes their durations from `DOCUMENTS/Songlengths.md5` when the files are in the
+[High Voltage SID Collection](https://www.hvsc.c64.org), or from a copy of this list chosen in the preferences. The others play
+for three minutes, or another time chosen there. Files that need the programs of the computer itself do not play well, and those
+in BASIC not at all: these programs are not free.
 
 ## Effects
 

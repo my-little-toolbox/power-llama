@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use rfd::{AsyncFileDialog, FileHandle};
 
+use super::App;
 use crate::audio::{EXTENSIONS, decoders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
@@ -22,6 +23,7 @@ pub enum Request {
     SaveHtml,
     LoadSkin,
     LoadBank,
+    LoadSongList,
     LoadPreset,
     SavePreset,
 }
@@ -34,6 +36,7 @@ pub enum Choice {
     SaveHtml(PathBuf),
     Skin(PathBuf),
     Bank(PathBuf),
+    SongList(PathBuf),
     LoadPreset(PathBuf),
     SavePreset(PathBuf),
 }
@@ -80,6 +83,7 @@ impl Dialogs {
             Request::SaveHtml => of("dialog-html", &["html"]).set_file_name("playlist.html"),
             Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
             Request::LoadBank => of("dialog-banks", &["sf2"]),
+            Request::LoadSongList => of("dialog-song-list", &["md5"]),
             Request::LoadPreset => of("dialog-presets", &["eqf", "q1"]),
             Request::SavePreset => of("dialog-presets", &["eqf"]).set_file_name("preset.eqf"),
         };
@@ -102,6 +106,7 @@ impl Dialogs {
             Request::SaveHtml => self.wait(dialog.save_file(), |f| Choice::SaveHtml(f.into())),
             Request::LoadSkin => self.wait(dialog.pick_file(), |f| Choice::Skin(f.into())),
             Request::LoadBank => self.wait(dialog.pick_file(), |f| Choice::Bank(f.into())),
+            Request::LoadSongList => self.wait(dialog.pick_file(), |f| Choice::SongList(f.into())),
             Request::LoadPreset => self.wait(dialog.pick_file(), |f| Choice::LoadPreset(f.into())),
             Request::SavePreset => self.wait(dialog.save_file(), |f| Choice::SavePreset(f.into())),
         }
@@ -124,4 +129,34 @@ impl Dialogs {
 
 fn paths(files: Vec<FileHandle>) -> Vec<PathBuf> {
     files.into_iter().map(PathBuf::from).collect()
+}
+
+impl App {
+    pub(super) fn chosen(&mut self, choice: Choice) {
+        let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
+            return match choice {
+                Choice::Skin(path) => self.load_skin(&path),
+                Choice::Bank(path) => self.set_bank(Some(path)),
+                Choice::SongList(path) => {
+                    self.config.song_list = Some(path);
+                    self.set_song_lengths();
+                }
+                Choice::SavePlaylist(path) => {
+                    let result = formats::write(&path, self.playlist.entries());
+                    self.report(result);
+                }
+                Choice::SaveHtml(path) => self.save_html(&path),
+                Choice::LoadPreset(path) => self.load_preset(&path),
+                Choice::SavePreset(path) => self.export_preset(&path),
+                Choice::Open(_) | Choice::Add(_) => unreachable!("matched above"),
+            };
+        };
+        self.config.folder = paths
+            .first()
+            .and_then(|path| Some(path.parent()?.to_owned()));
+        match &choice {
+            Choice::Open(paths) => self.open(paths),
+            _ => self.add(paths),
+        }
+    }
 }

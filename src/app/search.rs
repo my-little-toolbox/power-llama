@@ -3,10 +3,9 @@
 use eframe::egui::{self, Key, Modifiers, Vec2};
 
 use super::App;
-use super::browser::moved;
 use super::command::Command;
 use super::dialogs::{Paste, only_field};
-use super::window::{self, Window};
+use super::window::{self, Window, list_keys};
 use crate::playlist::search::Index;
 
 const SIZE: Vec2 = Vec2::new(420.0, 320.0);
@@ -69,13 +68,9 @@ impl App {
             ui.input_mut(|input| {
                 queue |= input.consume_key(Modifiers::COMMAND, Key::Enter);
                 play |= input.consume_key(Modifiers::NONE, Key::Enter);
-                for key in [Key::ArrowUp, Key::ArrowDown, Key::PageUp, Key::PageDown] {
-                    if input.consume_key(Modifiers::NONE, key)
-                        && let Some(target) = moved(key, search.selected, count)
-                    {
-                        search.selected = target;
-                        search.reveal = true;
-                    }
+                if let Some(target) = list_keys(input, search.selected, count) {
+                    search.selected = target;
+                    search.reveal = true;
                 }
             });
             only_field(ui, &mut search.text, f32::INFINITY, &mut search.ready);
