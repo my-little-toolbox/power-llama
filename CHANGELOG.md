@@ -22,6 +22,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   and both.
 - `Ctrl+P` opens the preferences, with a tree of pages. The language, crossfade, ReplayGain, MIDI sound bank,
   title in the taskbar and automatic updates are now there, and no longer in the menu, which was too long.
+- Global shortcuts, to turn on in the preferences: keys that drive the player from any program. On Wayland, the
+  desktop chooses the keys, through its portal.
 
 ## [0.7.4] - 2026-12-31
 

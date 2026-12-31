@@ -14,6 +14,7 @@ use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
+use crate::shortcuts;
 use crate::visualizer::{self, Mode};
 use crate::visuals::Scene;
 
@@ -65,6 +66,8 @@ pub struct Config {
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
+    /// Global ones.
+    pub shortcuts: shortcuts::Settings,
     /// Last folder of the file dialogs.
     pub folder: Option<PathBuf>,
 }
@@ -175,6 +178,7 @@ impl Default for Config {
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
+            shortcuts: shortcuts::Settings::default(),
             folder: None,
         }
     }

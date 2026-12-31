@@ -120,6 +120,26 @@ prefs-language = Langue
 prefs-language-system = Langue du système
 prefs-languages-folder = Ajouter une langue...
 prefs-auto-update = Mettre à jour automatiquement
+prefs-shortcuts = Raccourcis globaux
+prefs-shortcuts-on = Des touches qui agissent aussi depuis les autres programmes
+prefs-shortcuts-help = Cliquez sur un raccourci, puis pressez ses touches. Suppr les retire.
+prefs-shortcuts-wayland = Ce bureau choisit les touches.
+prefs-shortcuts-configure = Choisir dans le bureau...
+prefs-shortcuts-refused = Ce bureau n'a pas donné de raccourcis globaux.
+prefs-shortcuts-press = Pressez les touches...
+prefs-shortcuts-none = Aucun
+prefs-shortcuts-taken = Déjà pris
+prefs-shortcut-play = Lire
+prefs-shortcut-pause = Pause
+prefs-shortcut-stop = Arrêter
+prefs-shortcut-previous = Précédent
+prefs-shortcut-next = Suivant
+prefs-shortcut-louder = Plus fort
+prefs-shortcut-quieter = Moins fort
+prefs-shortcut-forward = Avancer de 5 secondes
+prefs-shortcut-back = Reculer de 5 secondes
+prefs-shortcut-show = Afficher ou masquer
+prefs-shortcut-quit = Quitter
 
 # Equalizer presets
 menu-presets = Mes préréglages...

@@ -10,6 +10,7 @@ pub mod media;
 pub mod playlist;
 pub mod radios;
 pub mod render;
+pub mod shortcuts;
 pub mod skin;
 pub mod tray;
 pub mod update;

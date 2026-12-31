@@ -31,6 +31,7 @@ GitHub milestones what is left to do.
 | `src/instance.rs` | keeps a single player: the others give it their command line |
 | `src/media/` | shows what plays to the desktop, and receives its media keys: `mpris.rs` on Linux, `system.rs` elsewhere |
 | `src/tray/` | the icon in the notification area: `linux.rs` on D-Bus, `system.rs` elsewhere |
+| `src/shortcuts/` | global shortcuts: `keys.rs` reads and writes keys, `direct.rs` asks X11, Windows or macOS for them, `portal.rs` a Wayland desktop |
 | `src/desktop/` | tells the desktop which files the program opens: `linux.rs` adds the AppImage to the applications menu, with its icon and its types; `windows.rs` writes in the registry |
 | `src/update/` | looks for a release, checks it and installs it |
 

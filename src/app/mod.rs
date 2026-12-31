@@ -19,6 +19,7 @@ mod remote;
 mod screens;
 mod search;
 mod shape;
+mod shortcuts;
 mod snap;
 mod splash;
 mod surface;
@@ -47,6 +48,7 @@ use crate::playlist::{formats, html};
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
+use crate::shortcuts::Shortcuts;
 use crate::skin::Skin;
 use crate::tray::Tray;
 use crate::update::{self, Updater};
@@ -204,6 +206,7 @@ struct App {
     preferences: Option<preferences::Preferences>,
     /// The page of the preferences to open again.
     last_page: preferences::Page,
+    shortcuts: Option<Shortcuts>,
     tray: Option<Tray>,
     /// The user just chose to have it: a failure is told.
     tray_asked: bool,
@@ -287,6 +290,7 @@ impl App {
             instance,
             preferences: None,
             last_page: preferences::Page::default(),
+            shortcuts: None,
             tray: None,
             tray_asked: false,
             out_of_taskbar: false,
@@ -860,6 +864,7 @@ impl App {
         self.poll_requests(ctx);
         self.update_media(ctx);
         self.update_tray(ctx);
+        self.update_shortcuts(ctx);
         self.poll_visuals(ctx);
         self.update_window_title(ctx);
         self.save_later(ctx);

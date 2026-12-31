@@ -120,6 +120,26 @@ prefs-language = Language
 prefs-language-system = System language
 prefs-languages-folder = Add a language...
 prefs-auto-update = Update automatically
+prefs-shortcuts = Global shortcuts
+prefs-shortcuts-on = Keys that work while another program has the focus
+prefs-shortcuts-help = Click a shortcut, then press its keys. Delete removes them.
+prefs-shortcuts-wayland = This desktop chooses the keys.
+prefs-shortcuts-configure = Choose in the desktop...
+prefs-shortcuts-refused = This desktop gave no global shortcuts.
+prefs-shortcuts-press = Press the keys...
+prefs-shortcuts-none = None
+prefs-shortcuts-taken = Taken
+prefs-shortcut-play = Play
+prefs-shortcut-pause = Pause
+prefs-shortcut-stop = Stop
+prefs-shortcut-previous = Previous
+prefs-shortcut-next = Next
+prefs-shortcut-louder = Louder
+prefs-shortcut-quieter = Quieter
+prefs-shortcut-forward = 5 seconds forward
+prefs-shortcut-back = 5 seconds back
+prefs-shortcut-show = Show or hide
+prefs-shortcut-quit = Exit
 
 # Equalizer presets
 menu-presets = My presets...
