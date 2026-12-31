@@ -122,7 +122,7 @@ fn starts_with_damaged_files_in_the_folder() {
     fs::write(folder.join(CATALOG), "404: Not Found").unwrap();
     let plugins = Plugins::new(folder.clone(), || ());
     assert_eq!(plugins.installed().len(), 1);
-    assert!(plugins.catalog().is_empty());
+    assert!(plugins.shared.lock().unwrap().catalog.is_empty());
     let _ = fs::remove_dir_all(&folder);
 }
 
@@ -185,4 +185,75 @@ fn a_recent_catalog_is_not_downloaded_again() {
     }
     drop(file);
     let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn lists_what_is_installed_and_what_can_be() {
+    let folder = folder("known");
+    let mut others = [entry("midi"), entry("modules"), entry("later")];
+    others[0]["name"] = json!("a MIDI player");
+    others[2]["name"] = json!("Zither");
+    others[2]["interface"] = json!(INTERFACE + 1);
+    let list = json!({ "plugins": others });
+    fs::write(folder.join(CATALOG), list.to_string()).unwrap();
+    let plugins = Plugins::new(folder.clone(), || ());
+    let mut own = description("own");
+    own["name"] = json!("Own");
+    for description in [&description("modules"), &own] {
+        plugins.add(&plugin(description)).unwrap();
+    }
+    let known = plugins.known();
+    let found = known.iter().map(|p| {
+        let description = &p.description;
+        (description.id.as_str(), p.installed, description.fits())
+    });
+    let expected = [
+        ("midi", false, true),
+        ("modules", true, true),
+        ("own", true, true),
+        ("later", false, false),
+    ];
+    assert_eq!(found.collect::<Vec<_>>(), expected);
+    // Of the file rather than of the catalog.
+    assert_ne!(known[1].size, 5);
+
+    // Nothing is asked of the network for these.
+    for id in ["later", "own", "unknown"] {
+        plugins.install(id);
+    }
+    assert!(plugins.shared.lock().unwrap().jobs.is_empty());
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn speaks_the_language_of_the_interface() {
+    let mut texts = entry("modules");
+    texts["offers"] = json!(["Loop"]);
+    texts["translations"] = json!({ "fr": { "name": "Modules", "description": "Musique de trackers",
+        "offers": ["Boucle"] } });
+    let entry = serde_json::from_value::<Entry>(texts).unwrap();
+    let french = entry.description.texts("fr-CA");
+    assert_eq!(french.description, "Musique de trackers");
+    assert_eq!(french.offers, ["Boucle"]);
+    let german = entry.description.texts("de");
+    assert_eq!(german.description, "Tracker music");
+    assert_eq!(german.offers, ["Loop"]);
+}
+
+#[test]
+fn only_takes_what_the_catalog_says() {
+    let bytes = plugin(&description("modules"));
+    let read = |entry: Value| serde_json::from_value::<Entry>(entry).unwrap();
+    assert!(is_the_one(&read(entry("modules")), &bytes));
+    assert!(!is_the_one(&read(entry("midi")), &bytes));
+    let mut newer = entry("modules");
+    newer["version"] = json!("1.3.0");
+    let newer = read(newer);
+    assert!(!is_the_one(&newer, &bytes));
+    let name = package_name(&newer.description.id, &newer.description.version);
+    assert_eq!(name, "modules-1.3.0.llama");
+
+    let mut huge = entry("modules");
+    huge["size"] = json!(package::LARGEST + 1);
+    assert_eq!(fetch(&read(huge), |_| ()), Err(update::Error::Damaged));
 }

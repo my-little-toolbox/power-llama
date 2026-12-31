@@ -188,12 +188,17 @@ share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so t
 ## Plugins
 
 What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
-Download a `.llama` file from [packages](https://github.com/power-llama/plugins/tree/main/packages), then open it with
-the program, drop it on the window, or give it on the command line: it is installed at once, in the folder `plugins` of
-the data. To remove it, delete it there and start the player again. The program has no window for this yet.
+The page `Plugins` of the preferences lists them, says what each one plays or has, and installs, turns off or removes
+them. They work at once, and what they add to the menu, the keys and the preferences goes with them. With the keyboard:
+`→` goes to the list and `←` back to the pages, `Enter` installs, `Space` turns off or on, `Delete` removes. A plugin
+made for another version of the program is shown, but cannot be installed. What is downloaded is only installed when its
+size and its SHA-256 are those of the list.
 
-The program downloads the list of the plugins at launch, at most once a day, without waiting for it, and keeps it in the
-same folder. The requests say nothing about you. Turning off `Update the program automatically`, in the preferences,
+A plugin is a `.llama` file, in the folder `plugins` of the data. Opening one with the program, dropping it on the
+window or giving it on the command line also installs it.
+
+The program downloads the list of the plugins at launch, at most once a day, without waiting for it, and when the page
+opens. It keeps it in the same folder. The requests say nothing about you. Turning off `Update the program automatically`, in the preferences,
 also stops this.
 
 ## Keys

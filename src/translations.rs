@@ -12,7 +12,6 @@ use serde::Deserialize;
 use crate::i18n;
 use crate::update::Error;
 use crate::update::files::{self, write};
-use crate::update::install::sha256;
 
 const SOURCE: &str = "https://raw.githubusercontent.com/power-llama/i18n/main";
 /// The list, there and in the folder of the program.
@@ -211,15 +210,15 @@ fn read(list: &[u8]) -> Result<Vec<Language>, Error> {
 }
 
 fn check(language: &Language, text: &[u8]) -> Result<(), Error> {
-    let is_right = text.len() as u64 == language.size
-        && sha256(text) == language.sha256
-        && std::str::from_utf8(text).is_ok();
+    let is_right =
+        files::is_right(text, language.size, &language.sha256) && std::str::from_utf8(text).is_ok();
     is_right.then_some(()).ok_or(Error::Damaged)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::update::install::sha256;
 
     #[test]
     fn reads_the_list() {

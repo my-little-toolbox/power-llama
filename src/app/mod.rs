@@ -11,6 +11,7 @@ mod fonts;
 mod info;
 mod input;
 mod menu;
+mod plugin_page;
 mod pointer;
 mod preferences;
 mod presets;
@@ -800,19 +801,26 @@ impl App {
     /// Installs the plugins among the files that were opened, and returns the others.
     fn install_plugins(&mut self, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
         for path in paths.extract_if(.., |path| is_plugin(path)) {
-            let message = match self.plugins.add_file(&path) {
-                Ok(plugin) => self
-                    .i18n
-                    .format("display-plugin", &[("name", &plugin.name)]),
-                Err(plugins::Error::Damaged) => self.i18n.text("display-plugin-damaged"),
-                Err(plugins::Error::Interface(_)) => self.i18n.text("display-plugin-version"),
-                Err(plugins::Error::Write(error)) => self
-                    .i18n
-                    .format("display-cannot-save", &[("error", &error)]),
-            };
-            self.show(message);
+            match self.plugins.add_file(&path) {
+                Ok(plugin) => {
+                    self.config.plugins_off.remove(&plugin.id);
+                    let name = plugin.texts(&self.i18n.code()).name;
+                    self.show(self.i18n.format("display-plugin", &[("name", &name)]));
+                }
+                Err(error) => self.show_plugin_error(error),
+            }
         }
         paths
+    }
+
+    fn show_plugin_error(&mut self, error: plugins::Error) {
+        self.show(match error {
+            plugins::Error::Damaged => self.i18n.text("display-plugin-damaged"),
+            plugins::Error::Interface(_) => self.i18n.text("display-plugin-version"),
+            plugins::Error::Write(error) => self
+                .i18n
+                .format("display-cannot-save", &[("error", &error)]),
+        });
     }
 
     // Messages of the slides
