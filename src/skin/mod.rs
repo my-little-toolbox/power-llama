@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 use archive::Archive;
 use canvas::{Canvas, Color};
 use cursor::Cursor;
-pub use generic::{GenericColors, Letters};
+pub use generic::GenericColors;
 pub use settings::{PlaylistColors, Region, Regions, VisColors};
 use sprites::{Sheet, Sprite};
 

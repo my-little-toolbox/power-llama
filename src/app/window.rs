@@ -1,16 +1,18 @@
-//! Windows with the generic frame of the skin, and the few controls they need.
+//! The windows that are not those of the player: their frame, and the few controls they need.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, ScrollArea, Sense, Stroke,
-    TextureHandle, TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    self, Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, ResizeDirection,
+    ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2, ViewportBuilder,
+    ViewportCommand, ViewportId,
 };
+
+use eframe::emath::GuiRounding as _;
 
 use super::App;
 use super::view::{self, Scale};
-use crate::render::generic::{self, GenericView};
-use crate::skin::canvas::Canvas;
+use crate::render::generic;
+use crate::skin::GenericColors;
 use crate::skin::sprites::{Sheet, generic as sprites};
-use crate::skin::{GenericColors, Skin};
 
 const MARGIN: f32 = 10.0;
 const FONT_SIZE: f32 = 12.0;
@@ -22,10 +24,17 @@ const PADDING: f32 = 10.0;
 /// What is kept of an open window from one picture to the next.
 #[derive(Default)]
 pub struct Window {
-    shown: Option<(Canvas, TextureHandle)>,
     /// The mouse button went down on the one that closes it.
     closing: bool,
     dragged: bool,
+}
+
+/// What happens in a frame.
+pub struct Framed {
+    /// The room inside.
+    pub content: Rect,
+    /// Its button closed the window.
+    pub closed: bool,
 }
 
 /// How the skin draws the content of these windows.
@@ -194,66 +203,94 @@ impl Look {
 /// Shows a window with room for `size` points inside. Returns whether it stays open.
 pub fn show(
     ctx: &egui::Context,
-    skin: &Skin,
     look: &Look,
     window: &mut Window,
     (id, title, size): (&str, &str, Vec2),
     mut add: impl FnMut(&mut egui::Ui),
 ) -> bool {
-    let scale = Scale::new(ctx, false);
-    let pixels = |points: f32| ((points + 2.0 * MARGIN) / scale.points()).ceil() as i32;
-    let size = generic::size_around(pixels(size.x), pixels(size.y));
-    let outer = Vec2::new(size.0 as f32, size.1 as f32) * scale.points();
     let builder = ViewportBuilder::default()
         .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
-        .with_inner_size(outer);
+        .with_inner_size(outer_size(ctx, size + Vec2::splat(2.0 * MARGIN)));
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _| {
-        let scale = Scale::new(ui.ctx(), false);
-        let closed = handle_frame(ui, window, scale, size);
-        let close = generic::close_button(size.0);
-        let over = ui.input(|input| {
-            let pointer = input.pointer.interact_pos().map(|pos| scale.pixel(pos));
-            pointer.is_some_and(|(x, y)| close.contains(x, y))
-        });
-        let view = GenericView {
-            size,
-            title,
-            focused: ui.input(|input| input.focused),
-            close_pressed: window.closing && over,
-        };
-        paint_frame(ui, skin, window, scale, &view);
-
-        let content = scale.rect(generic::content(size));
-        ui.painter()
-            .rect_filled(content, CornerRadius::ZERO, color(look.colors.window_bg));
-        let inside = egui::UiBuilder::new().max_rect(content.shrink(MARGIN));
+        let frame = show_frame(ui, &look.colors, window, title, false);
+        let inside = egui::UiBuilder::new().max_rect(frame.content.shrink(MARGIN));
         let mut inside = ui.new_child(inside);
-        inside.set_clip_rect(content);
+        inside.set_clip_rect(frame.content);
         look.apply(&mut inside);
         add(&mut inside);
-        !closed
+        !frame.closed
             && ui.input(|input| {
                 !input.key_pressed(egui::Key::Escape) && !input.viewport().close_requested()
             })
     })
 }
 
-/// Moves the window by its frame. Returns whether its button closed it.
-fn handle_frame(ui: &egui::Ui, window: &mut Window, scale: Scale, size: (i32, i32)) -> bool {
-    let (at, origin, pressed, released, drag) = ui.input(|input| {
+/// Size in points of a window with room for `inside`, in points too.
+pub fn outer_size(ctx: &egui::Context, inside: Vec2) -> Vec2 {
+    let pixel = Scale::new(ctx, false).points();
+    let pixels = |points: f32| (points / pixel).ceil() as i32;
+    let (width, height) = generic::size_around(pixels(inside.x), pixels(inside.y));
+    Vec2::new(width as f32, height as f32) * pixel
+}
+
+/// Draws the frame of a window, and moves it with the mouse, or resizes it if it can be.
+pub fn show_frame(
+    ui: &egui::Ui,
+    colors: &GenericColors,
+    window: &mut Window,
+    title: &str,
+    resizable: bool,
+) -> Framed {
+    let scale = Scale::new(ui.ctx(), false);
+    let area = ui.max_rect();
+    // The system may give a size that cuts the last pixels of the skin.
+    let pixels = |points: f32| (points / scale.points() - 0.01).ceil() as i32;
+    let size = (pixels(area.width()), pixels(area.height()));
+    let closed = handle_frame(ui, window, scale, size, resizable);
+    paint_frame(ui, colors, window, scale, size, title);
+    Framed {
+        content: scale.rect(generic::content(size)).intersect(area),
+        closed,
+    }
+}
+
+/// `edge`: -1 for the left or the top, 1 for the right or the bottom.
+fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
+    Some(match edge {
+        (-1, -1) => (ResizeDirection::NorthWest, CursorIcon::ResizeNorthWest),
+        (0, -1) => (ResizeDirection::North, CursorIcon::ResizeNorth),
+        (1, -1) => (ResizeDirection::NorthEast, CursorIcon::ResizeNorthEast),
+        (-1, 0) => (ResizeDirection::West, CursorIcon::ResizeWest),
+        (1, 0) => (ResizeDirection::East, CursorIcon::ResizeEast),
+        (-1, 1) => (ResizeDirection::SouthWest, CursorIcon::ResizeSouthWest),
+        (0, 1) => (ResizeDirection::South, CursorIcon::ResizeSouth),
+        (1, 1) => (ResizeDirection::SouthEast, CursorIcon::ResizeSouthEast),
+        _ => return None,
+    })
+}
+
+/// Returns whether the button of the frame closed the window.
+fn handle_frame(
+    ui: &egui::Ui,
+    window: &mut Window,
+    scale: Scale,
+    size: (i32, i32),
+    resizable: bool,
+) -> bool {
+    let (at, origin, pressed, released, down, drag) = ui.input(|input| {
         let pointer = &input.pointer;
         (
             pointer.interact_pos().map(|pos| scale.pixel(pos)),
             pointer.press_origin().map(|pos| scale.pixel(pos)),
             pointer.primary_pressed(),
             pointer.primary_released(),
+            pointer.primary_down(),
             pointer.primary_down() && pointer.is_decidedly_dragging(),
         )
     });
-    let on_close = |(x, y)| generic::close_button(size.0).contains(x, y);
-    let over = at.is_some_and(on_close);
+    let over = at.is_some_and(|(x, y)| generic::close_button(size.0).contains(x, y));
     if pressed {
         window.closing = over;
         window.dragged = false;
@@ -263,6 +300,21 @@ fn handle_frame(ui: &egui::Ui, window: &mut Window, scale: Scale, size: (i32, i3
     if released {
         window.closing = false;
     }
+    let edge = at.filter(|_| resizable);
+    if let Some((direction, cursor)) = edge
+        .and_then(|at| generic::edge(size, at))
+        .and_then(direction)
+    {
+        if pressed {
+            // The window does not move too.
+            window.dragged = true;
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        }
+        if pressed || !down {
+            ui.ctx().set_cursor_icon(cursor);
+        }
+    }
     let on_frame = |(x, y)| !generic::content(size).contains(x, y);
     if drag && !window.dragged && !window.closing && origin.is_some_and(on_frame) {
         window.dragged = true;
@@ -271,30 +323,78 @@ fn handle_frame(ui: &egui::Ui, window: &mut Window, scale: Scale, size: (i32, i3
     closed
 }
 
-fn paint_frame(ui: &egui::Ui, skin: &Skin, window: &mut Window, scale: Scale, view: &GenericView) {
-    let canvas = generic::draw(skin, view);
-    let place = scale.rect(crate::skin::canvas::Rect::new(
-        0,
-        0,
-        view.size.0,
-        view.size.1,
-    ));
-    let texture = match &mut window.shown {
-        Some((shown, texture)) => {
-            if *shown != canvas {
-                texture.set(view::image(&canvas), TextureOptions::NEAREST);
-                *shown = canvas;
-            }
-            texture.id()
-        }
-        None => {
-            let image = view::image(&canvas);
-            let texture = ui
-                .ctx()
-                .load_texture("window", image, TextureOptions::NEAREST);
-            window.shown.insert((canvas, texture)).1.id()
-        }
+fn paint_frame(
+    ui: &egui::Ui,
+    colors: &GenericColors,
+    window: &Window,
+    scale: Scale,
+    size: (i32, i32),
+    title: &str,
+) {
+    let (focused, pointer) = ui.input(|input| (input.focused, input.pointer.latest_pos()));
+    let (back, front) = (color(colors.window_bg), color(colors.window_fg));
+    let line = back.lerp_to_gamma(front, 0.3);
+    let text = if focused {
+        accent(back, color(colors.selected_bg), front)
+    } else {
+        back.lerp_to_gamma(front, 0.55)
     };
-    let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
-    ui.painter().image(texture, place, whole, Color32::WHITE);
+    let (painter, area) = (ui.painter(), ui.max_rect());
+    painter.rect_filled(area, CornerRadius::ZERO, back);
+    let bar = scale.rect(generic::title_bar(size.0));
+    painter.rect_filled(bar, CornerRadius::ZERO, back.lerp_to_gamma(front, 0.08));
+    let edge = Stroke::new(scale.points(), line);
+    painter.rect_stroke(area, CornerRadius::ZERO, edge, StrokeKind::Inside);
+
+    let close = scale.rect(generic::close_button(size.0));
+    let over = pointer.is_some_and(|pos| close.contains(pos));
+    if over {
+        painter.rect_filled(close, CornerRadius::ZERO, line);
+    }
+    let cross = close.shrink(if over && window.closing { 4.5 } else { 3.5 } * scale.points());
+    let stroke = Stroke::new(1.5 * scale.points(), text);
+    painter.line_segment([cross.left_top(), cross.right_bottom()], stroke);
+    painter.line_segment([cross.left_bottom(), cross.right_top()], stroke);
+
+    // In the middle, and never under the button.
+    let room = bar.shrink2(Vec2::new(area.right() - close.left() + scale.points(), 0.0));
+    let font = FontId::proportional(FONT_SIZE);
+    let title = egui::WidgetText::from(egui::RichText::new(title).font(font).color(text));
+    let wrap = Some(egui::TextWrapMode::Truncate);
+    let title = title.into_galley(ui, wrap, room.width(), egui::FontSelection::Default);
+    let at = Align2::CENTER_CENTER.anchor_size(bar.center(), title.size());
+    for (x, y, width) in
+        generic::title_lines(size.0, (title.size().x / scale.points()).ceil() as i32)
+    {
+        let line = scale.rect(crate::skin::canvas::Rect::new(x, y, width, 1));
+        painter.rect_filled(line, CornerRadius::ZERO, text);
+    }
+    painter.galley(at.min.round_to_pixels(ui.pixels_per_point()), title, text);
+}
+
+/// The color of the skin for what is chosen, or that of the texts where it would not be seen.
+fn accent(back: Color32, chosen: Color32, front: Color32) -> Color32 {
+    let light = |color: Color32| {
+        let [r, g, b, _] = color.to_array().map(f32::from);
+        0.3 * r + 0.59 * g + 0.11 * b
+    };
+    if (light(chosen) - light(back)).abs() > 70.0 {
+        chosen
+    } else {
+        front
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_can_always_be_read() {
+        let (dark, light) = (Color32::from_rgb(56, 51, 68), Color32::WHITE);
+        let amber = Color32::from_rgb(255, 180, 50);
+        assert_eq!(accent(dark, amber, light), amber);
+        let blue = Color32::from_rgb(0, 0, 198);
+        assert_eq!(accent(Color32::BLACK, blue, light), light);
+    }
 }

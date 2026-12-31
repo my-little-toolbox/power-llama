@@ -8,7 +8,9 @@ GitHub milestones what is left to do.
 
 - Answer the owner **in French**. Code, comments, documentation, commits and issues are **in
   English**. The interface is in English and translated, French first.
-- Faithful to classic skins: when in doubt, draw them as their authors saw them.
+- The main window, the equalizer and the playlist are faithful to classic skins: when in doubt, draw
+  them as their authors saw them. The other windows are ours: they only take the colors of the skin,
+  and may look more modern.
 - Name Winamp only to say which skins are supported, or that the project is not affiliated with it: in
   the code, the interface, the documentation, commits, issues and releases.
 - Linux, Windows and macOS: no code for a single system without its counterpart, or a `cfg`.
@@ -21,6 +23,7 @@ GitHub milestones what is left to do.
 | --- | --- |
 | `src/skin/` | reads `.wsz` files; `sprites.rs` has the place of each element in the bitmaps; `builtin.rs` draws the default skin |
 | `src/render/` | draws each window in a `Canvas`, pixel by pixel; `layout.rs` has the places on the screen and finds what is under the pointer |
+| `src/visuals/` | full screen visualizations: `sound.rs` measures the sound and its beats, `renderer.rs` draws with OpenGL, and `shaders/` has an effect in each file (`origin` moves the picture before, `paint` adds light); no egui there either |
 | `src/audio/` | a thread that plays (`mod.rs`); `ogg.rs` reads Opus and Speex, `module.rs` MOD, S3M, XM and IT, `midi.rs` MIDI, both through `replay.rs`, rodio the other formats; `output.rs` opens the outputs and replaces those that stop; `gain.rs` applies ReplayGain to each file; `queue.rs` joins files without a gap, once `trim.rs` removed the silence of encoders; `stream/` plays Internet addresses, each one from a thread that waits for the network and decodes; equalizer, volume and samples for the visualizer in `chain.rs`, in the audio thread: never wait there |
 | `src/playlist/` | list, playlist files, metadata; `tags.rs` writes tags, `search.rs` finds entries |
 | `src/app/` | state, `Command`s, mouse and keys, menus, dialogs: the only part that knows egui; `surface.rs` has the windows of the three parts, separate or attached; `snap.rs` moves them, `screens.rs` keeps them on the screens, and `dock.rs` keeps together those that touch; `shape.rs` tells the system which parts of the window receive clicks |

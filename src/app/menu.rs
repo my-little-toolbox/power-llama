@@ -18,6 +18,7 @@ use crate::config::TitleScroll;
 use crate::i18n::languages;
 use crate::skin::GenericColors;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
+use crate::visuals::Scene;
 
 /// How long the system may take to place the window, and how often it is asked.
 const SETTLING: Duration = Duration::from_secs(2);
@@ -77,6 +78,8 @@ pub enum Page {
     BarFall,
     PeakFall,
     ShadeVisualizer,
+    /// The effects of the window of the visualizations.
+    Scenes,
     Crossfade,
     ReplayGain,
     Bank,
@@ -133,6 +136,11 @@ impl App {
             let origin = input.viewport().inner_rect?.min;
             Some(origin + input.pointer.latest_pos()?.to_vec2())
         });
+        self.open_menu_at(ctx, page, position);
+    }
+
+    /// `position`: on the screen.
+    pub(super) fn open_menu_at(&mut self, ctx: &egui::Context, page: Page, position: Option<Pos2>) {
         let outputs = Arc::new(OnceLock::new());
         let (found, ctx) = (outputs.clone(), ctx.clone());
         std::thread::spawn(move || {
@@ -266,7 +274,16 @@ impl App {
             }
             Page::Visualizer => {
                 let now = config.visualizer_options;
-                let mut items: Vec<_> = [
+                let mut items = vec![
+                    Check(
+                        text("menu-visuals"),
+                        self.visuals.is_some(),
+                        Command::ToggleVisuals,
+                    ),
+                    Submenu(text("menu-scenes"), Page::Scenes),
+                    Separator,
+                ];
+                let modes = [
                     ("menu-visualizer-spectrum", Mode::Spectrum),
                     ("menu-visualizer-oscilloscope", Mode::Oscilloscope),
                     ("menu-visualizer-off", Mode::Off),
@@ -274,8 +291,8 @@ impl App {
                 .map(|(key, mode)| {
                     let chosen = config.visualizer == mode;
                     Check(text(key), chosen, Command::SetVisualizer(mode))
-                })
-                .into();
+                });
+                items.extend(modes);
                 let option = |key: &str, chosen: bool, options: Options| {
                     Check(text(key), chosen, Command::SetVisualizerOptions(options))
                 };
@@ -307,6 +324,26 @@ impl App {
                 );
                 items.push(Separator);
                 items.push(Submenu(text("menu-shade"), Page::ShadeVisualizer));
+                items
+            }
+            Page::Scenes => {
+                let mut items = vec![
+                    Check(
+                        text("menu-full-screen"),
+                        self.is_full_screen(),
+                        Command::ToggleFullScreen,
+                    ),
+                    Check(
+                        text("menu-scenes-auto"),
+                        config.visuals.auto,
+                        Command::ToggleSceneChanges,
+                    ),
+                    Separator,
+                ];
+                let shown = self.scene();
+                items.extend(Scene::ALL.map(|scene| {
+                    Check(text(scene.key()), scene == shown, Command::SetScene(scene))
+                }));
                 items
             }
             Page::ShadeVisualizer => [
@@ -547,7 +584,9 @@ impl App {
             }
         };
         let parent = match menu.page {
-            Page::BarFall | Page::PeakFall | Page::ShadeVisualizer => Page::Visualizer,
+            Page::BarFall | Page::PeakFall | Page::ShadeVisualizer | Page::Scenes => {
+                Page::Visualizer
+            }
             _ => Page::Main,
         };
         items.insert(0, Back(text("menu-back"), parent));
