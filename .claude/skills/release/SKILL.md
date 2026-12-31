@@ -9,8 +9,9 @@ description: Publishes a version of Power Llama - preparation, translations and 
 push, merge and tag below needs the agreement of the owner, for this version.
 
 A beta, `X.Y.Z-betaN`, or a release candidate, `X.Y.Z-rcN`, follows the same steps, but only reaches the players that are
-in one, or that asked for them in the preferences: the others stay on the latest stable version. It is then not the latest release of GitHub, its milestone stays open, and the website does
-not change.
+in one, or that asked for them in the preferences: the others stay on the latest stable version. It is then not the latest release of GitHub, its milestone stays open, and
+the manual of the website goes on describing the stable version. The download page shows the test version by itself, the
+next night or at once with `gh workflow run site.yml -R power-llama/power-llama.github.io`.
 
 ## Before
 
