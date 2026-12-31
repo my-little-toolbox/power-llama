@@ -62,7 +62,9 @@ requests; work goes to `develop`. To publish, on an up-to-date `develop`:
 2. Open a pull request from this branch to `master`, and merge it with a merge commit (no squash).
 3. `packaging/release.sh --tag X.Y.Z && git push origin vX.Y.Z`
 4. Merge the same branch into `develop` too, with a second pull request.
+5. The tag starts `release.yml`, which makes a draft of the release. Once it is done,
+   `packaging/release.sh --sign X.Y.Z` signs its packages and publishes it. Only the owner has the key.
 
-The tag starts `release.yml`, which publishes the packages. The running programs look for
+The running programs look for
 `power-llama-X.Y.Z-linux-<arch>.AppImage`, `-windows-<arch>.exe` or `-macos-<arch>.zip` in the latest
 release: never rename the packages without changing `package_name` (`src/update/install.rs`).

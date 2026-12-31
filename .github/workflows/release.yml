@@ -1,5 +1,6 @@
-# A tag vX.Y.Z, made by packaging/release.sh, builds the packages and publishes them in a GitHub
-# release. That is where the program looks for its updates (src/update/).
+# A tag vX.Y.Z, made by packaging/release.sh, builds the packages and puts them in a draft
+# of a GitHub release. `packaging/release.sh --sign` then signs and publishes it, away from GitHub: that
+# is where the program looks for its updates (src/update/).
 name: Release
 
 on:
@@ -78,6 +79,6 @@ jobs:
           path: packages
           merge-multiple: true
       - run: ./packaging/release.sh --notes "${GITHUB_REF_NAME#v}" >notes.md
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "Power Llama $GITHUB_REF_NAME" --notes-file notes.md packages/*
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Power Llama $GITHUB_REF_NAME" --notes-file notes.md packages/*
         env:
           GH_TOKEN: ${{ github.token }}

@@ -12,7 +12,6 @@ use std::process::Command;
 use sha2::{Digest as _, Sha256};
 
 use super::Error;
-use super::release::Package;
 
 /// The file to replace. `None`: built from the sources, or installed by something else, which
 /// takes care of the updates.
@@ -75,16 +74,17 @@ pub fn package_name(version: &str) -> String {
 
 pub fn install(
     program: &Path,
-    package: &Package,
+    size: u64,
+    sha256: &str,
     from: impl Read,
     progress: impl Fn(u8),
 ) -> Result<(), Error> {
-    let bytes = receive(from, package.size, progress)?;
+    let bytes = receive(from, size, progress)?;
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    if bytes.len() as u64 != package.size || digest != package.sha256 {
+    if bytes.len() as u64 != size || digest != sha256 {
         return Err(Error::Damaged);
     }
     let mut name = program.file_name().unwrap_or_default().to_owned();
@@ -204,16 +204,6 @@ pub fn restart(program: &Path, files: &[PathBuf]) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
-    fn package(bytes: &[u8]) -> Package {
-        let digest = Sha256::digest(bytes);
-        Package {
-            url: String::new(),
-            sha256: digest.iter().map(|byte| format!("{byte:02x}")).collect(),
-            size: bytes.len() as u64,
-        }
-    }
-
     #[test]
     #[cfg(target_os = "linux")]
     fn only_replaces_with_the_right_file() {
@@ -222,11 +212,13 @@ mod tests {
         let program = folder.join("p.AppImage");
         fs::write(&program, "old").unwrap();
 
-        let result = install(&program, &package(b"new"), &b"bad"[..], |_| ());
+        // Of "new".
+        let digest = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437";
+        let result = install(&program, 3, digest, &b"bad"[..], |_| ());
         assert_eq!(result, Err(Error::Damaged));
         assert_eq!(fs::read(&program).unwrap(), b"old");
 
-        install(&program, &package(b"new"), &b"new"[..], |_| ()).unwrap();
+        install(&program, 3, digest, &b"new"[..], |_| ()).unwrap();
         assert_eq!(fs::read(&program).unwrap(), b"new");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
         fs::remove_dir_all(&folder).unwrap();

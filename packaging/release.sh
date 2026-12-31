@@ -1,10 +1,16 @@
 #!/bin/sh
-# Prepares a version, tags it, or gives its notes. It never pushes. `master` and `develop` only
-# change through pull requests.
+# Prepares a version, tags it, gives its notes, or signs and publishes it. It never pushes. `master`
+# and `develop` only change through pull requests.
 #
 #   packaging/release.sh X.Y.Z          on develop: commits the version on a branch release-X.Y.Z
 #   packaging/release.sh --tag X.Y.Z    tags origin/master, once that branch is merged there
 #   packaging/release.sh --notes X.Y.Z  prints what CHANGELOG.md says about it
+#   packaging/release.sh --sign X.Y.Z   signs the draft made by release.yml, and publishes it
+#   packaging/release.sh --new-key      makes the key that signs, once for all
+#
+# The key stays on the computer of who publishes, with a password, and never goes to GitHub: that is
+# what protects the updates from a stolen account. Keep a copy of it elsewhere: without it, programs
+# already installed can no longer be updated.
 set -eu
 cd "$(dirname -- "$0")/.."
 
@@ -20,10 +26,55 @@ if [ "${1-}" = --notes ]; then
     exit
 fi
 
+key=${POWER_LLAMA_KEY:-$HOME/.config/power-llama-release/key.pem}
+# What the program checks with: see src/update/release.rs.
+public=src/update/key.txt
+
+if [ "${1-}" = --new-key ]; then
+    [ ! -e "$key" ] || fail "$key exists."
+    [ ! -s "$public" ] || fail "$public has a key: programs already installed only believe that one."
+    mkdir -p "$(dirname -- "$key")"
+    # Written elsewhere first: a wrong password leaves nothing.
+    (umask 077 && openssl genpkey -algorithm ED25519 -aes-256-cbc -out "$key.part")
+    echo "The password again, to read the key:"
+    openssl pkey -in "$key.part" -pubout -outform DER -out "$key.pub"
+    # The 32 last bytes are the key itself.
+    tail -c 32 "$key.pub" | od -An -v -tx1 | tr -d ' \n' >"$public"
+    echo >>"$public"
+    rm "$key.pub"
+    mv "$key.part" "$key"
+    echo "Commit $public, and keep a copy of $key elsewhere."
+    exit
+fi
+
 action=prepare
 if [ "${1-}" = --tag ]; then action=tag; shift; fi
+if [ "${1-}" = --sign ]; then action=sign; shift; fi
 version=${1-}
-echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--tag | --notes] X.Y.Z"
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "Usage: $0 [--tag | --notes | --sign] X.Y.Z, or $0 --new-key"
+
+if [ "$action" = sign ]; then
+    [ -f "$key" ] || fail "No key in $key."
+    [ -s "$public" ] || fail "$public has no key."
+    [ "$(gh release view "v$version" --json isDraft --jq .isDraft)" = true ] ||
+        fail "v$version is not a draft: it is already published."
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    gh release download "v$version" --dir "$folder" --pattern "power-llama-$version-*"
+    (cd "$folder" && sha256sum -- "power-llama-$version-"* >SHA256SUMS)
+    cat "$folder/SHA256SUMS"
+    openssl pkeyutl -sign -rawin -inkey "$key" -in "$folder/SHA256SUMS" -out "$folder/SHA256SUMS.sig"
+    # As the program does. The bytes before the key say that it is one (Ed25519).
+    { printf '\060\052\060\005\006\003\053\145\160\003\041\000'
+      for byte in $(fold -w 2 "$public"); do printf "\\$(printf %03o "0x$byte")"; done
+    } >"$folder/public.der"
+    openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$folder/public.der" \
+        -in "$folder/SHA256SUMS" -sigfile "$folder/SHA256SUMS.sig" >/dev/null ||
+        fail "$key is not the key of $public."
+    gh release upload "v$version" --clobber "$folder/SHA256SUMS" "$folder/SHA256SUMS.sig"
+    gh release edit "v$version" --draft=false
+    exit
+fi
 git fetch --quiet --tags origin
 if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then fail "v$version exists."; fi
 

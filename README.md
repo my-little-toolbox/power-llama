@@ -37,8 +37,8 @@ Download the AppImage from the
 chmod +x power-llama-*.AppImage
 ```
 
-It updates itself: at each launch, the splash screen looks for a newer release, checks it (SHA-256),
-replaces its own file, and restarts in the new version. The menu turns this off.
+It updates itself: at each launch, the splash screen looks for a newer release, checks its
+signature, replaces its own file, and restarts in the new version. The menu turns this off.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
 programs that open audio files and playlists: it opens those for which no other program was chosen.

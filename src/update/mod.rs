@@ -14,6 +14,8 @@ pub enum Error {
     Status(u16),
     Answer,
     Damaged,
+    /// The release is not signed, or not by us.
+    Signature,
     Write(String),
 }
 
@@ -24,6 +26,7 @@ impl Error {
             Self::Network(detail) => ("error-network", detail.clone()),
             Self::Status(code) => ("error-status", code.to_string()),
             Self::Answer => ("error-answer", String::new()),
+            Self::Signature => ("error-signature", String::new()),
             Self::Damaged => ("error-damaged", String::new()),
             Self::Write(detail) => ("error-write", detail.clone()),
         }
@@ -125,7 +128,9 @@ fn download(
     let version = &release.version;
     set(State::Downloading(version.clone(), 0));
     let shown = std::cell::Cell::new(0);
-    install::install(&program, package, release::download(package)?, |percent| {
+    let sha256 = release::digest(package)?;
+    let from = release::download(package)?;
+    install::install(&program, package.size, &sha256, from, |percent| {
         if shown.replace(percent) != percent {
             set(State::Downloading(version.clone(), percent));
         }

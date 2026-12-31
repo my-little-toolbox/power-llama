@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   itself. It is not signed yet: Windows warns before it runs it for the first time.
 - macOS: an application for Macs with an ARM or an Intel processor, which updates itself as a whole. It is
   not signed by a developer known to Apple yet: macOS asks to allow it before it runs for the first time.
+- The updates are signed, with a key that is not on GitHub. The program refuses those that are not.
 
 ## [0.7.4] - 2026-12-31
 

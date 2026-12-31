@@ -310,4 +310,5 @@ error-network = GitHub cannot be reached ({ $detail })
 error-status = GitHub answered with error { $detail }
 error-answer = the answer of GitHub is not understood
 error-damaged = the downloaded file is damaged, nothing was changed
+error-signature = the signature of the new version is missing or wrong
 error-write = { $detail } cannot be replaced

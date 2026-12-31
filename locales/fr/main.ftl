@@ -310,4 +310,5 @@ error-network = GitHub est injoignable ({ $detail })
 error-status = GitHub répond par l'erreur { $detail }
 error-answer = la réponse de GitHub est incompréhensible
 error-damaged = le fichier reçu est abîmé, rien n'a changé
+error-signature = la signature de la nouvelle version manque ou est fausse
 error-write = { $detail } ne peut pas être remplacé

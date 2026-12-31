@@ -3073,6 +3073,7 @@ dependencies = [
 name = "power-llama"
 version = "0.7.4"
 dependencies = [
+ "aws-lc-rs",
  "cpal",
  "directories",
  "eframe",

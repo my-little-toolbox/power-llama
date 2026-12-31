@@ -3,6 +3,7 @@
 use std::io::Read;
 use std::time::Duration;
 
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
 use semver::Version;
 use serde_json::Value;
 
@@ -13,13 +14,23 @@ const API: &str = "https://api.github.com/repos/my-little-toolbox/power-llama/re
 /// GitHub demands one. It says nothing about the user.
 const USER_AGENT: &str = "power-llama";
 
-/// A file of a release, that can be checked.
+/// The key that checks the updates (Ed25519, in hexadecimal). The one that signs them is not on
+/// GitHub, so that a stolen account cannot publish an update. Without a key, all are refused.
+/// Written by packaging/release.sh.
+const KEY: &str = include_str!("key.txt");
+/// The digests of all the files of a release, as sha256sum writes them. The names have the version:
+/// an old release cannot pass for a new one.
+const SUMS: &str = "SHA256SUMS";
+const SIGNATURE: &str = "SHA256SUMS.sig";
+
+/// A file of a release.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
+    pub name: String,
     pub url: String,
-    /// Computed by GitHub when it received the file.
-    pub sha256: String,
     pub size: u64,
+    /// Addresses of `SUMS` and `SIGNATURE`. `None`: the release is not signed.
+    pub sums: Option<[String; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,19 +105,53 @@ fn compare(
     }))
 }
 
-/// The file `name` of a release, if it comes from the repository and can be checked.
+/// The file `name` of a release, if it comes from the repository.
 fn package(release: &Value, name: &str) -> Option<Package> {
     let assets = release["assets"].as_array()?;
-    let asset = assets.iter().find(|asset| asset["name"] == name)?;
-    let url = asset["url"].as_str()?;
-    url.strip_prefix(API)?.strip_prefix("/assets/")?;
+    let find = |name: &str| assets.iter().find(|asset| asset["name"] == name);
+    let url = |asset: &Value| {
+        let url = asset["url"].as_str()?;
+        url.strip_prefix(API)?.strip_prefix("/assets/")?;
+        Some(url.to_owned())
+    };
+    let asset = find(name)?;
+    let sums = || Some([url(find(SUMS)?)?, url(find(SIGNATURE)?)?]);
     Some(Package {
-        url: url.to_owned(),
-        sha256: asset["digest"]
-            .as_str()?
-            .strip_prefix("sha256:")?
-            .to_owned(),
+        name: name.to_owned(),
+        url: url(asset)?,
         size: asset["size"].as_u64()?,
+        sums: sums(),
+    })
+}
+
+/// The digest that a file must have (SHA-256, in hexadecimal), once its signature is checked.
+pub fn digest(package: &Package) -> Result<String, Error> {
+    let [sums, signature] = package.sums.as_ref().ok_or(Error::Signature)?;
+    let read = |url: &str| {
+        let mut response = get(url, "application/octet-stream", Duration::from_secs(30))?;
+        match response.status().as_u16() {
+            200 => {}
+            code => return Err(Error::Status(code)),
+        }
+        let body = response.body_mut().with_config().limit(1 << 16);
+        body.read_to_vec()
+            .map_err(|e| Error::Network(e.to_string()))
+    };
+    signed_digest(KEY, &read(sums)?, &read(signature)?, &package.name).ok_or(Error::Signature)
+}
+
+fn signed_digest(key: &str, sums: &[u8], signature: &[u8], name: &str) -> Option<String> {
+    let key = key.trim().as_bytes().chunks(2).map(|byte| {
+        let byte = std::str::from_utf8(byte).ok()?;
+        u8::from_str_radix(byte, 16).ok()
+    });
+    let key: Vec<u8> = key.collect::<Option<_>>()?;
+    let key = UnparsedPublicKey::new(&ED25519, key);
+    key.verify(sums, signature).ok()?;
+    let mut lines = std::str::from_utf8(sums).ok()?.lines();
+    lines.find_map(|line| {
+        let (digest, file) = line.split_once("  ")?;
+        (file == name).then(|| digest.to_owned())
     })
 }
 
@@ -135,8 +180,8 @@ mod tests {
         json!({
             "tag_name": tag,
             "assets": [
-                { "name": "other", "url": url, "digest": "sha256:00", "size": 1 },
-                { "name": "app-1.10.0", "url": url, "digest": "sha256:ab", "size": 5 },
+                { "name": "other", "url": url, "size": 1 },
+                { "name": "app-1.10.0", "url": url, "size": 5 },
             ],
         })
     }
@@ -152,7 +197,10 @@ mod tests {
             panic!("1.10.0 is newer");
         };
         assert_eq!(newer.version, "1.10.0");
-        assert_eq!(newer.package.unwrap().sha256, "ab");
+        let package = newer.package.unwrap();
+        assert_eq!((package.name.as_str(), package.size), ("app-1.10.0", 5));
+        // Shown, but never installed.
+        assert_eq!(digest(&package), Err(Error::Signature));
     }
 
     #[test]
@@ -168,5 +216,42 @@ mod tests {
             compare("1.0.0", &release("nightly", ""), None),
             Err(Error::Answer)
         );
+    }
+
+    #[test]
+    fn only_believes_what_is_signed() {
+        use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
+
+        let pair = |seed| Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).unwrap();
+        let hexadecimal = |pair: &Ed25519KeyPair| -> String {
+            let key = pair.public_key().as_ref().iter();
+            key.map(|byte| format!("{byte:02x}")).collect()
+        };
+        let (ours, other) = (pair(1), pair(2));
+        let key = hexadecimal(&ours) + "\n";
+        let sums = b"aa  app-1.0.0\nbb  app-1.0.0.zip\n";
+        let signature = ours.sign(sums);
+        let signature = signature.as_ref();
+        let find = |name| signed_digest(&key, sums, signature, name);
+        assert_eq!(find("app-1.0.0").as_deref(), Some("aa"));
+        assert_eq!(find("app-1.0.0.zip").as_deref(), Some("bb"));
+        // An old release, with the name of a new one.
+        assert_eq!(find("app-1.1.0"), None);
+
+        let changed = b"cc  app-1.0.0\nbb  app-1.0.0.zip\n";
+        assert_eq!(signed_digest(&key, changed, signature, "app-1.0.0"), None);
+        let forged = other.sign(sums);
+        let forged = forged.as_ref();
+        assert_eq!(signed_digest(&key, sums, forged, "app-1.0.0"), None);
+        assert_eq!(signed_digest(&key, sums, b"", "app-1.0.0"), None);
+        for no_key in ["", "\n", "é", "00"] {
+            assert_eq!(signed_digest(no_key, sums, signature, "app-1.0.0"), None);
+        }
+    }
+
+    #[test]
+    fn has_no_key_or_a_whole_one() {
+        let key = KEY.trim();
+        assert!(key.is_empty() || key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()));
     }
 }

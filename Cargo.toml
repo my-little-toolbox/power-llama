@@ -9,6 +9,8 @@ repository = "https://github.com/my-little-toolbox/power-llama"
 default-run = "power-llama"
 
 [dependencies]
+# Checks the signature of the updates. Already there: ureq uses it.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 directories = "6"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 fluent-bundle = "0.16"
