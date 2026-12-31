@@ -1,4 +1,4 @@
-//! Registers the AppImage in the desktop when it starts: launcher of the applications menu, icon,
+//! Registers the AppImage in the desktop when it starts: launcher of the applications menu, icons,
 //! and audio files that it opens (freedesktop.org). From XFCE Plus!.
 //!
 //! The launcher remembers the AppImage and the version that wrote it. It is only written again
@@ -15,7 +15,6 @@ use crate::config::write_atomically;
 use crate::plugins::Files;
 
 const LAUNCHER: &str = "applications/power-llama.desktop";
-const ICON: &str = "icons/hicolor/scalable/apps/power-llama.svg";
 /// Key of the launcher: the AppImage that wrote it.
 const MARK: &str = "X-PowerLlama-AppImage";
 const VERSION_MARK: &str = "X-AppImage-Version";
@@ -24,9 +23,34 @@ const TYPES_MARK: &str = "X-PowerLlama-Types";
 
 /// The types of skins and plugins, that desktops do not know.
 const TYPES: &str = "mime/packages/power-llama.xml";
+/// Where the icons go.
+const ICON_THEME: &str = "icons/hicolor";
 
 const TEMPLATE: &str = include_str!("../../packaging/linux/power-llama.desktop");
-const ICON_TEXT: &str = include_str!("../../assets/power-llama.svg");
+/// That of the program, and that of plugins, which has the name of their type (`TYPES`). Its small sizes are drawn
+/// apart, as the pixels of the large one do not fit in them.
+const ICONS: [(&str, &[u8]); 5] = [
+    (
+        "scalable/apps/power-llama.svg",
+        include_bytes!("../../assets/power-llama.svg"),
+    ),
+    (
+        "scalable/mimetypes/application-x-power-llama-plugin.svg",
+        include_bytes!("../../assets/plugin.svg"),
+    ),
+    (
+        "16x16/mimetypes/application-x-power-llama-plugin.png",
+        include_bytes!("../../assets/plugin-16.png"),
+    ),
+    (
+        "24x24/mimetypes/application-x-power-llama-plugin.png",
+        include_bytes!("../../assets/plugin-24.png"),
+    ),
+    (
+        "48x48/mimetypes/application-x-power-llama-plugin.png",
+        include_bytes!("../../assets/plugin-48.png"),
+    ),
+];
 const TYPES_TEXT: &str = include_str!("../../packaging/linux/power-llama.xml");
 
 /// Registers this AppImage, if not already done. `files`: what the plugins play.
@@ -73,13 +97,19 @@ fn install(appimage: &Path, data: &Path, types: &[String]) -> io::Result<bool> {
         up_to_date =
             owner == path && value(current, VERSION_MARK) == Some(env!("CARGO_PKG_VERSION"));
     }
-    // The icon first: the launcher never shows without it.
-    let icon = data.join(ICON);
-    if !up_to_date || !icon.exists() {
-        write_atomically(&icon, ICON_TEXT).map_err(|e| describe(&icon, e))?;
+    // The icons first: the launcher never shows without its own.
+    let theme = data.join(ICON_THEME);
+    let mut new_icons = false;
+    for (name, content) in ICONS {
+        let icon = theme.join(name);
+        if !up_to_date || !icon.exists() {
+            write_atomically(&icon, content).map_err(|e| describe(&icon, e))?;
+            new_icons = true;
+        }
+    }
+    if new_icons {
         // GTK ignores an icon cache older than its folder.
-        let _ = File::open(data.join("icons/hicolor"))
-            .and_then(|folder| folder.set_modified(SystemTime::now()));
+        let _ = File::open(&theme).and_then(|folder| folder.set_modified(SystemTime::now()));
     }
     let known_types = data.join(TYPES);
     let new_types = !up_to_date || !known_types.exists();
@@ -200,7 +230,9 @@ mod tests {
             for ours in ["x-winamp-skin;", "x-power-llama-plugin;"] {
                 assert!(value(&text, "MimeType").unwrap().contains(ours));
             }
-            assert!(data.join(ICON).is_file());
+            for (icon, _) in ICONS {
+                assert!(data.join(ICON_THEME).join(icon).is_file());
+            }
             assert!(data.join(TYPES).is_file());
         });
     }
@@ -211,10 +243,11 @@ mod tests {
             install(Path::new("/one"), data, &[]).unwrap();
             let edited = launcher(data) + "NoDisplay=true\n";
             fs::write(data.join(LAUNCHER), &edited).unwrap();
-            fs::remove_file(data.join(ICON)).unwrap();
+            let icon = data.join(ICON_THEME).join(ICONS[0].0);
+            fs::remove_file(&icon).unwrap();
             assert!(!install(Path::new("/one"), data, &[]).unwrap());
             assert_eq!(launcher(data), edited);
-            assert!(data.join(ICON).is_file());
+            assert!(icon.is_file());
             assert!(install(Path::new("/two"), data, &[]).unwrap());
             assert_eq!(value(&launcher(data), "Exec"), Some("\"/two\" %F"));
             assert_eq!(value(&launcher(data), "TryExec"), Some("/two"));

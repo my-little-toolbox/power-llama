@@ -33,11 +33,12 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
         return Ok(());
     }
     let command = format!("\"{program}\" \"%1\"");
-    for (class, name) in [
-        (FILE, "Audio file or playlist"),
-        (SKIN, "Winamp skin"),
-        (PLUGIN, "Power Llama plugin"),
-        (r"Applications\power-llama.exe", ""),
+    // Numbers of the icons in the program: build.rs. The minus sign tells them from places in a list.
+    for (class, name, icon) in [
+        (FILE, "Audio file or playlist", "-1"),
+        (SKIN, "Winamp skin", "-1"),
+        (PLUGIN, "Power Llama plugin", "-2"),
+        (r"Applications\power-llama.exe", "", "-1"),
     ] {
         let class = format!(r"{CLASSES}\{class}");
         if !name.is_empty() {
@@ -46,7 +47,7 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
         write(
             &format!(r"{class}\DefaultIcon"),
             "",
-            &format!("{program},0"),
+            &format!("{program},{icon}"),
         )?;
         write(&format!(r"{class}\shell\open\command"), "", &command)?;
     }

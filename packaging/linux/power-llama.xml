@@ -10,6 +10,8 @@
     <comment>Power Llama plugin</comment>
     <comment xml:lang="fr">Plugin Power Llama</comment>
     <sub-class-of type="application/zip"/>
+    <!-- Its own icon again, in the place of "application-x-generic": many themes have that one, which would win. -->
+    <generic-icon name="application-x-power-llama-plugin"/>
     <glob pattern="*.llama"/>
   </mime-type>
 </mime-info>
