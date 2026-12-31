@@ -1,5 +1,5 @@
 name: AppImage
-description: Builds the AppImage in target/package
+description: Builds the AppImage in target/package, for the architecture of the machine
 
 runs:
   using: composite
@@ -12,8 +12,8 @@ runs:
         path: |
           target/appimage/cargo
           target/appimage/target
-        key: appimage-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-${{ hashFiles('Cargo.lock') }}
-        restore-keys: appimage-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-
+        key: appimage-${{ runner.arch }}-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: appimage-${{ runner.arch }}-${{ hashFiles('packaging/linux/appimage/Dockerfile') }}-
     - run: ./packaging/linux/appimage/package.sh
       shell: bash
     - uses: actions/cache/save@v6
