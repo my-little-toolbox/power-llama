@@ -1,4 +1,4 @@
-# Checks every change, and builds the AppImage. Only Linux is built for now: the code also targets
+# Checks every change, and builds the AppImages. Only Linux is built for now: the code also targets
 # Windows and macOS, but nothing is packaged for them.
 # It also runs on develop after each merge, to fill the cache of the pull requests.
 name: CI
@@ -21,7 +21,13 @@ env:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, machine: ubuntu-latest }
+          - { arch: aarch64, machine: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
       - name: Install the libraries
@@ -41,13 +47,19 @@ jobs:
       - run: cargo test --locked --no-fail-fast
 
   appimage:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, machine: ubuntu-latest }
+          - { arch: aarch64, machine: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/appimage
       - uses: actions/upload-artifact@v7
         with:
-          name: power-llama-linux
+          name: power-llama-linux-${{ matrix.arch }}
           path: target/package/*.AppImage
           if-no-files-found: error
           retention-days: 14
