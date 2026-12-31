@@ -168,18 +168,19 @@ a menu. GNOME needs an extension for these icons. On Wayland, the window cannot 
 
 ## Languages
 
-The program contains English and French. The others come from
+The program only contains English. The other languages come from
 [power-llama/i18n](https://github.com/power-llama/i18n), on GitHub: the list of the languages, then the one that is
 needed, checked (SHA-256) and kept in the folder `translations` of the data of the program. This happens at the first
 launch, when the system uses another language, and when the preferences open or a language is chosen there. Without a
 network, the player starts in English after a few seconds, and tries again at the next launch.
 
-At each launch, unless the texts are in English, the splash screen also looks for a newer translation, French included.
+At each launch, unless the texts are in English, the splash screen also looks for a newer translation.
 The preferences turn this off, and have a button to look for one: a language that is missing is still downloaded. The
 requests say nothing about you.
 
-To translate the interface, `Add a language...`, in the preferences, opens a folder with all the texts, in `en.ftl`. Copy this file as `de.ftl`, or the code of your language, translate it,
-and choose the language there: again after each change. Texts that are missing stay in English. Please
+To translate the interface, `Add a language...`, in the preferences, opens a folder with all the texts, in
+`en.ftl`. Copy this file as `it.ftl`, or the code of your language, translate it, and choose the language there:
+again after each change. Your file wins over the one that is downloaded. Texts that are missing stay in English. Please
 share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
 
 ## Keys

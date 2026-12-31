@@ -287,7 +287,7 @@ mod tests {
         let translations = Translations::new(folder.clone(), || ());
         assert_eq!(translations.languages()[0].code, "de");
         // Nothing to download.
-        for there in ["de", "en", "fr"] {
+        for there in ["de", "en"] {
             translations.need(Some(there), false);
             assert!(!translations.is_working(), "{there}");
         }

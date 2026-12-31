@@ -13,7 +13,7 @@ Buttons, menus and keys never act by themselves: they give a `Command`, and `App
 1. a variant of `Command`, with a comment when its name does not say everything;
 2. its arm in `execute`; beyond a few lines, a method of `App` in the file of the feature;
 3. what gives it: the menu (`menu.rs`), a key (`input.rs`), a page of `preferences.rs`, a window;
-4. its texts, in all languages (skill `translations`);
+4. its texts, in English, then in the translations (skill `translations`);
 5. the table of keys of `README.md`, if it has one, and `CHANGELOG.md`.
 
 What the outside asks (command line, media keys, icon, global shortcuts) is an `Action` (`src/instance.rs`) or

@@ -371,13 +371,11 @@ mod tests {
 
     #[test]
     fn genres_and_countries_have_names() {
-        for (code, _) in crate::i18n::LANGUAGES {
-            let texts = crate::i18n::I18n::new(Some(code), &Default::default());
-            let genres = GENRES.iter().map(|(name, _)| format!("genre-{name}"));
-            let countries = COUNTRIES.split(' ').map(|code| format!("country-{code}"));
-            for key in genres.chain(countries) {
-                assert_ne!(texts.text(&key), key, "{code}");
-            }
+        let texts = crate::i18n::I18n::new(Some("en"), &Default::default());
+        let genres = GENRES.iter().map(|(name, _)| format!("genre-{name}"));
+        let countries = COUNTRIES.split(' ').map(|code| format!("country-{code}"));
+        for key in genres.chain(countries) {
+            assert_ne!(texts.text(&key), key);
         }
     }
 
