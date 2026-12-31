@@ -4,8 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-- `Ctrl+R`, or Radios in the menu, finds Internet radios by name in a directory, Radio Browser, and shows
-  the most popular ones first. `Enter` plays one, `Ctrl+Enter` adds it to the playlist. Only this window
+- `Ctrl+R`, or Radios in the menu, finds Internet radios by name, genre and country in a directory, Radio
+  Browser, and shows the most popular ones first. `Enter` plays one, `Ctrl+Enter` adds it to the playlist. Only this window
   asks the directory, which is told which radio plays from there.
 
 ## [0.7.3] - 2026-12-31

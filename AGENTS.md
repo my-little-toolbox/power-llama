@@ -37,7 +37,7 @@ GitHub milestones what is left to do.
 
 ## Translations
 
-Texts are in `locales/<code>/main.ftl` ([Fluent](https://projectfluent.org)). For a new language,
+Texts are in `locales/<code>/main.ftl`, and names of countries in `countries.ftl` ([Fluent](https://projectfluent.org)). For a new language,
 copy `locales/en`, translate it, and add it to `LANGUAGES` in `src/i18n.rs`. A test checks that all
 languages have the same keys and variables. Texts drawn on skins are not translated.
 

@@ -6,11 +6,19 @@
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
+/// The files of a language.
+macro_rules! texts {
+    ($code:literal) => {
+        concat!(
+            include_str!(concat!("../locales/", $code, "/main.ftl")),
+            "\n",
+            include_str!(concat!("../locales/", $code, "/countries.ftl")),
+        )
+    };
+}
+
 /// Code and texts of each language. The first one fills in for the others.
-pub const LANGUAGES: [(&str, &str); 2] = [
-    ("en", include_str!("../locales/en/main.ftl")),
-    ("fr", include_str!("../locales/fr/main.ftl")),
-];
+pub const LANGUAGES: [(&str, &str); 2] = [("en", texts!("en")), ("fr", texts!("fr"))];
 
 type Bundle = FluentBundle<FluentResource>;
 

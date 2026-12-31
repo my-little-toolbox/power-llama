@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::audio::stream::is_address;
@@ -27,6 +28,47 @@ const MOST: &str = "300";
 const LARGEST: u64 = 4 << 20;
 /// What `audio::stream` decodes, as the directory calls it.
 const CODECS: [&str; 4] = ["MP3", "AAC", "AAC+", "OGG"];
+
+/// Those to choose from, with what the directory calls them: a radio has any words that its listeners
+/// gave it. More precise ones that contain them are found too, such as `classic rock`.
+pub const GENRES: [(&str, &str); 33] = [
+    ("pop", "pop"),
+    ("rock", "rock"),
+    ("metal", "metal"),
+    ("punk", "punk"),
+    ("indie", "indie"),
+    ("electro", "electro"),
+    ("house", "house"),
+    ("techno", "techno"),
+    ("dance", "dance"),
+    ("disco", "disco"),
+    ("hiphop", "hip hop"),
+    ("rap", "rap"),
+    ("rnb", "rnb"),
+    ("soul", "soul"),
+    ("funk", "funk"),
+    ("jazz", "jazz"),
+    ("blues", "blues"),
+    ("classical", "classical"),
+    ("country", "country"),
+    ("folk", "folk"),
+    ("reggae", "reggae"),
+    ("latin", "latin"),
+    ("chill", "chill"),
+    ("ambient", "ambient"),
+    ("oldies", "oldies"),
+    ("seventies", "1970s"),
+    ("eighties", "1980s"),
+    ("nineties", "1990s"),
+    ("noughties", "2000s"),
+    ("news", "news"),
+    ("talk", "talk"),
+    ("sport", "sport"),
+    ("christian", "christian"),
+];
+
+/// Those that have radios, by their code.
+pub const COUNTRIES: &str = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AZ BA BB BD BE BF BG BH BI BJ BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DK DM DO DZ EC EE EG ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NG NI NL NO NP NU NZ OM PA PE PF PG PH PK PL PM PR PS PT PW PY QA RE RO RS RU RW SA SC SD SE SG SH SI SK SL SM SN SO SR SS SV SX SY TC TD TF TG TH TJ TL TM TN TO TR TT TW TZ UA UG UM UN US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Radio {
@@ -80,6 +122,37 @@ impl Radio {
     }
 }
 
+/// Which radios to look for.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Filter {
+    /// One of `GENRES`. `None`: all of them.
+    pub genre: Option<String>,
+    /// One of `COUNTRIES`. `None`: all of them.
+    pub country: Option<String>,
+}
+
+impl Filter {
+    fn tag(&self) -> Option<&'static str> {
+        let genre = self.genre.as_deref()?;
+        let mut genres = GENRES.into_iter();
+        genres.find_map(|(name, tag)| (name == genre).then_some(tag))
+    }
+
+    fn country(&self) -> Option<&'static str> {
+        let country = self.country.as_deref()?;
+        COUNTRIES.split(' ').find(|code| *code == country)
+    }
+
+    /// Without what is not in the lists: the file of the settings can be edited.
+    pub fn known(self) -> Self {
+        Self {
+            genre: self.tag().and(self.genre.clone()),
+            country: self.country().map(str::to_owned),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
     Searching,
@@ -128,7 +201,7 @@ impl Directory {
 
     /// Looks for radios by their name, those that are listened to the most first. Without a name, it
     /// finds these among all.
-    pub fn search(&self, name: &str) {
+    pub fn search(&self, name: &str, filter: &Filter) {
         let search = {
             let mut shared = self.lock();
             shared.search += 1;
@@ -136,14 +209,17 @@ impl Directory {
             shared.search
         };
         let (directory, name) = (self.clone(), name.trim().to_owned());
+        let (genre, country) = (filter.tag(), filter.country());
         std::thread::spawn(move || {
-            let query = [
+            let mut query = vec![
                 ("name", name.as_str()),
                 ("order", "clickcount"),
                 ("reverse", "true"),
                 ("hidebroken", "true"),
                 ("limit", MOST),
             ];
+            query.extend(genre.map(|genre| ("tag", genre)));
+            query.extend(country.map(|country| ("countrycode", country)));
             let answer = ask(&directory.servers(), "/json/stations/search", &query);
             let radios = answer.as_ref().and_then(read);
             {
@@ -291,6 +367,29 @@ mod tests {
         let mut station = with("bitrate", json!(0));
         station["countrycode"] = Value::Null;
         assert_eq!(Radio::read(&station).unwrap().details(), "MP3");
+    }
+
+    #[test]
+    fn genres_and_countries_have_names() {
+        for (code, _) in crate::i18n::LANGUAGES {
+            let texts = crate::i18n::I18n::new(Some(code));
+            let genres = GENRES.iter().map(|(name, _)| format!("genre-{name}"));
+            let countries = COUNTRIES.split(' ').map(|code| format!("country-{code}"));
+            for key in genres.chain(countries) {
+                assert_ne!(texts.text(&key), key, "{code}");
+            }
+        }
+    }
+
+    #[test]
+    fn forgets_unknown_filters() {
+        let filter = |genre: &str, country: &str| Filter {
+            genre: Some(genre.to_owned()),
+            country: Some(country.to_owned()),
+        };
+        assert_eq!(filter("hiphop", "FR").tag(), Some("hip hop"));
+        assert_eq!(filter("hiphop", "FR").known(), filter("hiphop", "FR"));
+        assert_eq!(filter("noise", "France").known(), Filter::default());
     }
 
     #[test]

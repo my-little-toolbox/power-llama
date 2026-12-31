@@ -36,7 +36,7 @@ impl Index {
 }
 
 /// Without accents, capitals, nor other ways to write the same letters.
-fn simplify(text: &str) -> String {
+pub fn simplify(text: &str) -> String {
     let mut simple = String::with_capacity(text.len());
     for c in DecomposingNormalizerBorrowed::new_nfkd()
         .normalize(text)

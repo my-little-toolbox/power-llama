@@ -12,6 +12,7 @@ use crate::audio::equalizer::{self, BANDS, Frequencies, MAX_GAIN};
 use crate::audio::gain::{self, MAX_PREAMP};
 use crate::audio::output::Device;
 use crate::audio::presets::Preset;
+use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::visualizer::{self, Mode};
 use crate::visuals::Scene;
@@ -58,6 +59,8 @@ pub struct Config {
     pub system_places: bool,
     pub visualizer_options: visualizer::Options,
     pub visuals: Visuals,
+    /// Of the window that finds them.
+    pub radios: Filter,
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
@@ -155,6 +158,7 @@ impl Default for Config {
             system_places: false,
             visualizer_options: visualizer::Options::default(),
             visuals: Visuals::default(),
+            radios: Filter::default(),
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),

@@ -213,6 +213,8 @@ address-add = Ajouter
 # Directory of radios
 radios-title = Radios
 radios-name = Nom d'une radio (vide : les plus populaires) :
+radios-all-genres = Tous les genres
+radios-all-countries = Tous les pays
 radios-play = Lire
 radios-add = Ajouter
 radios-again = Réessayer
@@ -222,6 +224,41 @@ radios-found = { $count ->
     [one] { $count } radio
    *[other] { $count } radios
 }
+
+# Genres of the radios
+genre-pop = Pop
+genre-rock = Rock
+genre-metal = Metal
+genre-punk = Punk
+genre-indie = Indé
+genre-electro = Électro
+genre-house = House
+genre-techno = Techno
+genre-dance = Dance
+genre-disco = Disco
+genre-hiphop = Hip-hop
+genre-rap = Rap
+genre-rnb = R&B
+genre-soul = Soul
+genre-funk = Funk
+genre-jazz = Jazz
+genre-blues = Blues
+genre-classical = Classique
+genre-country = Country
+genre-folk = Folk
+genre-reggae = Reggae
+genre-latin = Musique latine
+genre-chill = Chillout
+genre-ambient = Ambient
+genre-oldies = Oldies
+genre-seventies = Années 70
+genre-eighties = Années 80
+genre-nineties = Années 90
+genre-noughties = Années 2000
+genre-news = Infos
+genre-talk = Débats
+genre-sport = Sport
+genre-christian = Chrétien
 
 # The playlist as a web page
 html-summary = { $count ->

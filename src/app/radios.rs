@@ -10,7 +10,8 @@ use super::command::Command;
 use super::dialogs::{Paste, only_field};
 use super::window::{self, Window};
 use crate::playlist::formats::Item;
-use crate::radios::{Directory, PAGE, Radio, State};
+use crate::playlist::search::simplify;
+use crate::radios::{COUNTRIES, Directory, Filter, GENRES, PAGE, Radio, State};
 
 const SIZE: Vec2 = Vec2::new(460.0, 380.0);
 /// Without typing, before the directory is asked.
@@ -29,25 +30,30 @@ pub struct Radios {
     settled: bool,
     selected: usize,
     reveal: bool,
+    genres: Vec<Choice>,
+    countries: Vec<Choice>,
 }
 
+/// What is chosen, and its name.
+type Choice = (Option<String>, String);
+
 impl Radios {
-    fn search(&mut self) {
+    fn search(&mut self, filter: &Filter) {
         self.typed = None;
         self.searched.clone_from(&self.text);
-        self.directory.search(&self.text);
+        self.directory.search(&self.text, filter);
         self.settled = false;
     }
 
     /// Searches once the text no longer changes.
-    fn update(&mut self, ctx: &egui::Context) {
+    fn update(&mut self, ctx: &egui::Context, filter: &Filter) {
         let Some(typed) = self.typed else {
             return;
         };
         match PAUSE.checked_sub(typed.elapsed()) {
             Some(left) if !left.is_zero() => ctx.request_repaint_after(left),
             _ if self.text.trim() == self.searched.trim() => self.typed = None,
-            _ => self.search(),
+            _ => self.search(filter),
         }
     }
 }
@@ -65,17 +71,45 @@ impl App {
             settled: false,
             selected: 0,
             reveal: false,
+            genres: self.genres(),
+            countries: self.countries(),
         };
         // The most popular ones.
-        radios.search();
+        self.config.radios = std::mem::take(&mut self.config.radios).known();
+        radios.search(&self.config.radios);
         self.radios = Some(radios);
+    }
+
+    fn genres(&self) -> Vec<Choice> {
+        let all = (None, self.i18n.text("radios-all-genres"));
+        let name = |genre: &str| self.i18n.text(&format!("genre-{genre}"));
+        let genres = GENRES.map(|(genre, _)| (Some(genre.to_owned()), name(genre)));
+        std::iter::once(all).chain(genres).collect()
+    }
+
+    /// In the order of their names.
+    fn countries(&self) -> Vec<Choice> {
+        let all = (None, self.i18n.text("radios-all-countries"));
+        let name = |code: &str| self.i18n.text(&format!("country-{code}"));
+        let countries = COUNTRIES.split(' ');
+        let countries = countries.map(|code| (Some(code.to_owned()), name(code)));
+        let mut countries: Vec<_> = countries.collect();
+        countries.sort_by_cached_key(|(_, name)| simplify(name));
+        std::iter::once(all).chain(countries).collect()
+    }
+
+    pub(super) fn filter_radios(&mut self, filter: Filter) {
+        self.config.radios = filter;
+        if let Some(radios) = &mut self.radios {
+            radios.search(&self.config.radios);
+        }
     }
 
     pub(super) fn show_radios(&mut self, ctx: &egui::Context) {
         let Some(mut radios) = self.radios.take() else {
             return;
         };
-        radios.update(ctx);
+        radios.update(ctx, &self.config.radios);
         let (state, found) = radios.directory.found();
         if state == State::Found && !radios.settled {
             radios.settled = true;
@@ -87,11 +121,19 @@ impl App {
         let frame = ("radios", title.as_str(), SIZE);
         let mut paste = Paste::new(ctx);
         let (mut play, mut add, mut again) = (false, false, false);
+        let mut filter = self.config.radios.clone();
+        let mut filtered = false;
         let mut window = std::mem::take(&mut radios.window);
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
             paste.give(ui);
             // Before the field, which has another use for some of these keys.
             let count = found.len();
+            if egui::Popup::is_any_open(ui.ctx())
+                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+            {
+                // And not the window.
+                egui::Popup::close_all(ui.ctx());
+            }
             ui.input_mut(|input| {
                 add |= input.consume_key(Modifiers::COMMAND, Key::Enter);
                 play |= input.consume_key(Modifiers::NONE, Key::Enter);
@@ -111,6 +153,13 @@ impl App {
                 radios.typed = Some(Instant::now());
                 ui.ctx().request_repaint_after(PAUSE);
             }
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+                let (genre, country) = (&mut filter.genre, &mut filter.country);
+                filtered |= look.choose(ui, "genre", width, &radios.genres, genre);
+                filtered |= look.choose(ui, "country", width, &radios.countries, country);
+            });
             ui.add_space(6.0);
             let mut list = ui.available_rect_before_wrap();
             list.max.y -= look.button_height(ui) + 12.0;
@@ -144,13 +193,16 @@ impl App {
         });
         radios.window = window;
         if again {
-            radios.search();
+            radios.search(&self.config.radios);
         }
         // Those on the screen may still be the ones of the text before.
         let is_late = radios.typed.is_some() || state == State::Searching;
         let radio = found.get(radios.selected).filter(|_| !is_late).cloned();
         if open {
             self.radios = Some(radios);
+        }
+        if filtered {
+            self.execute(ctx, Command::FilterRadios(filter));
         }
         match radio {
             Some(radio) if play => self.execute(ctx, Command::PlayRadio(radio)),

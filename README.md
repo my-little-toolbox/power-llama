@@ -65,10 +65,10 @@ cargo run --example export_skin -- my-skin
 
 ## Radios
 
-`Ctrl+R`, or the menu, finds Internet radios by name, the most popular ones first. They come from
+`Ctrl+R`, or the menu, finds Internet radios by name, genre and country, the most popular ones first. They come from
 [Radio Browser](https://www.radio-browser.info/), a free directory that anyone can complete. It receives
 what is searched and which radio plays from this window, and nothing while the window is closed. Radios
-that this program cannot play are left out. `Ctrl+L` plays any other one from its address.
+that this program cannot play are left out. Not all of them have a genre. `Ctrl+L` plays any other one from its address.
 
 ## Visualizations
 

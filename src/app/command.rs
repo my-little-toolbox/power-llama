@@ -15,7 +15,7 @@ use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
 use crate::playlist::Step;
-use crate::radios::Radio;
+use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
 use crate::skin::Skin;
 use crate::update::install;
@@ -72,6 +72,8 @@ pub enum Command {
     AddAddress,
     /// Finds radios in a directory.
     ShowRadios,
+    /// Which ones it finds.
+    FilterRadios(Filter),
     PlayRadio(Radio),
     /// To the playlist.
     AddRadio(Radio),
@@ -245,6 +247,7 @@ impl App {
             Command::OpenAddress => self.open_address(true),
             Command::AddAddress => self.open_address(false),
             Command::ShowRadios => self.open_radios(ctx),
+            Command::FilterRadios(filter) => self.filter_radios(filter),
             Command::PlayRadio(radio) => self.open_radio(radio, true),
             Command::AddRadio(radio) => self.open_radio(radio, false),
             Command::ClearPlaylist => self.edit_playlist(|list| list.clear()),
