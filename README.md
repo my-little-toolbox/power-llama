@@ -19,7 +19,7 @@ The main window, the equalizer and the playlist work. What is left to do is in t
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
 - modern skins (`.wal`) are not supported;
-- no media library, nor plugins;
+- no media library;
 - radios in HLS (`.m3u8`) do not play, and those in HE-AAC (often called AAC+) play
   without their highest sounds;
 - the programs for Windows and macOS are recent, and little used yet;
@@ -48,13 +48,14 @@ It updates itself: at each launch, the splash screen looks for a newer release, 
 replaces its own file, and restarts in the new version. The menu turns this off.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
-programs that open audio files, playlists and skins (`.wsz`): it opens those for which no other program was chosen.
+programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
+other program was chosen.
 The menu follows it when it is moved, once it is started from its new place. It writes three files in
 `~/.local/share`, to delete with it:
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
-- `mime/packages/power-llama.xml`, the type of skins
+- `mime/packages/power-llama.xml`, the types of skins and plugins
 
 ### Windows
 
@@ -148,8 +149,9 @@ them. `Ctrl+Alt+I` opens their window, which names, removes and orders them (`Al
 
 ## Visualizations
 
-`Ctrl+Shift+K`, or the menu, opens a window with effects that follow the music and fade into one another.
-They are drawn by this program, with OpenGL 3.1 or later: it does not read MilkDrop presets.
+With the [plugin](#plugins) `visualizations`, `Ctrl+Shift+K`, or the menu, opens a window with effects that follow the
+music and fade into one another. Without it, nothing shows this window. The effects need OpenGL 3.1 or later. They are
+our own: the program does not read MilkDrop presets.
 
 | Key, in this window | Action |
 | --- | --- |
@@ -185,10 +187,14 @@ share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so t
 
 ## Plugins
 
-What few people need will come from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on
-demand. There is none yet, nor a way to install them. The program already downloads their list at launch, at most once
-a day, without waiting for it, and keeps it in the folder `plugins` of its data. The request says nothing about you.
-Turning off `Update the program automatically`, in the preferences, also stops it.
+What few people need comes from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on demand.
+Download a `.llama` file from [packages](https://github.com/power-llama/plugins/tree/main/packages), then open it with
+the program, drop it on the window, or give it on the command line: it is installed at once, in the folder `plugins` of
+the data. To remove it, delete it there and start the player again. The program has no window for this yet.
+
+The program downloads the list of the plugins at launch, at most once a day, without waiting for it, and keeps it in the
+same folder. The requests say nothing about you. Turning off `Update the program automatically`, in the preferences,
+also stops this.
 
 ## Keys
 

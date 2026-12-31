@@ -19,7 +19,7 @@ const ICON: &str = "icons/hicolor/scalable/apps/power-llama.svg";
 const MARK: &str = "X-PowerLlama-AppImage";
 const VERSION_MARK: &str = "X-AppImage-Version";
 
-/// The type of skins, that desktops do not know.
+/// The types of skins and plugins, that desktops do not know.
 const TYPES: &str = "mime/packages/power-llama.xml";
 
 const TEMPLATE: &str = include_str!("../../packaging/linux/power-llama.desktop");
@@ -154,7 +154,9 @@ mod tests {
             assert_eq!(value(&text, "Exec"), Some("\"/My Apps/llama.AppImage\" %F"));
             assert_eq!(value(&text, "TryExec"), None);
             assert!(value(&text, "MimeType").unwrap().contains("audio/mpeg;"));
-            assert!(value(&text, "MimeType").unwrap().contains("x-winamp-skin;"));
+            for ours in ["x-winamp-skin;", "x-power-llama-plugin;"] {
+                assert!(value(&text, "MimeType").unwrap().contains(ours));
+            }
             assert!(data.join(ICON).is_file());
             assert!(data.join(TYPES).is_file());
         });

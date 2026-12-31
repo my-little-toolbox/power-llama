@@ -16,7 +16,6 @@ use crate::radios::Filter;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::shortcuts;
 use crate::visualizer::{self, Mode};
-use crate::visuals::Scene;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -130,7 +129,8 @@ pub struct Playlist {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Visuals {
-    pub scene: Scene,
+    /// Its identifier. Empty: the first one.
+    pub scene: String,
     /// The scenes change by themselves.
     pub auto: bool,
     /// Of the window, in points.
@@ -140,7 +140,7 @@ pub struct Visuals {
 impl Default for Visuals {
     fn default() -> Self {
         Self {
-            scene: Scene::default(),
+            scene: String::new(),
             auto: true,
             size: None,
         }

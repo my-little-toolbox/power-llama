@@ -24,8 +24,8 @@ impl App {
     }
 
     pub(super) fn receive(&mut self, ctx: &egui::Context, request: &Request) {
-        let (skins, music): (Vec<_>, Vec<_>) = request
-            .paths()
+        let paths = self.install_plugins(request.paths());
+        let (skins, music): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .partition(|path| crate::config::is_skin(path));
         if let Some(skin) = skins.first() {

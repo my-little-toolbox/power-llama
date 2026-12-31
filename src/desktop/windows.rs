@@ -13,11 +13,13 @@ use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNo
 
 use crate::audio::EXTENSIONS;
 use crate::playlist::formats;
+use crate::plugins::package;
 
 const CLASSES: &str = r"Software\Classes";
 const PROGRAM: &str = r"Software\PowerLlama";
 const FILE: &str = "PowerLlama.File";
 const SKIN: &str = "PowerLlama.Skin";
+const PLUGIN: &str = "PowerLlama.Plugin";
 
 /// Registers this program, if not already done: only again for a new version, or another place.
 pub fn register(program: &Path) -> io::Result<()> {
@@ -30,6 +32,7 @@ pub fn register(program: &Path) -> io::Result<()> {
     for (class, name) in [
         (FILE, "Audio file or playlist"),
         (SKIN, "Winamp skin"),
+        (PLUGIN, "Power Llama plugin"),
         (r"Applications\power-llama.exe", ""),
     ] {
         let class = format!(r"{CLASSES}\{class}");
@@ -47,7 +50,8 @@ pub fn register(program: &Path) -> io::Result<()> {
     write(&capabilities, "ApplicationName", "Power Llama")?;
     write(&capabilities, "ApplicationDescription", "Audio player")?;
     let files = EXTENSIONS.iter().chain(&formats::EXTENSIONS);
-    for (extension, class) in files.map(|e| (*e, FILE)).chain([("wsz", SKIN)]) {
+    let ours = [("wsz", SKIN), (package::EXTENSION, PLUGIN)];
+    for (extension, class) in files.map(|e| (*e, FILE)).chain(ours) {
         let extension = format!(".{extension}");
         let key = format!(r"{CLASSES}\{extension}");
         write(&format!(r"{key}\OpenWithProgids"), class, "")?;

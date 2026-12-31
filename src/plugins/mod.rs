@@ -44,6 +44,8 @@ struct Shared {
     /// Sorted by identifier.
     installed: Vec<Arc<Plugin>>,
     refreshing: bool,
+    /// Plugins came or went.
+    changed: bool,
 }
 
 pub struct Plugins {
@@ -61,7 +63,7 @@ impl Plugins {
                 .and_then(|bytes| catalog::read(&bytes))
                 .unwrap_or_default(),
             installed: installed(&folder),
-            refreshing: false,
+            ..Shared::default()
         };
         Self {
             folder,
@@ -79,6 +81,11 @@ impl Plugins {
     /// go while the program runs.
     pub fn installed(&self) -> Vec<Arc<Plugin>> {
         self.shared.lock().unwrap().installed.clone()
+    }
+
+    /// Whether plugins came or went since the last call.
+    pub fn take_changed(&self) -> bool {
+        std::mem::take(&mut self.shared.lock().unwrap().changed)
     }
 
     /// The plugin of the catalog that plays a file. It reads the start of the file.
@@ -119,7 +126,16 @@ impl Plugins {
         });
     }
 
-    /// Installs a plugin that was downloaded and compared with the catalog, in the place of its older version.
+    /// Installs a plugin that the user opened.
+    pub fn add_file(&self, path: &Path) -> Result<Description, Error> {
+        let mut bytes = Vec::new();
+        let file = File::open(path).map_err(|_| Error::Damaged)?;
+        let read = file.take(package::LARGEST).read_to_end(&mut bytes);
+        read.map_err(|_| Error::Damaged)?;
+        self.add(&bytes)
+    }
+
+    /// Installs a plugin, in the place of its other version.
     pub fn add(&self, bytes: &[u8]) -> Result<Description, Error> {
         let description = package::check(bytes)?;
         let name = file_name(&description.id);
@@ -131,6 +147,7 @@ impl Plugins {
         others.retain(|other| other.description.id != description.id);
         others.push(Arc::new(plugin));
         others.sort_by(|a, b| a.description.id.cmp(&b.description.id));
+        shared.changed = true;
         Ok(description)
     }
 
@@ -149,6 +166,7 @@ impl Plugins {
                 shared
                     .installed
                     .retain(|plugin| plugin.description.id != id);
+                shared.changed = true;
                 Ok(())
             }
         }
@@ -156,14 +174,14 @@ impl Plugins {
 }
 
 fn file_name(id: &str) -> String {
-    format!("{id}.zip")
+    format!("{id}.{}", package::EXTENSION)
 }
 
 fn installed(folder: &Path) -> Vec<Arc<Plugin>> {
     let files = fs::read_dir(folder).into_iter().flatten().flatten();
     let mut plugins: Vec<_> = files
         .map(|file| file.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "zip"))
+        .filter(|path| package::is_plugin(path))
         .filter_map(|path| Plugin::open(&path).ok().map(Arc::new))
         .collect();
     plugins.sort_by(|a, b| a.description.id.cmp(&b.description.id));

@@ -1,21 +1,49 @@
 //! Draws the scenes with OpenGL, one picture from the one before.
 
 use std::collections::HashMap;
+use std::io::Cursor;
 
 use eframe::egui_glow::ShaderVersion;
 use eframe::glow::{self, HasContext};
 
-use super::Scene;
+use super::effects::Scene;
 use super::sound::{POINTS, Sound};
 
 /// Lines of the picture, at most. It is made larger on bigger screens: these soft pictures do not
 /// show it.
 const MOST_LINES: u32 = 1080;
 
+/// Of a picture of an effect, in pixels on a side.
+const LARGEST: u32 = 4096;
+/// The first place for them: the last picture and the sound have the others.
+const PICTURES: u32 = 2;
+
 const VERTEX: &str = include_str!("shaders/vertex.glsl");
 const COMMON: &str = include_str!("shaders/common.glsl");
 const DRAW: &str = include_str!("shaders/draw.glsl");
 const SHOW: &str = include_str!("shaders/show.glsl");
+
+#[derive(Debug)]
+pub enum Error {
+    /// The others may still work.
+    Scene(Scene, String),
+    All(String),
+}
+
+impl From<String> for Error {
+    fn from(error: String) -> Self {
+        Self::All(error)
+    }
+}
+
+/// An effect that is ready.
+struct Made {
+    program: glow::Program,
+    /// With their names in the shader.
+    pictures: Vec<(String, glow::Texture)>,
+    /// Keeps its key from another one.
+    _scene: Scene,
+}
 
 /// What is drawn in a picture.
 #[derive(Clone)]
@@ -51,7 +79,7 @@ pub struct Renderer {
     sound: glow::Texture,
     show: glow::Program,
     /// Made when they are first shown.
-    scenes: HashMap<usize, glow::Program>,
+    scenes: HashMap<usize, Made>,
     /// The last picture, and the one being drawn.
     buffers: Option<[Buffer; 2]>,
     size: (i32, i32),
@@ -93,8 +121,11 @@ impl Renderer {
             gl.delete_vertex_array(self.vertices);
             gl.delete_texture(self.sound);
             gl.delete_program(self.show);
-            for program in self.scenes.into_values() {
-                gl.delete_program(program);
+            for made in self.scenes.into_values() {
+                gl.delete_program(made.program);
+                for (_, picture) in made.pictures {
+                    gl.delete_texture(picture);
+                }
             }
             for buffer in self.buffers.into_iter().flatten() {
                 buffer.destroy(gl);
@@ -108,7 +139,7 @@ impl Renderer {
         gl: &glow::Context,
         frame: Option<&Frame>,
         to: Target,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         unsafe {
             gl.disable(glow::SCISSOR_TEST);
             gl.disable(glow::BLEND);
@@ -132,11 +163,12 @@ impl Renderer {
         Ok(())
     }
 
-    unsafe fn draw_picture(&mut self, gl: &glow::Context, frame: &Frame) -> Result<(), String> {
+    unsafe fn draw_picture(&mut self, gl: &glow::Context, frame: &Frame) -> Result<(), Error> {
         unsafe {
             self.send_sound(gl, &frame.sound);
             for (scene, _) in &frame.layers {
-                self.prepare(gl, *scene)?;
+                self.prepare(gl, scene)
+                    .map_err(|error| Error::Scene(scene.clone(), error))?;
             }
             let Some([last, next]) = &self.buffers else {
                 return Ok(());
@@ -153,7 +185,7 @@ impl Renderer {
                 if *opacity < 1.0 {
                     gl.enable(glow::BLEND);
                 }
-                self.fill(gl, self.scenes[&(*scene as usize)], frame, *opacity);
+                self.fill(gl, &self.scenes[&scene.key()], frame, *opacity);
             }
             gl.disable(glow::BLEND);
 
@@ -179,7 +211,8 @@ impl Renderer {
         }
     }
 
-    unsafe fn fill(&self, gl: &glow::Context, program: glow::Program, frame: &Frame, opacity: f32) {
+    unsafe fn fill(&self, gl: &glow::Context, made: &Made, frame: &Frame, opacity: f32) {
+        let program = made.program;
         let sound = &frame.sound;
         let [bass, mids, trebles] = sound.levels();
         unsafe {
@@ -197,17 +230,38 @@ impl Renderer {
             // The speeds are those of 60 pictures per second.
             number("steps", (frame.dt * 60.0).clamp(0.0, 4.0));
             number("opacity", opacity);
+            for (at, (name, picture)) in (PICTURES..).zip(&made.pictures) {
+                gl.active_texture(glow::TEXTURE0 + at);
+                gl.bind_texture(glow::TEXTURE_2D, Some(*picture));
+                gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), at as i32);
+            }
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            for (at, _) in (PICTURES..).zip(&made.pictures) {
+                gl.active_texture(glow::TEXTURE0 + at);
+                gl.bind_texture(glow::TEXTURE_2D, None);
+            }
+            gl.active_texture(glow::TEXTURE0);
         }
     }
 
-    unsafe fn prepare(&mut self, gl: &glow::Context, scene: Scene) -> Result<(), String> {
-        let key = scene as usize;
-        if !self.scenes.contains_key(&key) {
-            let made = unsafe { program(gl, self.version, &[COMMON, scene.shader(), DRAW]) };
-            let made = made.map_err(|e| format!("{scene:?}: {e}"))?;
-            self.scenes.insert(key, made);
+    unsafe fn prepare(&mut self, gl: &glow::Context, scene: &Scene) -> Result<(), String> {
+        if self.scenes.contains_key(&scene.key()) {
+            return Ok(());
         }
+        let files = scene.pictures.iter();
+        let decoded = files.map(|(name, file)| Ok((name.clone(), decode(file)?)));
+        let decoded = decoded.collect::<Result<Vec<_>, String>>()?;
+        let program = unsafe { program(gl, self.version, &[COMMON, &scene.shader, DRAW])? };
+        let mut made = Made {
+            program,
+            pictures: Vec::new(),
+            _scene: scene.clone(),
+        };
+        for (name, picture) in decoded {
+            let texture = unsafe { send_picture(gl, &picture)? };
+            made.pictures.push((name, texture));
+        }
+        self.scenes.insert(scene.key(), made);
         Ok(())
     }
 
@@ -301,6 +355,42 @@ impl Buffer {
             gl.delete_framebuffer(self.framebuffer);
             gl.delete_texture(self.texture);
         }
+    }
+}
+
+/// With its first line at the bottom, as OpenGL wants it.
+fn decode(file: &[u8]) -> Result<image::RgbaImage, String> {
+    let mut reader = image::ImageReader::new(Cursor::new(file))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(LARGEST);
+    limits.max_image_height = Some(LARGEST);
+    reader.limits(limits);
+    let picture = reader.decode().map_err(|e| e.to_string())?;
+    Ok(picture.flipv().into_rgba8())
+}
+
+unsafe fn send_picture(
+    gl: &glow::Context,
+    picture: &image::RgbaImage,
+) -> Result<glow::Texture, String> {
+    unsafe {
+        let texture = texture(gl, glow::LINEAR, glow::CLAMP_TO_EDGE)?;
+        gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA8 as i32,
+            picture.width() as i32,
+            picture.height() as i32,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(Some(picture.as_raw())),
+        );
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        Ok(texture)
     }
 }
 

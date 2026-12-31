@@ -529,8 +529,10 @@ impl App {
         let (thin, peaks) = (!now.thin, !now.peaks);
         form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
         form.check("menu-bars-peaks", now.peaks, set(Options { peaks, ..now }));
-        let command = Command::ToggleSceneChanges;
-        form.check("prefs-scenes-auto", config.visuals.auto, command);
+        if !self.scenes.is_empty() {
+            let command = Command::ToggleSceneChanges;
+            form.check("prefs-scenes-auto", config.visuals.auto, command);
+        }
     }
 }
 
