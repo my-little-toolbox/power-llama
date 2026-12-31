@@ -57,6 +57,17 @@ impl Canvas {
         self
     }
 
+    /// Without what is beyond these sides.
+    pub fn cropped(self, largest: i32) -> Self {
+        if self.width <= largest && self.height <= largest {
+            return self;
+        }
+        let mut canvas = Self::new(self.width.min(largest), self.height.min(largest));
+        let all = Rect::new(0, 0, canvas.width, canvas.height);
+        canvas.blit(&self, all, 0, 0);
+        canvas
+    }
+
     pub fn as_bytes(&self) -> &[u8] {
         self.pixels.as_flattened()
     }

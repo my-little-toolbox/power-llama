@@ -33,10 +33,15 @@ impl Archive {
         let mut archive = Self::default();
         let mut total = 0;
         for entry in fs::read_dir(path)?.take(MAX_FILES) {
-            let path = entry?.path();
+            // A file that cannot be read must not hide the others.
+            let Ok(entry) = entry else { continue };
+            let path = entry.path();
             let name = path.to_string_lossy();
-            if path.is_file() && is_wanted(&name) {
-                archive.add(&name, File::open(&path)?, &mut total)?;
+            if path.is_file()
+                && is_wanted(&name)
+                && let Ok(file) = File::open(&path)
+            {
+                archive.add(&name, file, &mut total)?;
             }
         }
         Ok(archive)
@@ -54,10 +59,7 @@ impl Archive {
                 continue;
             };
             if is_wanted(&name) {
-                match archive.add(&name, file, &mut total) {
-                    Err(SkinError::Io(_)) | Ok(()) => {}
-                    Err(e) => return Err(e),
-                }
+                archive.add(&name, file, &mut total)?;
             }
         }
         Ok(archive)
@@ -67,8 +69,8 @@ impl Archive {
         let mut bytes = Vec::new();
         let read = file.take(MAX_FILE + 1).read_to_end(&mut bytes);
         // The start of a damaged file is better than nothing.
-        if bytes.is_empty() {
-            read?;
+        if bytes.is_empty() && read.is_err() {
+            return Ok(());
         }
         *total += bytes.len() as u64;
         if bytes.len() as u64 > MAX_FILE || *total > MAX_TOTAL {

@@ -21,6 +21,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - Files are read two seconds in advance: a network drive or a slow disk that stops for a moment is no longer heard, and a
   longer stop gives silence instead of losing the sound output.
 - Pause and stop answer at once while a file opens, also with a slow plugin.
+- Skins and plugins can no longer use up the memory or the processor: their pictures, shapes, animations and code have
+  limits. In a skin that is a folder, a file that cannot be read no longer refuses the others.
 
 ## [0.9.3] - 2026-12-31
 
