@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, ViewportCommand, ViewportId};
 
 use super::App;
-use super::files::Request;
+use super::files::Request as Question;
 use super::menu::Page;
 use super::window::Window;
 use crate::audio::equalizer::{BANDS, Frequencies};
@@ -14,6 +14,7 @@ use crate::audio::output::Device;
 use crate::audio::presets::Preset;
 use crate::config::TitleScroll;
 use crate::i18n::I18n;
+use crate::instance::Request;
 use crate::playlist::Step;
 use crate::radios::{Filter, Radio};
 use crate::render::main_window::Playback;
@@ -65,7 +66,7 @@ pub enum Command {
     ToggleSceneChanges,
     SetTitleScroll(TitleScroll),
 
-    Ask(Request),
+    Ask(Question),
     /// Asks for an address, to play it.
     OpenAddress,
     /// The same, to add it to the playlist.
@@ -129,6 +130,8 @@ pub enum Command {
     /// The three parts in a single window, or not.
     ToggleAttached,
     Minimize,
+    /// In front of the other programs.
+    Raise,
     /// `None`: the skin of Power Llama.
     SetSkin(Option<PathBuf>),
     RandomSkin,
@@ -330,6 +333,7 @@ impl App {
             Command::Minimize => {
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Minimized(true))
             }
+            Command::Raise => super::remote::raise(ctx),
             Command::SetSkin(None) => {
                 self.config.skin = None;
                 self.set_skin(Skin::builtin());
@@ -369,7 +373,7 @@ impl App {
                 if let Some(program) = self.updater.program.clone() {
                     // Before the new one reads them.
                     self.save();
-                    match install::restart(&program, &[]) {
+                    match install::restart(&program, &Request::default()) {
                         Ok(()) => {
                             ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close)
                         }
@@ -411,7 +415,7 @@ impl App {
             Some(id) => self.play(id),
             None => {
                 let folder = self.config.folder.as_deref();
-                self.dialogs.ask(Request::OpenFiles, &self.i18n, folder);
+                self.dialogs.ask(Question::OpenFiles, &self.i18n, folder);
             }
         }
     }

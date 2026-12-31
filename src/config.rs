@@ -295,6 +295,11 @@ impl Folders {
         self.config.join("config.toml")
     }
 
+    /// Where launches of the program find each other.
+    pub fn instance(&self) -> PathBuf {
+        self.data.clone()
+    }
+
     /// The playlist, found again at the next launch.
     pub fn playlist_file(&self) -> PathBuf {
         self.data.join("playlist.m3u8")

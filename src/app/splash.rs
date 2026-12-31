@@ -1,6 +1,5 @@
 //! The splash screen: shows the picture of the program, and updates it before the player starts.
 
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -12,6 +11,7 @@ use super::surface::{self, Surface};
 use super::{App, ICON, NAME, Panel, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
+use crate::instance::{Instance, Request};
 use crate::update::{State, Updater, install};
 
 /// How long the last message stays.
@@ -46,7 +46,7 @@ pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
 }
 
 /// What the player needs to start.
-type Start = (Folders, Config, Vec<PathBuf>, Updater);
+type Start = (Folders, Config, (Request, Instance), Updater);
 
 /// What comes after the current message.
 #[derive(Debug, PartialEq, Eq)]
@@ -150,10 +150,17 @@ pub struct Program {
 }
 
 impl Program {
-    pub fn new(ctx: &egui::Context, folders: Folders, config: Config, files: Vec<PathBuf>) -> Self {
+    pub fn new(
+        ctx: &egui::Context,
+        folders: Folders,
+        config: Config,
+        asked: (Request, Instance),
+    ) -> Self {
         // Everything has the size decided by the skin.
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         ctx.add_plugin(super::input::ClipboardKeys);
+        let wake = ctx.clone();
+        asked.1.on_request(move || wake.request_repaint());
         let wake = ctx.clone();
         let updater = Updater::new(move || wake.request_repaint());
         // Not again after an update: a faulty release would restart for ever.
@@ -168,14 +175,15 @@ impl Program {
                 state: updater.state(),
                 shown: None,
             }),
-            start: Some((folders, config, files, updater)),
+            start: Some((folders, config, asked, updater)),
             app: None,
         }
     }
 
     /// Follows the update, until the player starts or the new version replaces this one.
     fn advance(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        let (Some(splash), Some((.., files, updater))) = (&mut self.splash, &self.start) else {
+        let (Some(splash), Some((.., (request, _), updater))) = (&mut self.splash, &self.start)
+        else {
             return;
         };
         let Some(shown) = &mut splash.shown else {
@@ -191,7 +199,7 @@ impl Program {
             Next::Play => self.play(ctx, frame),
             Next::Restart => {
                 let program = updater.program.as_deref();
-                if program.is_some_and(|program| install::restart(program, files).is_ok()) {
+                if program.is_some_and(|program| install::restart(program, request).is_ok()) {
                     self.start = None;
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 } else {
@@ -203,7 +211,7 @@ impl Program {
     }
 
     fn play(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
-        let Some((folders, mut config, files, updater)) = self.start.take() else {
+        let Some((folders, mut config, asked, updater)) = self.start.take() else {
             return;
         };
         let screens = screens::screens(frame);
@@ -214,7 +222,7 @@ impl Program {
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
         // Again: eframe creates the window hidden, and X11 forgets the level of a hidden window.
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(surface::level(&config)));
-        self.app = Some(App::new(ctx, folders, config, files, updater));
+        self.app = Some(App::new(ctx, folders, config, asked, updater));
         self.splash = None;
     }
 }

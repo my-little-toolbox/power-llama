@@ -17,6 +17,8 @@ fontique = { version = "0.13", default-features = false, features = ["system", "
 # Already there: egui opens links with it.
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
+# Reaches the player that is already there. Local sockets, or pipes on Windows.
+interprocess = { version = "2.4", default-features = false }
 lofty = "0.26"
 mpt = "0.2"
 opus-pure = "0.2"

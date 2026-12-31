@@ -6,6 +6,7 @@ pub mod config;
 #[cfg(target_os = "linux")]
 pub mod desktop;
 pub mod i18n;
+pub mod instance;
 pub mod playlist;
 pub mod radios;
 pub mod render;
