@@ -41,7 +41,7 @@ title says why.
    someone's music. `decodes_every_format` counts them.
 7. `[profile.dev.package...]` with `opt-level = 3` in `Cargo.toml`, or it stutters with `cargo run`.
 
-Read #162 first: some formats are to become plugins.
+Read #180 first: the formats that few people use are to become plugins.
 
 ## Network
 

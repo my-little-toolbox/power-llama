@@ -8,6 +8,7 @@ pub mod i18n;
 pub mod instance;
 pub mod media;
 pub mod playlist;
+pub mod plugins;
 pub mod radios;
 pub mod render;
 pub mod shortcuts;

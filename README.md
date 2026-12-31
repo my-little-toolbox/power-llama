@@ -183,6 +183,13 @@ To translate the interface, `Add a language...`, in the preferences, opens a fol
 again after each change. Your file wins over the one that is downloaded. Texts that are missing stay in English. Please
 share your work in [power-llama/i18n](https://github.com/power-llama/i18n), so that everyone gets it.
 
+## Plugins
+
+What few people need will come from [power-llama/plugins](https://github.com/power-llama/plugins), on GitHub, on
+demand. There is none yet, nor a way to install them. The program already downloads their list at launch, at most once
+a day, without waiting for it, and keeps it in the folder `plugins` of its data. The request says nothing about you.
+Turning off `Update the program automatically`, in the preferences, also stops it.
+
 ## Keys
 
 | Key | Action | Key | Action |

@@ -3,24 +3,22 @@
 //! They are kept in a folder of the program, apart from the files of the user. A file is only written
 //! once it is complete and checked: an error leaves what was there.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use std::{fs, io};
 
 use serde::Deserialize;
 
 use crate::i18n;
 use crate::update::Error;
+use crate::update::files::{self, write};
 use crate::update::install::sha256;
-use crate::update::release::get;
 
 const SOURCE: &str = "https://raw.githubusercontent.com/power-llama/i18n/main";
 /// The list, there and in the folder of the program.
 const LIST: &str = "languages.json";
 /// In bytes. A language has about 20,000 of them.
 const LARGEST: u64 = 1 << 20;
-const PATIENCE: Duration = Duration::from_secs(30);
 
 /// A language of the list.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -201,14 +199,7 @@ fn is_wanted(folder: &Path, language: &Language, update: bool) -> bool {
 }
 
 fn receive(name: &str) -> Result<Vec<u8>, Error> {
-    let mut response = get(&format!("{SOURCE}/{name}"), "*/*", PATIENCE)?;
-    match response.status().as_u16() {
-        200 => {}
-        code => return Err(Error::Status(code)),
-    }
-    let body = response.body_mut().with_config().limit(LARGEST);
-    body.read_to_vec()
-        .map_err(|e| Error::Network(e.to_string()))
+    files::receive(&format!("{SOURCE}/{name}"), LARGEST)
 }
 
 /// The languages of a list. Codes become names of files: only those written as we do are taken.
@@ -224,21 +215,6 @@ fn check(language: &Language, text: &[u8]) -> Result<(), Error> {
         && sha256(text) == language.sha256
         && std::str::from_utf8(text).is_ok();
     is_right.then_some(()).ok_or(Error::Damaged)
-}
-
-fn write(folder: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
-    let path = folder.join(name);
-    // Two downloads may write at the same time.
-    let part = folder.join(format!("{name}.{:?}.part", std::thread::current().id()));
-    let result: io::Result<()> = (|| {
-        fs::create_dir_all(folder)?;
-        fs::write(&part, bytes)?;
-        fs::rename(&part, &path)
-    })();
-    result.map_err(|e| {
-        let _ = fs::remove_file(&part);
-        Error::Write(format!("{} ({e})", path.display()))
-    })
 }
 
 #[cfg(test)]

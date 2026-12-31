@@ -45,6 +45,7 @@ use crate::playlist::bookmarks::Bookmarks;
 use crate::playlist::metadata::{Metadata, Reader};
 use crate::playlist::{Entry, Playlist, Step};
 use crate::playlist::{formats, html};
+use crate::plugins::Plugins;
 use crate::render::duration_text;
 use crate::render::layout::Widget;
 use crate::render::main_window::Playback;
@@ -218,6 +219,7 @@ struct App {
     updater: Updater,
     seen_update: update::State,
     translations: Translations,
+    plugins: Plugins,
 }
 
 impl App {
@@ -234,6 +236,7 @@ impl App {
             move || ctx.request_repaint()
         };
         midi::choose_bank(config.sound_bank.clone());
+        let plugins = Plugins::new(folders.plugins(), wake());
         let mut app = Self {
             saved: config.clone(),
             changed: None,
@@ -304,6 +307,7 @@ impl App {
             updater,
             seen_update: update::State::Idle,
             translations,
+            plugins,
             config,
         };
         app.visualizer.mode = app.config.visualizer;
@@ -314,6 +318,9 @@ impl App {
         match Bookmarks::load(&app.folders.bookmarks_file()) {
             Ok(bookmarks) => app.bookmarks = bookmarks,
             Err(_) => app.show(app.i18n.text("display-cannot-read")),
+        }
+        if app.config.auto_update {
+            app.plugins.refresh();
         }
         app.apply_sound();
         let output = app.config.output.as_ref();
