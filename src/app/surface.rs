@@ -100,7 +100,7 @@ pub fn playlist_size(config: &Config) -> PlaylistSize {
         .with_font(playlist.font_size)
 }
 
-fn is_visible(config: &Config, panel: Panel) -> bool {
+pub(super) fn is_visible(config: &Config, panel: Panel) -> bool {
     match panel {
         Panel::Main => config.main_visible,
         Panel::Equalizer => config.equalizer.visible,

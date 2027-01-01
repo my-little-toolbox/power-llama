@@ -182,6 +182,8 @@ struct App {
     /// Open menu at the bottom of the playlist.
     playlist_menu: Option<usize>,
     message: Option<(String, Instant)>,
+    /// What the mouse is on in the three parts.
+    hover: messages::Hover,
     started: Instant,
     textures: view::Textures,
     cursors: cursors::Cursors,
@@ -298,6 +300,7 @@ impl App {
             scroll: 0,
             playlist_menu: None,
             message: None,
+            hover: messages::Hover::default(),
             started: Instant::now(),
             textures: view::Textures::default(),
             cursors: cursors::Cursors::default(),

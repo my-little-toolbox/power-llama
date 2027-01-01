@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- Every button and slide of the main window, the equalizer and the playlist says what it does in the place of the title
+  when the mouse is on it, as the letters on the left did. The title comes back after a click.
 - The plugin `Llamas of the splash screen` shows another llama at each start, at random with that of the program. From
   December 18 to 31, that of Christmas is always there.
 

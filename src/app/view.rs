@@ -148,40 +148,13 @@ impl App {
         }
     }
 
-    /// What the letter under the mouse does: before the click, and while the button is down.
-    fn letter_message(&self, under: Option<(Panel, i32, i32)>) -> Option<String> {
-        let (Panel::Main, x, y) = under? else {
-            return None;
-        };
-        // Something else keeps the mouse, such as a slide.
-        if self
-            .pressed
-            .is_some_and(|(_, pressed)| !pressed.is_letter())
-        {
-            return None;
-        }
-        let config = &self.config;
-        let key = match self.widget(Panel::Main, x, y) {
-            Widget::ClutterO => "display-letter-options",
-            Widget::ClutterA if config.always_on_top => "display-letter-not-on-top",
-            Widget::ClutterA => "display-letter-on-top",
-            Widget::ClutterI => "display-letter-info",
-            Widget::ClutterD if config.double_size => "display-letter-normal-size",
-            Widget::ClutterD => "display-letter-double-size",
-            Widget::ClutterV => "display-letter-visualizer",
-            _ => return None,
-        };
-        Some(self.i18n.text(key))
-    }
-
-    /// `under`: what the mouse is on.
-    fn main_view(&self, focused: bool, under: Option<(Panel, i32, i32)>) -> MainView {
+    fn main_view(&self, focused: bool) -> MainView {
         let playing = self.playback != Playback::Stopped;
         let position = || {
             let duration = self.duration()? as f32;
             Some((self.engine.position().as_secs_f32() / duration).min(1.0))
         };
-        let letter = self.letter_message(under);
+        let hint = self.hint();
         let message = self.message.as_ref().map(|(text, _)| text.clone());
         let scrolled = self.started.elapsed().as_millis() / TITLE_STEP.as_millis();
         let blink =
@@ -194,7 +167,7 @@ impl App {
             playback: self.playback,
             time: self.time().filter(|_| !blink),
             title_offset: match &self.message {
-                _ if letter.is_some() => 0,
+                _ if hint.is_some() => 0,
                 Some((_, since)) => {
                     // A message starts from its beginning, and waits a little.
                     let steps = since.elapsed().as_millis() / TITLE_STEP.as_millis();
@@ -202,7 +175,7 @@ impl App {
                 }
                 _ => scrolled as usize,
             },
-            title: letter.or(message).unwrap_or_else(|| self.title()),
+            title: hint.or(message).unwrap_or_else(|| self.title()),
             kbps: known(self.metadata.kbps),
             khz: known(self.metadata.hertz).map(|hertz| hertz / 1000),
             channels: self.metadata.channels.filter(|_| playing),
@@ -292,13 +265,13 @@ impl App {
 
         let has_focus = ctx.input(|input| input.focused);
         let pointer = ctx.input(|input| input.pointer.latest_pos());
+        self.follow_hover(&ctx, surface, pointer);
         for (panel, place) in surface.panels.iter().copied() {
             let focused = has_focus && self.active == panel;
             let none = (Vec::new(), place);
             let (canvas, (glyphs, room)) = match panel {
                 Panel::Main => {
-                    let under = pointer.and_then(|pos| surface.locate(pos));
-                    let view = self.main_view(focused, under);
+                    let view = self.main_view(focused);
                     let glyphs = (main_window::title_glyphs(&view), layout::TITLE_GLYPHS);
                     (
                         main_window::draw(&self.skin, &view, &self.visualizer),
