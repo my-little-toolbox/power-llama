@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, FontId, InputState, Key, Modifiers, Pos2,
-    Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions,
-    Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    Rangef, Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 
 use eframe::emath::GuiRounding as _;
@@ -27,7 +27,9 @@ const CHOICES_HEIGHT: f32 = 260.0;
 /// Room for the one of a list, which is above its lines.
 const SCROLL_BAR: f32 = 12.0;
 /// Around the text of a button.
-const PADDING: f32 = 10.0;
+const PADDING: f32 = 13.0;
+/// Above its capitals, and below the letters that go down.
+const BUTTON_PADDING: f32 = 4.0;
 
 /// What is kept of an open window from one picture to the next.
 #[derive(Default)]
@@ -171,11 +173,19 @@ impl Look {
         }
     }
 
+    /// From the top of the capitals to the bottom of letters such as `p`, in a line of a button: the same
+    /// for all of them, which are then aligned.
+    fn letters(ui: &egui::Ui) -> Rangef {
+        let font = FontId::proportional(FONT_SIZE);
+        let text = "Hp".to_owned();
+        let text = ui.painter().layout_no_wrap(text, font, Color32::WHITE);
+        text.mesh_bounds.y_range()
+    }
+
     pub fn button_height(&self, ui: &egui::Ui) -> f32 {
         let pixel = Scale::new(ui.ctx(), false).points();
-        let font = FontId::proportional(FONT_SIZE);
-        let text = ui.fonts_mut(|fonts| fonts.row_height(&font));
-        let lines = (text / pixel).max(sprites::BUTTON.normal.rect.h as f32);
+        let height = Self::letters(ui).span() + 2.0 * BUTTON_PADDING;
+        let lines = (height / pixel).max(sprites::BUTTON.normal.rect.h as f32);
         lines.ceil() * pixel
     }
 
@@ -190,39 +200,35 @@ impl Look {
         let ends = sprites::BUTTON_END as f32;
         let size = Vec2::new(text.size().x + 2.0 * PADDING, self.button_height(ui));
         let (place, response) = ui.allocate_exact_size(size, Sense::click());
+        // Between two pixels of the screen, a border of a single one may be lost.
+        let place = place.round_to_pixels(ui.ctx().pixels_per_point());
         let pressed = response.is_pointer_button_down_on();
 
         let from = sprites::BUTTON.get(pressed).rect;
         let whole = self.controls.resolution_vec2();
-        let end = ends * pixel;
-        let columns = [
-            (0.0, ends, place.left(), place.left() + end),
-            (
-                ends,
-                from.w as f32 - ends,
-                place.left() + end,
-                place.right() - end,
-            ),
-            (
-                from.w as f32 - ends,
-                from.w as f32,
-                place.right() - end,
-                place.right(),
-            ),
-        ];
-        for (u0, u1, x0, x1) in columns {
-            let at = |x: f32, y: i32| {
-                Pos2::new((from.x as f32 + x) / whole.x, (from.y + y) as f32 / whole.y)
-            };
-            let uv = Rect::from_min_max(at(u0, 0), at(u1, from.h));
-            let part = Rect::from_x_y_ranges(x0..=x1, place.y_range());
-            let painter = ui.painter();
-            painter.image(self.controls.id(), part, uv, Color32::WHITE);
+        // The ends keep their pixels, and the middle is stretched.
+        let parts = |length: i32, from: f32, to: f32| {
+            let (length, end) = (length as f32, ends * pixel);
+            [
+                (0.0, ends, from, from + end),
+                (ends, length - ends, from + end, to - end),
+                (length - ends, length, to - end, to),
+            ]
+        };
+        for (v0, v1, y0, y1) in parts(from.h, place.top(), place.bottom()) {
+            for (u0, u1, x0, x1) in parts(from.w, place.left(), place.right()) {
+                let at = |x: f32, y: f32| {
+                    Pos2::new((from.x as f32 + x) / whole.x, (from.y as f32 + y) / whole.y)
+                };
+                let uv = Rect::from_min_max(at(u0, v0), at(u1, v1));
+                let part = Rect::from_x_y_ranges(x0..=x1, y0..=y1);
+                let painter = ui.painter();
+                painter.image(self.controls.id(), part, uv, Color32::WHITE);
+            }
         }
         let shift = if pressed { pixel } else { 0.0 };
-        let at = Align2::CENTER_CENTER
-            .anchor_size(place.center() + Vec2::splat(shift), text.size())
-            .min;
+        let corner = Vec2::new(text.size().x / 2.0, Self::letters(ui).center());
+        let at = place.center() - corner + Vec2::splat(shift);
         ui.painter().galley(at, text, text_color);
         // Chosen with Tab.
         if response.has_focus() {

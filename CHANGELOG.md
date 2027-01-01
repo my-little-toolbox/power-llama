@@ -8,6 +8,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   when the mouse is on it, as the letters on the left did. The title comes back after a click.
 - The plugin `Llamas of the splash screen` shows another llama at each start, at random with that of the program. From
   December 18 to 31, that of Christmas is always there.
+- The window about the program shows its logo.
+- The buttons of the windows are larger, with the same room above and below their text.
 
 ## [1.0.0-beta1] - 2026-12-31
 

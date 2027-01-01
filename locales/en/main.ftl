@@ -436,7 +436,6 @@ info-not-valid = The date is like 1999 or 1999-12-31, and the track is a number
 # About and updates
 about-title = About Power Llama
 about-description = The music player you missed.
-about-disclaimer = Not affiliated with Winamp or its owners.
 update-check = Check for updates
 update-checking = Checking for updates...
 update-up-to-date = This is the latest version.

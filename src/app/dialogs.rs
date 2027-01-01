@@ -7,7 +7,7 @@ use eframe::egui::{self, RichText, Vec2};
 
 use super::command::Command;
 use super::window::{self, Look};
-use super::{App, NAME, splash};
+use super::{App, ICON, NAME, splash};
 use crate::audio::stream::is_address;
 use crate::render::main_window::Playback;
 use crate::render::{duration_text, read_duration};
@@ -131,15 +131,17 @@ impl App {
         let look = self.look(ctx);
         let picture = self
             .about_picture
-            .get_or_insert_with(|| splash::load(ctx, "about", splash::ABOUT_PICTURE))
+            .get_or_insert_with(|| splash::load(ctx, "about", ICON))
             .id();
         let mut command = None;
+        let mut height = self.about_height;
         let title = self.i18n.text("about-title");
-        let frame = ("about", title.as_str(), Vec2::new(380.0, 390.0));
+        let frame = ("about", title.as_str(), Vec2::new(330.0, self.about_height));
         let open = window::show(ctx, &look, &mut window, frame, |ui| {
             ui.vertical_centered(|ui| {
-                ui.image((picture, splash::ABOUT_SIZE));
-                ui.add_space(8.0);
+                ui.add_space(12.0);
+                ui.image((picture, Vec2::splat(128.0)));
+                ui.add_space(20.0);
                 let version = env!("CARGO_PKG_VERSION");
                 ui.label(
                     RichText::new(format!("{NAME} {version}"))
@@ -148,14 +150,17 @@ impl App {
                 );
                 ui.label(self.i18n.text("about-description"));
                 ui.hyperlink(REPOSITORY);
-                ui.add_space(4.0);
-                ui.label(RichText::new(self.i18n.text("about-disclaimer")).weak());
                 ui.add_space(8.0);
                 ui.separator();
                 ui.add_space(8.0);
                 command = self.show_update(ui, &look);
             });
+            height = ui.min_rect().height();
         });
+        if height != self.about_height {
+            self.about_height = height;
+            ctx.request_repaint();
+        }
         self.about = open.then_some(window);
         if let Some(command) = command {
             self.execute(ctx, command);
