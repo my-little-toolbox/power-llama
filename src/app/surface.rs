@@ -299,12 +299,26 @@ impl App {
         Some(self.within_reach(ctx, at, size))
     }
 
-    /// Attached windows separate where they are.
-    pub(super) fn toggle_attached(&mut self) {
-        self.config.attached = Some(!self.config.is_attached());
-        self.config.equalizer.position = None;
-        self.config.playlist.position = None;
-        self.pressed = None;
+    /// Those that are closed follow the others too, to open again at the same place among them. In points.
+    pub(super) fn move_closed_windows(&mut self, by: Vec2) {
+        for panel in Panel::ALL {
+            if self.windows[panel as usize].is_none()
+                && let Some(at) = position(&mut self.config, panel)
+            {
+                *at = (Pos2::from(*at) + by).into();
+            }
+        }
+    }
+
+    /// Windows that leave the single one separate where they are.
+    pub(super) fn change_attachment(&mut self, change: impl FnOnce(&mut Config)) {
+        let before = self.config.is_attached();
+        change(&mut self.config);
+        if self.config.is_attached() != before {
+            self.config.equalizer.position = None;
+            self.config.playlist.position = None;
+            self.pressed = None;
+        }
     }
 
     fn show_surface(&mut self, ui: &mut egui::Ui, window: Panel) {
@@ -482,6 +496,24 @@ mod tests {
         assert!(config.is_attached());
         config.attached = Some(false);
         assert!(!config.is_attached());
+    }
+
+    #[test]
+    fn together_in_a_single_window_or_where_they_are() {
+        let mut config = Config {
+            attached: Some(true),
+            ..Config::default()
+        };
+        let state = |config: &Config| (config.is_attached(), config.moves_together());
+        assert_eq!(state(&config), (true, false));
+        config.keep_arrangement = true;
+        assert_eq!(state(&config), (false, true));
+        // Programs cannot move windows there: a single one is the only way.
+        config.system_places = true;
+        assert_eq!(state(&config), (true, false));
+        config.system_places = false;
+        config.attached = Some(false);
+        assert_eq!(state(&config), (false, false));
     }
 
     #[test]

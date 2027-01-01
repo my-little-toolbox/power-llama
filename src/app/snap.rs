@@ -1,4 +1,5 @@
-//! Moves the windows, the main one with those docked to it. They stick to each other and to the edges of the screens.
+//! Moves the windows: the main one with those docked to it, or all of them together. They stick to each other and to
+//! the edges of the screens.
 
 use eframe::egui::{self, Pos2, Rangef, Rect, Vec2, ViewportCommand};
 
@@ -32,14 +33,13 @@ impl App {
             Some(pointer) => {
                 let window = surface.window;
                 let places = self.places();
-                // The others leave those that they touch.
-                let docked = match (window, places[window as usize]) {
-                    (Panel::Main, Some(main)) => dock::docked(&places)
+                let together = self.config.moves_together();
+                let docked = places[window as usize].map_or_else(Vec::new, |own| {
+                    dock::companions(&places, window, together)
                         .into_iter()
-                        .filter_map(|panel| Some((panel, places[panel as usize]?.min - main.min)))
-                        .collect(),
-                    _ => Vec::new(),
-                };
+                        .filter_map(|panel| Some((panel, places[panel as usize]?.min - own.min)))
+                        .collect()
+                });
                 self.drag = Some(Drag {
                     window,
                     pointer,
@@ -89,6 +89,11 @@ impl App {
             let by = snap(&moving, &others, &self.screens, distance);
             let at = (wanted.min + by).round();
             let docked = drag.docked.clone();
+            if let Some(place) = places[window as usize]
+                && self.config.moves_together()
+            {
+                self.move_closed_windows((at - place.min) / unit);
+            }
             self.move_window(ctx, window, at);
             for (panel, from) in docked {
                 self.move_window(ctx, panel, at + from);
