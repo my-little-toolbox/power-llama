@@ -203,9 +203,9 @@ impl App {
                         Command::ToggleDoubleSize,
                     ),
                     Check(
-                        text("menu-attached"),
-                        config.is_attached(),
-                        Command::ToggleAttached,
+                        text("menu-together"),
+                        config.is_together(),
+                        Command::ToggleTogether,
                     ),
                     Check(
                         text("menu-always-on-top"),

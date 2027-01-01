@@ -88,9 +88,24 @@ pub fn groups(places: &Places) -> Vec<Vec<usize>> {
 }
 
 /// The windows that the main one takes along.
-pub fn docked(places: &Places) -> Vec<Panel> {
+fn docked(places: &Places) -> Vec<Panel> {
     let links = links(places, Panel::Main as usize);
     links.iter().map(|link| Panel::ALL[link.held]).collect()
+}
+
+/// The windows that `window` takes along. `together`: all of them, wherever they are.
+pub fn companions(places: &Places, window: Panel, together: bool) -> Vec<Panel> {
+    if together {
+        let others = Panel::ALL.into_iter().filter(|panel| *panel != window);
+        others
+            .filter(|panel| places[*panel as usize].is_some())
+            .collect()
+    } else if window == Panel::Main {
+        docked(places)
+    } else {
+        // It leaves those that it touches.
+        Vec::new()
+    }
 }
 
 /// Where windows go when they take new sizes, for those that touch to still touch. `zoom`: how much
@@ -209,6 +224,21 @@ mod tests {
         assert_eq!(docked(&[main, None, playlist]), []);
         let aside = place(500.0, 216.0, 275.0, 116.0);
         assert_eq!(docked(&[main, aside, playlist]), []);
+    }
+
+    #[test]
+    fn any_window_takes_all_the_others_along_when_they_move_together() {
+        let [main, equalizer, _] = stacked();
+        let playlist = place(900.0, 50.0, 275.0, 232.0);
+        let places = [main, equalizer, playlist];
+        let with = |window, together| companions(&places, window, together);
+        assert_eq!(with(Panel::Playlist, true), [Panel::Main, Panel::Equalizer]);
+        assert_eq!(with(Panel::Main, true), [Panel::Equalizer, Panel::Playlist]);
+        assert_eq!(with(Panel::Main, false), [Panel::Equalizer]);
+        assert_eq!(with(Panel::Equalizer, false), []);
+        // A closed window has no place.
+        let places = [main, None, playlist];
+        assert_eq!(companions(&places, Panel::Playlist, true), [Panel::Main]);
     }
 
     #[test]
