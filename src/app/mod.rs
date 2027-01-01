@@ -207,6 +207,8 @@ struct App {
     controls: Option<egui::TextureHandle>,
     about: Option<window::Window>,
     about_picture: Option<egui::TextureHandle>,
+    /// That of what the window shows, which depends on the update.
+    about_height: f32,
     info: Option<info::Info>,
     jump: Option<dialogs::Jump>,
     editor: Option<dialogs::Editor>,
@@ -317,6 +319,7 @@ impl App {
             controls: None,
             about: None,
             about_picture: None,
+            about_height: 260.0,
             info: None,
             jump: None,
             editor: None,

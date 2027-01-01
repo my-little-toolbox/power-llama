@@ -30,10 +30,8 @@ const OTHERS_PATIENCE: Duration = Duration::from_secs(5);
 const PICTURE_SIZE: Vec2 = Vec2::new(640.0, 360.0);
 const BAND_HEIGHT: f32 = 28.0;
 pub const SIZE: Vec2 = Vec2::new(PICTURE_SIZE.x, PICTURE_SIZE.y + BAND_HEIGHT);
-pub const ABOUT_SIZE: Vec2 = Vec2::new(320.0, 180.0);
 
 const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
-pub const ABOUT_PICTURE: &[u8] = include_bytes!("../../assets/about.jpg");
 
 /// What the llama says, in English in all languages.
 const MOTTO: &str = "Don't even try to whip my ass!";
@@ -333,12 +331,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pictures_have_two_pixels_for_a_point() {
-        for (bytes, size) in [(PICTURE, PICTURE_SIZE), (ABOUT_PICTURE, ABOUT_SIZE)] {
-            let picture = image::load_from_memory(bytes).unwrap();
-            let pixels = Vec2::new(picture.width() as f32, picture.height() as f32);
-            assert_eq!(pixels, size * 2.0);
-        }
+    fn picture_has_two_pixels_for_a_point() {
+        let picture = image::load_from_memory(PICTURE).unwrap();
+        let pixels = Vec2::new(picture.width() as f32, picture.height() as f32);
+        assert_eq!(pixels, PICTURE_SIZE * 2.0);
     }
 
     #[test]
