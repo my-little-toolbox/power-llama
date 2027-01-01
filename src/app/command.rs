@@ -145,8 +145,10 @@ pub enum Command {
     TogglePlaylistShade,
     ToggleDoubleSize,
     ToggleOnTop,
-    /// The three parts in a single window, or not.
-    ToggleAttached,
+    /// The three parts stay together, or not.
+    ToggleTogether,
+    /// Together, they stay where they are, or one under the other.
+    ToggleKeepArrangement,
     Minimize,
     /// In front of the other programs.
     Raise,
@@ -390,7 +392,12 @@ impl App {
                 let level = super::surface::level(&self.config);
                 ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
             }
-            Command::ToggleAttached => self.toggle_attached(),
+            Command::ToggleTogether => {
+                self.change_attachment(|config| config.attached = Some(!config.is_together()))
+            }
+            Command::ToggleKeepArrangement => {
+                self.change_attachment(|config| config.keep_arrangement ^= true)
+            }
             Command::Minimize => self.minimize(ctx),
             Command::Raise => self.raise(ctx),
             Command::SetSkin(None) => {

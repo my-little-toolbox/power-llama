@@ -67,8 +67,10 @@ pub struct Config {
     /// The equalizer and the playlist can stay without the main window.
     pub main_visible: bool,
     pub main_shade: bool,
-    /// The three parts in a single window. `None`: only where programs cannot place their windows.
+    /// The three parts stay together, as `keep_arrangement` says. `None`: only where programs cannot place their windows.
     pub attached: Option<bool>,
+    /// Together, they stay where the user put them, each in its window, instead of one under the other in a single one.
+    pub keep_arrangement: bool,
     /// Of the main window, in points. `None`: in the middle of the screen.
     pub position: Option<[f32; 2]>,
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
@@ -205,6 +207,7 @@ impl Default for Config {
             main_visible: true,
             main_shade: false,
             attached: None,
+            keep_arrangement: false,
             position: None,
             system_places: false,
             visualizer_options: visualizer::Options::default(),
@@ -324,8 +327,19 @@ impl Config {
         }
     }
 
-    pub fn is_attached(&self) -> bool {
+    /// The three parts stay together, in one way or the other.
+    pub fn is_together(&self) -> bool {
         self.attached.unwrap_or(self.system_places)
+    }
+
+    /// The three parts are in a single window.
+    pub fn is_attached(&self) -> bool {
+        self.is_together() && !self.moves_together()
+    }
+
+    /// Each part has its window, and moving one moves them all: only where the program can place them.
+    pub fn moves_together(&self) -> bool {
+        self.is_together() && self.keep_arrangement && !self.system_places
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {

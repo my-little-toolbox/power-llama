@@ -551,8 +551,14 @@ impl App {
             Page::Display => {
                 let command = Command::ToggleDoubleSize;
                 form.check("menu-double-size", config.double_size, command);
-                let command = Command::ToggleAttached;
-                form.check("menu-attached", config.is_attached(), command);
+                let command = Command::ToggleTogether;
+                form.check("menu-together", config.is_together(), command);
+                // On Wayland, only a single window keeps them together.
+                form.enabled(!config.system_places, |form| {
+                    let on = config.keep_arrangement && !config.system_places;
+                    let command = Command::ToggleKeepArrangement;
+                    form.check("prefs-keep-arrangement", on, command);
+                });
                 let command = Command::ToggleOnTop;
                 form.check("menu-always-on-top", config.always_on_top, command);
                 let command = Command::ToggleTime;
