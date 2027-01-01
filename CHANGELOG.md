@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The movement of the title in the taskbar is in gray in the preferences when the player is only in the notification area.
 - The windows, the columns of the preferences and the menu become wider when their texts are long: none is cut, whatever the
   language. In French, a button of the skin browser was.
+- Pause fades the sound out in a quarter of a second, as stop does, instead of cutting it.
 - `Attached windows` is now called `Keep windows together`. Beside it, the page `Display` of the preferences chooses how:
   `Stacked`, one under the other as before, or `As they are`, where you put them, such as the playlist on the side. Then
   dragging any of them moves them all. On Wayland, they can only be stacked.
