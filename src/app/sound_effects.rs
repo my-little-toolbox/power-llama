@@ -221,12 +221,17 @@ impl App {
         let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(rest));
         let scroll = ScrollArea::vertical().id_salt(&known.effect.id);
         scroll.auto_shrink(false).show(&mut inside, |ui| {
-            for parameter in &known.effect.parameters {
-                let id = &parameter.id;
+            let name = |id: &str| {
                 let name = known.texts.get(&format!("{}-{id}", known.effect.id));
+                name.unwrap_or(id).to_owned()
+            };
+            let parameters = &known.effect.parameters;
+            let labels = window::widest(ui, parameters.iter().map(|one| name(&one.id)));
+            for parameter in parameters {
+                let id = &parameter.id;
                 ui.horizontal(|ui| {
                     let height = ui.spacing().interact_size.y;
-                    window::cell(ui, LABELS, height, name.unwrap_or(id));
+                    window::cell(ui, labels.max(LABELS), height, &name(id));
                     let mut value = parameter.checked(applied.values.get(id).copied());
                     let slider = Slider::new(&mut value, parameter.min..=parameter.max)
                         .step_by(f64::from(parameter.step))
@@ -244,6 +249,7 @@ impl App {
                 applied.values.clear();
             }
         });
+        ui.expand_to_include_x(inside.min_rect().right());
         applied.values != before
     }
 }

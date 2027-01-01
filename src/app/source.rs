@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align, Key, Label, Layout, Modifiers, Vec2};
+use eframe::egui::{self, Key, Label, Modifiers, Vec2};
 
 use super::App;
 use super::command::Command;
@@ -358,9 +358,10 @@ impl App {
                 }
             }
             if let Some(link) = &source.layout.link {
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.hyperlink_to(&link.name, &link.address);
-                });
+                // At the right, but never over the texts before: the window is then wider.
+                let rest = ui.available_width() - window::widest(ui, [&link.name]);
+                ui.add_space(rest.max(0.0));
+                ui.hyperlink_to(&link.name, &link.address);
             }
         });
     }

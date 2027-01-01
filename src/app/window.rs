@@ -19,6 +19,8 @@ use crate::skin::GenericColors;
 use crate::skin::sprites::{Sheet, generic as sprites};
 
 const MARGIN: f32 = 10.0;
+/// How many times its usual size a window may take for its texts.
+const MOST: f32 = 2.0;
 const FONT_SIZE: f32 = 12.0;
 /// Height of a line of a list.
 const ROW: f32 = 17.0;
@@ -26,6 +28,8 @@ const ROW: f32 = 17.0;
 const CHOICES_HEIGHT: f32 = 260.0;
 /// Room for the one of a list, which is above its lines.
 const SCROLL_BAR: f32 = 12.0;
+/// Before the texts of a list.
+const LIST_MARGIN: f32 = 5.0;
 /// Around the text of a button.
 const PADDING: f32 = 13.0;
 /// Above its capitals, and below the letters that go down.
@@ -80,6 +84,21 @@ pub(super) fn list_keys(input: &mut InputState, selected: usize, count: usize) -
         }
     }
     target
+}
+
+/// Of the widest of these texts, in a label or a cell.
+pub(super) fn widest<T: AsRef<str>>(ui: &egui::Ui, texts: impl IntoIterator<Item = T>) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let widths = texts
+        .into_iter()
+        .map(|text| text_width(ui.ctx(), text.as_ref(), font.clone()));
+    // The cells cut what misses a part of a pixel.
+    widths.fold(0.0, f32::max).ceil() + 1.0
+}
+
+pub(super) fn text_width(ctx: &egui::Context, text: &str, font: FontId) -> f32 {
+    let text = text.to_owned();
+    ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text, font, Color32::WHITE).size().x)
 }
 
 /// Text at the left of a line, as wide as those above and below.
@@ -285,6 +304,15 @@ impl Look {
         *chosen != before
     }
 
+    /// Of a list that shows these texts whole.
+    pub fn list_width(&self, ui: &egui::Ui, texts: impl IntoIterator<Item = String>) -> f32 {
+        let font = FontId::proportional(FONT_SIZE);
+        let widths = texts
+            .into_iter()
+            .map(|text| text_width(ui.ctx(), &text, font.clone()));
+        (widths.fold(0.0, f32::max) + LIST_MARGIN + SCROLL_BAR + 4.0).ceil()
+    }
+
     /// A list of `count` lines, of which only those on the screen are asked for. `reveal` scrolls to
     /// the selected one, once. Returns the line under the mouse button, and whether it is a double
     /// click.
@@ -342,7 +370,7 @@ impl Look {
                         ui.painter().rect_filled(place, CornerRadius::ZERO, fill);
                         text_color = colors.selected_fg;
                     }
-                    let at = Pos2::new(place.left() + 5.0, place.center().y);
+                    let at = Pos2::new(place.left() + LIST_MARGIN, place.center().y);
                     let font = FontId::proportional(FONT_SIZE);
                     let (text, details) = text(row);
                     let text_color = color(text_color);
@@ -366,31 +394,93 @@ impl Look {
     }
 }
 
-/// Shows a window with room for `size` points inside. Returns whether it stays open.
+/// The room that a window needs inside. `now` is what it asked for, `room` what it got, and `used` what
+/// its content took, which is more when a text is longer than expected. What fills the room takes all of
+/// it: the window then stays as it is.
+fn fitted(least: Vec2, now: Vec2, room: Vec2, used: Vec2) -> Vec2 {
+    let fit = |axis: usize| {
+        let (used, room) = (used[axis], room[axis]);
+        if used > room + 0.5 || used < room - 1.0 {
+            // Never without an end, whatever the content does.
+            used.clamp(least[axis], MOST * least[axis])
+        } else {
+            now[axis]
+        }
+    };
+    Vec2::new(fit(0), fit(1))
+}
+
+/// Shows a window with room for `size` points inside, or wider when its texts need it: they are longer in
+/// some languages. Returns whether it stays open.
+///
+/// Its height does not change: a list takes all that is left, and would take what the window gains.
 pub fn show(
     ctx: &egui::Context,
     look: &Look,
     window: &mut Window,
+    frame: (&str, &str, Vec2),
+    add: impl FnMut(&mut egui::Ui),
+) -> bool {
+    show_sized(ctx, look, window, frame, false, add)
+}
+
+/// The same, which also becomes higher: for a content that does not fill the height.
+pub fn show_whole(
+    ctx: &egui::Context,
+    look: &Look,
+    window: &mut Window,
+    frame: (&str, &str, Vec2),
+    add: impl FnMut(&mut egui::Ui),
+) -> bool {
+    show_sized(ctx, look, window, frame, true, add)
+}
+
+fn show_sized(
+    ctx: &egui::Context,
+    look: &Look,
+    window: &mut Window,
     (id, title, size): (&str, &str, Vec2),
+    grows: bool,
     mut add: impl FnMut(&mut egui::Ui),
 ) -> bool {
+    // Kept once it is closed, to open at the right size. The title changes with the language.
+    let fitting = egui::Id::unique(("window size", id, title));
+    let now = ctx.data(|data| data.get_temp(fitting)).unwrap_or(size);
     let builder = ViewportBuilder::default()
         .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
-        .with_inner_size(outer_size(ctx, size + Vec2::splat(2.0 * MARGIN)));
+        .with_inner_size(outer_size(ctx, now + Vec2::splat(2.0 * MARGIN)));
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _| {
         let frame = show_frame(ui, &look.colors, window, title, false);
-        let inside = egui::UiBuilder::new().max_rect(frame.content.shrink(MARGIN));
-        let mut inside = ui.new_child(inside);
+        let room = frame.content.shrink(MARGIN);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         inside.set_clip_rect(frame.content);
         look.apply(inside.visuals_mut());
         add(&mut inside);
+        let mut used = inside.min_rect().max - room.min;
+        let around = ui.max_rect().width() - room.width();
+        used.x = used.x.max(title_room(ui.ctx(), title) - around);
+        if !grows {
+            used.y = room.height();
+        }
+        let fitted = fitted(size, now, room.size(), used);
+        if (fitted - now).abs().max_elem() > 0.1 {
+            ui.data_mut(|data| data.insert_temp(fitting, fitted));
+            ui.ctx().request_repaint_of(ViewportId::ROOT);
+        }
         !frame.closed
             && ui.input(|input| {
                 !input.key_pressed(egui::Key::Escape) && !input.viewport().close_requested()
             })
     })
+}
+
+/// Width of a window that shows its title whole, between two places as wide as that of its button.
+fn title_room(ctx: &egui::Context, title: &str) -> f32 {
+    let button = -generic::close_button(0).x as f32 + 2.0;
+    let text = text_width(ctx, title, FontId::proportional(FONT_SIZE));
+    text.ceil() + 2.0 * button * Scale::new(ctx, false).points()
 }
 
 /// Size in points of a window with room for `inside`, in points too.
@@ -563,6 +653,24 @@ mod tests {
         assert_eq!(moved(Key::PageDown, 1, 30), Some(11));
         assert_eq!(moved(Key::End, 0, 30), Some(29));
         assert_eq!(moved(Key::A, 0, 30), None);
+    }
+
+    #[test]
+    fn windows_follow_their_texts() {
+        let least = Vec2::new(300.0, 100.0);
+        let fit = |now, room, used| fitted(least, now, room, used);
+        // The system gives whole pixels: a little more than asked.
+        let room = Vec2::new(300.4, 100.4);
+        assert_eq!(fit(least, room, room), least);
+        assert_eq!(fit(least, room, Vec2::new(200.0, 50.0)), least);
+        let long = Vec2::new(380.3, 120.0);
+        assert_eq!(fit(least, room, long), long);
+        // Nothing moves once the window has this size, whether its content fills it or not.
+        let room = Vec2::new(381.0, 120.0);
+        assert_eq!(fit(long, room, long), long);
+        assert_eq!(fit(long, room, room), long);
+        assert_eq!(fit(long, room, Vec2::new(200.0, 50.0)), least);
+        assert_eq!(fit(long, room, Vec2::splat(9000.0)), least * MOST);
     }
 
     #[test]

@@ -134,10 +134,9 @@ impl App {
             .get_or_insert_with(|| splash::load(ctx, "about", ICON))
             .id();
         let mut command = None;
-        let mut height = self.about_height;
         let title = self.i18n.text("about-title");
-        let frame = ("about", title.as_str(), Vec2::new(330.0, self.about_height));
-        let open = window::show(ctx, &look, &mut window, frame, |ui| {
+        let frame = ("about", title.as_str(), Vec2::new(330.0, 260.0));
+        let open = window::show_whole(ctx, &look, &mut window, frame, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(12.0);
                 ui.image((picture, Vec2::splat(128.0)));
@@ -155,12 +154,7 @@ impl App {
                 ui.add_space(8.0);
                 command = self.show_update(ui, &look);
             });
-            height = ui.min_rect().height();
         });
-        if height != self.about_height {
-            self.about_height = height;
-            ctx.request_repaint();
-        }
         self.about = open.then_some(window);
         if let Some(command) = command {
             self.execute(ctx, command);
@@ -248,7 +242,7 @@ impl App {
             text,
             ready,
         } = &mut jump;
-        let open = window::show(ctx, &look, window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             go = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.horizontal(|ui| {
@@ -304,7 +298,7 @@ impl App {
             wrong,
             ..
         } = &mut address;
-        let open = window::show(ctx, &look, window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             done = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.label(self.i18n.text("address-text"));
@@ -362,7 +356,7 @@ impl App {
             ready,
             ..
         } = &mut editor;
-        let open = window::show(ctx, &look, window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, window, frame, |ui| {
             paste.give(ui);
             save = ui.input(|input| input.key_pressed(egui::Key::Enter));
             ui.label(self.i18n.text("editor-path"));
