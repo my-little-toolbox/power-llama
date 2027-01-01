@@ -10,6 +10,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   December 18 to 31, that of Christmas is always there.
 - The window about the program shows its logo.
 - The buttons of the windows are larger, with the same room above and below their text.
+- Plugins can be written in Go without a detour: the player calls the function that prepares their code, `_initialize`.
 
 ## [1.0.0-beta1] - 2026-12-31
 
