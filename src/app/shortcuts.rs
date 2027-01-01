@@ -53,7 +53,7 @@ impl App {
             commands.push(Command::ToggleShortcuts);
         }
         if !settings.on {
-            return;
+            *choosing = None;
         }
         let answer = self.shortcuts.as_ref().map(Shortcuts::answer);
         let answer = answer.unwrap_or_default();
@@ -72,15 +72,21 @@ impl App {
                 Pressed::Cancel => {}
             }
         }
-        ui.label(text(if wayland {
-            "prefs-shortcuts-wayland"
-        } else {
-            "prefs-shortcuts-help"
-        }));
-        if wayland && look.button(ui, &text("prefs-shortcuts-configure")) {
-            commands.push(Command::ConfigureShortcuts);
-        }
+        ui.add_enabled_ui(settings.on, |ui| {
+            ui.label(text(if wayland {
+                "prefs-shortcuts-wayland"
+            } else {
+                "prefs-shortcuts-help"
+            }));
+            if wayland && look.button(ui, &text("prefs-shortcuts-configure")) {
+                commands.push(Command::ConfigureShortcuts);
+            }
+        });
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            // Inside, for the list to scroll even then.
+            if !settings.on {
+                ui.disable();
+            }
             ui.spacing_mut().item_spacing.y = 3.0;
             for deed in &DEEDS {
                 ui.horizontal(|ui| {

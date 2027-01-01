@@ -10,6 +10,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   December 18 to 31, that of Christmas is always there.
 - The window about the program shows its logo.
 - The buttons of the windows are larger, with the same room above and below their text.
+- The page `Global shortcuts` of the preferences always shows the keys, in gray as long as they are off, and says more
+  clearly what its box does.
 
 ## [1.0.0-beta1] - 2026-12-31
 
