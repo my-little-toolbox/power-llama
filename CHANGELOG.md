@@ -14,6 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org).
   clearly what its box does.
 - Plugins can be written in Go without a detour: the player calls the function that prepares their code, `_initialize`.
 - The title in the taskbar, when it scrolls or bounces, is that of the main window, without the name of the program.
+- The movement of the title in the taskbar is in gray in the preferences when the player is only in the notification area.
 
 ## [1.0.0-beta1] - 2026-12-31
 
