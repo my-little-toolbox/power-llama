@@ -61,6 +61,9 @@ is stopped after 0.1 to 0.2 seconds, which is heard. In December 2026, a reverb 
 stereo, 0.5 ms at worst for a block of 5.8 ms, on a computer with 14 cores: not measured on a slow one. LV2 and CLAP were
 left out: their plugins are native programs, one for each system, which could reach everything.
 
+`src/pictures.rs` calls those of the splash screen, which waits for them: half a second at most. They have no clock: the program
+gives them the date, the locale and the time zone, and they choose. The days of holidays are in the plugin, never here.
+
 `sources.rs` calls those that find things on the Internet. They never reach it: each answer is what to ask next, or a list. The
 program refuses any server that the description does not name, and follows no redirection. `docs/sources.md` says how accounts
 would fit in, for online storage.

@@ -21,6 +21,8 @@ global-hotkey = "0.11"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "jpeg", "png"] }
 # Reaches the player that is already there. Local sockets, or pipes on Windows.
 interprocess = { version = "2.4", default-features = false }
+# The date where the user is, and the name of their time zone.
+jiff = { version = "1.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 lofty = "0.26"
 # Lists of durations know the files by it: src/audio/lengths.rs.
 md-5 = "0.11"

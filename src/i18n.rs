@@ -100,6 +100,11 @@ fn code_of(locale: &str) -> Option<LanguageIdentifier> {
     locale.split(['.', '@']).next()?.parse().ok()
 }
 
+/// The locale of the system, written as we do, with its country: `en-US`.
+pub fn system() -> Option<String> {
+    Some(code_of(&sys_locale::get_locale()?)?.to_string())
+}
+
 /// Whether a code is written as we do, such as `de`, `pt-BR` or `zh-Hans`.
 pub fn is_code(code: &str) -> bool {
     code_of(code).is_some_and(|known| known == code)

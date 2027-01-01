@@ -4,6 +4,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+- The plugin `Llamas of the splash screen` shows another llama at each start, at random with that of the program. From
+  December 18 to 31, that of Christmas is always there.
+
 ## [1.0.0-beta1] - 2026-12-31
 
 - SID files, the music of the Commodore 64, play with a new plugin. Each song of a file has its own line in the playlist,

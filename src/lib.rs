@@ -10,6 +10,7 @@ pub(crate) mod i18n;
 pub mod instance;
 pub mod link;
 pub(crate) mod media;
+pub(crate) mod pictures;
 pub(crate) mod playlist;
 pub(crate) mod plugins;
 pub mod render;
