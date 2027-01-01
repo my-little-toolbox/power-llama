@@ -14,7 +14,7 @@ use super::window::{self, Look, Outputs, Window, find_outputs, moved};
 use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, MAX_PREAMP, Settings};
-use crate::config::{Place, TitleScroll};
+use crate::config::{Config, Place, TitleScroll};
 use crate::i18n::{I18n, languages};
 use crate::update::release::is_prerelease;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
@@ -169,6 +169,50 @@ impl Form<'_> {
             if look.choose(form.ui, key, width, choices, &mut chosen) {
                 form.commands.push(command(chosen));
             }
+        });
+    }
+
+    /// Whether the windows stay together, and how, on the same line.
+    fn together(&mut self, config: &Config) {
+        let key = "menu-together";
+        let spacing = self.ui.spacing();
+        let (height, mark) = (
+            spacing.interact_size.y,
+            spacing.icon_width + spacing.icon_spacing,
+        );
+        let width = window::widest(self.ui, [&self.i18n.text(key)]) + mark;
+        let width = self.column("labels", width.max(LABELS));
+        let choices = [
+            (false, self.i18n.text("prefs-together-stacked")),
+            (true, self.i18n.text("prefs-together-as-is")),
+        ];
+        let choices_width = self.choices_width(&choices).max(CHOICES);
+        let choices_width = self.column("choices", choices_width);
+        self.ui.horizontal(|ui| {
+            let mut form = Form {
+                ui,
+                look: self.look,
+                i18n: self.i18n,
+                commands: self.commands,
+            };
+            let left = egui::Layout::left_to_right(egui::Align::Center);
+            let size = egui::Vec2::new(width, height);
+            form.ui.allocate_ui_with_layout(size, left, |ui| {
+                ui.set_min_width(width);
+                let mut on = config.is_together();
+                if ui.checkbox(&mut on, self.i18n.text(key)).changed() {
+                    form.commands.push(Command::ToggleTogether);
+                }
+            });
+            // Before the windows are together too: they are first put where they will stay. On Wayland, only a single
+            // window keeps them together.
+            form.enabled(!config.system_places, |form| {
+                let mut keep = config.keep_arrangement && !config.system_places;
+                let look = form.look;
+                if look.choose(form.ui, key, choices_width, &choices, &mut keep) {
+                    form.commands.push(Command::SetKeepArrangement(keep));
+                }
+            });
         });
     }
 
@@ -551,14 +595,7 @@ impl App {
             Page::Display => {
                 let command = Command::ToggleDoubleSize;
                 form.check("menu-double-size", config.double_size, command);
-                let command = Command::ToggleTogether;
-                form.check("menu-together", config.is_together(), command);
-                // On Wayland, only a single window keeps them together.
-                form.enabled(!config.system_places, |form| {
-                    let on = config.keep_arrangement && !config.system_places;
-                    let command = Command::ToggleKeepArrangement;
-                    form.check("prefs-keep-arrangement", on, command);
-                });
+                form.together(config);
                 let command = Command::ToggleOnTop;
                 form.check("menu-always-on-top", config.always_on_top, command);
                 let command = Command::ToggleTime;
