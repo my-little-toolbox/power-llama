@@ -69,8 +69,8 @@ start)
         sh "$manager" "$program" "$@" >"$try/log" 2>&1 &
     echo $! >"$try/session.pid"
     for _ in $(seq 100); do
-        # The splash screen has the same name: the player is a window of 275 pixels, or twice as many.
-        for window in $(xdotool search --onlyvisible --name 'Power Llama' 2>/dev/null); do
+        # The title is that of the song, and the splash screen is of the same class: the player is a window of 275 pixels, or twice as many.
+        for window in $(xdotool search --onlyvisible --class power-llama 2>/dev/null); do
             if xdotool getwindowgeometry --shell "$window" 2>/dev/null | grep -qxE 'WIDTH=(275|550)'; then
                 echo "Started on $DISPLAY."
                 exit
