@@ -229,6 +229,9 @@ window or giving it on the command line also installs it. The code of a plugin o
 the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
 `Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
 
+The plugin `Llamas of the splash screen` shows another llama at each start, and special ones on some holidays. To choose, it is
+given the date, the time zone, and the language of the program and of the system, which stay on the computer.
+
 The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
 versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is
 turned off, and the player says so. `Update the plugins automatically`, on the page `Plugins`, turns this off, apart

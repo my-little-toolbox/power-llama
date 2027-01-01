@@ -6,12 +6,14 @@ use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
     ViewportCommand, text::LayoutJob, text::TextWrapping,
 };
+use image::RgbaImage;
 
 use super::surface::{self, Surface};
 use super::{App, ICON, NAME, Panel, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
+use crate::pictures::{self, Moment};
 use crate::plugins::Plugins;
 use crate::plugins::package::Description;
 use crate::translations::Translations;
@@ -45,9 +47,12 @@ const WHOLE: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 /// Loads one of the pictures of the program.
 pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
     let picture = image::load_from_memory(bytes).expect("a picture of the program");
-    let picture = picture.into_rgba8();
+    show(ctx, name, &picture.into_rgba8())
+}
+
+fn show(ctx: &egui::Context, name: &str, picture: &RgbaImage) -> TextureHandle {
     let size = [picture.width() as usize, picture.height() as usize];
-    let picture = ColorImage::from_rgba_unmultiplied(size, &picture);
+    let picture = ColorImage::from_rgba_unmultiplied(size, picture);
     // The logo is drawn far smaller than it is.
     let options = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
     ctx.load_texture(name, picture, options)
@@ -212,14 +217,22 @@ impl Program {
         translations.need(config.language.as_deref(), config.auto_update_translations);
         let wake = ctx.clone();
         let plugins = Plugins::new(folders.plugins(), move || wake.request_repaint());
+        let i18n = I18n::new(config.language.as_deref(), &folders.texts());
+        // Before the updates, which may replace the files.
+        let mut others = plugins.installed();
+        others.retain(|plugin| !config.plugins_off.contains(&plugin.description.id));
+        let picture = match pictures::choose(&others, &Moment::now(i18n.code())) {
+            Some(picture) => show(ctx, "splash", &picture),
+            None => load(ctx, "splash", PICTURE),
+        };
         if config.auto_update_plugins {
             plugins.update(false);
         }
         Self {
             splash: Some(Splash {
-                picture: load(ctx, "splash", PICTURE),
+                picture,
                 logo: load(ctx, "logo", ICON),
-                i18n: I18n::new(config.language.as_deref(), &folders.texts()),
+                i18n,
                 started: Instant::now(),
                 waits_for_others: translations.is_working() || plugins.is_updating(),
                 plugin: None,
