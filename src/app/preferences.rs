@@ -20,11 +20,13 @@ use crate::update::release::is_prerelease;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 
 const SIZE: Vec2 = Vec2::new(580.0, 330.0);
-/// Of the tree.
+/// Of the tree, at least, as the next ones: longer texts make them wider.
 const TREE: f32 = 165.0;
 /// Of the names of the settings.
 const LABELS: f32 = 150.0;
 const CHOICES: f32 = 200.0;
+/// For names that are not ours, such as those of outputs: the list shows them whole.
+const LONG_CHOICES: f32 = 260.0;
 const SLIDER: f32 = 130.0;
 /// In seconds.
 const LONGEST_CROSSFADE: u32 = 12;
@@ -107,7 +109,29 @@ struct Form<'a> {
 impl Form<'_> {
     fn label(&mut self, key: &str) {
         let height = self.ui.spacing().interact_size.y;
-        window::cell(self.ui, LABELS, height, &self.i18n.text(key));
+        let text = self.i18n.text(key);
+        let width = window::widest(self.ui, [&text]);
+        let width = self.column("labels", width.max(LABELS));
+        window::cell(self.ui, width, height, &text);
+    }
+
+    /// The width of a column of all the pages, once it has room for `width`.
+    fn column(&self, name: &str, width: f32) -> f32 {
+        let id = egui::Id::unique(("preferences", name, self.i18n.code()));
+        let before = self.ui.data(|data| data.get_temp(id)).unwrap_or(0.0);
+        if width > before {
+            self.ui.data_mut(|data| data.insert_temp(id, width));
+            // For the lines above.
+            self.ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
+        width.max(before)
+    }
+
+    /// Of a button that shows each of these choices whole.
+    fn choices_width<T>(&self, choices: &[(T, String)]) -> f32 {
+        let spacing = self.ui.spacing();
+        let around = 2.0 * spacing.button_padding.x + spacing.icon_width + spacing.icon_spacing;
+        window::widest(self.ui, choices.iter().map(|(_, name)| name)) + around
     }
 
     fn check(&mut self, key: &str, mut on: bool, command: Command) {
@@ -140,7 +164,9 @@ impl Form<'_> {
             form.label(key);
             let mut chosen = now.clone();
             let look = form.look;
-            if look.choose(form.ui, key, CHOICES, choices, &mut chosen) {
+            let width = form.choices_width(choices).clamp(CHOICES, LONG_CHOICES);
+            let width = form.column("choices", width);
+            if look.choose(form.ui, key, width, choices, &mut chosen) {
                 form.commands.push(command(chosen));
             }
         });
@@ -158,6 +184,7 @@ impl Form<'_> {
         let choices: Vec<_> = choices
             .map(|(key, choice)| (choice.clone(), self.i18n.text(key)))
             .collect();
+        self.column("choices", self.choices_width(&choices));
         self.choose(key, &choices, now, command);
     }
 
@@ -246,7 +273,7 @@ impl App {
         let frame = ("preferences", title.as_str(), SIZE);
         let mut window = std::mem::take(&mut state.window);
         let mut commands = Vec::new();
-        let open = window::show(ctx, &look, &mut window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, &mut window, frame, |ui| {
             if ui.input(|input| input.events.contains(&Event::WindowFocused(true))) {
                 state.lists = self.preference_lists();
             }
@@ -285,11 +312,12 @@ impl App {
                 }
             }
             let area = ui.available_rect_before_wrap();
-            let tree = Rect::from_min_size(area.min, Vec2::new(TREE, area.height()));
             let name = |row: usize| {
                 let (_, depth, key) = *pages[row];
                 format!("{}{}", "      ".repeat(depth), self.i18n.text(key))
             };
+            let width = look.list_width(ui, (0..pages.len()).map(name)).max(TREE);
+            let tree = Rect::from_min_size(area.min, Vec2::new(width, area.height()));
             let mut tree_ui = ui.new_child(egui::UiBuilder::new().max_rect(tree));
             let reveal = &mut state.reveal;
             let clicked = look.list(&mut tree_ui, tree, pages.len(), row, reveal, name);
@@ -307,27 +335,33 @@ impl App {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
             inside.spacing_mut().item_spacing = Vec2::new(6.0, 7.0);
             inside.spacing_mut().slider_width = SLIDER;
-            if state.page == Page::Shortcuts {
-                let choosing = &mut state.choosing;
-                self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
-                return;
+            match state.page {
+                Page::Shortcuts => {
+                    let choosing = &mut state.choosing;
+                    self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                }
+                Page::Effects => {
+                    self.effects_page(&mut inside, &look, &mut state.effects, &mut commands);
+                }
+                Page::Plugins => {
+                    let plugins = &mut state.plugins;
+                    self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
+                }
+                _ => {
+                    let mut form = Form {
+                        ui: &mut inside,
+                        look: &look,
+                        i18n: &self.i18n,
+                        commands: &mut commands,
+                    };
+                    self.preference_page(&state, &mut form);
+                    // The others have a list, which takes the height that is left.
+                    ui.expand_to_include_y(inside.min_rect().bottom());
+                }
             }
-            if state.page == Page::Effects {
-                self.effects_page(&mut inside, &look, &mut state.effects, &mut commands);
-                return;
-            }
-            if state.page == Page::Plugins {
-                let plugins = &mut state.plugins;
-                self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
-                return;
-            }
-            let mut form = Form {
-                ui: &mut inside,
-                look: &look,
-                i18n: &self.i18n,
-                commands: &mut commands,
-            };
-            self.preference_page(&state, &mut form);
+            // At least the whole window: its size does not go back and forth between the pages.
+            ui.expand_to_include_rect(area);
+            ui.expand_to_include_x(inside.min_rect().right());
         });
         state.window = window;
         self.last_page = state.page;

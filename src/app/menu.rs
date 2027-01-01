@@ -3,13 +3,13 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Sense, Stroke, Vec2};
+use eframe::egui::{self, Color32, CornerRadius, FontId, Pos2, RichText, Sense, Stroke, Vec2};
 
 use super::App;
 use super::command::Command;
 use super::files::Request;
 use super::view::color;
-use super::window::{Outputs, find_outputs};
+use super::window::{Outputs, find_outputs, text_width};
 use crate::audio::equalizer::Frequencies;
 use crate::audio::output::Device;
 use crate::audio::presets::{self, Preset};
@@ -23,7 +23,13 @@ const RETRY: Duration = Duration::from_millis(10);
 /// Of the font of the playlist.
 pub const FONT_SIZES: [u32; 8] = [8, 10, 12, 14, 16, 18, 20, 24];
 
+/// At least, and at most: the names of files may be very long.
 const WIDTH: f32 = 250.0;
+const MAX_WIDTH: f32 = 450.0;
+/// Before and after the texts, for the marks and the arrows.
+const BEFORE: f32 = 22.0;
+const AFTER: f32 = 18.0;
+const FONT_SIZE: f32 = 13.0;
 const ITEM: f32 = 22.0;
 const SEPARATOR: f32 = 7.0;
 const BORDER: f32 = 3.0;
@@ -114,6 +120,18 @@ enum Item {
     Submenu(String, Page),
     /// To the page that led to this one.
     Back(String, Page),
+}
+
+impl Item {
+    fn label(&self) -> Option<&str> {
+        match self {
+            Self::Separator => None,
+            Self::Action(label, _)
+            | Self::Check(label, ..)
+            | Self::Submenu(label, _)
+            | Self::Back(label, _) => Some(label),
+        }
+    }
 }
 
 impl App {
@@ -503,7 +521,12 @@ impl App {
             _ => ITEM,
         };
         let content: f32 = items.iter().map(height).sum();
-        let size = Vec2::new(WIDTH, (content + 2.0 * BORDER).min(MAX_HEIGHT));
+        let font = FontId::proportional(FONT_SIZE);
+        let texts = items.iter().filter_map(Item::label);
+        let widths = texts.map(|text| text_width(ctx, text, font.clone()));
+        let width = widths.fold(0.0, f32::max).ceil() + 1.0 + BEFORE + AFTER + 2.0 * BORDER;
+        let width = width.clamp(WIDTH, MAX_WIDTH);
+        let size = Vec2::new(width, (content + 2.0 * BORDER).min(MAX_HEIGHT));
 
         let mut builder = egui::ViewportBuilder::default()
             .with_title(&menu.title)
@@ -640,14 +663,14 @@ fn show_item(ui: &mut egui::Ui, item: &Item, colors: &Colors) -> bool {
         ));
     }
     let place = rect
-        .with_min_x(rect.left() + 22.0)
-        .with_max_x(rect.right() - 18.0);
+        .with_min_x(rect.left() + BEFORE)
+        .with_max_x(rect.right() - AFTER);
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(place)
             .layout(egui::Layout::left_to_right(egui::Align::Center)),
     );
-    let text = RichText::new(label).color(color).size(13.0);
+    let text = RichText::new(label).color(color).size(FONT_SIZE);
     child.add(
         egui::Label::new(text)
             .truncate()

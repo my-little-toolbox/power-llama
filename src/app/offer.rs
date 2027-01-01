@@ -101,7 +101,7 @@ impl App {
         let frame = ("offer", title.as_str(), Vec2::new(380.0, 144.0));
         let mut window = std::mem::take(&mut offer.window);
         let (mut accept, mut refuse) = (false, false);
-        let open = window::show(ctx, &look, &mut window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, &mut window, frame, |ui| {
             offer.raise.update(ui.ctx());
             (accept, refuse) = self.offer_content(ui, &look, &offer, &plugin);
         });

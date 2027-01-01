@@ -43,7 +43,9 @@ after.
 - Colors only come from the skin (`Look::colors`). Try a light skin and a dark one.
 - Everything works from the keyboard: arrows, `Enter`, `Escape`, and the field ready to type in.
 - `Ctrl+V` is a shortcut of the player: a field for a text needs `dialogs::Paste` or `only_field`.
-- French texts are longer than English ones: check that both fit.
+- Texts have another length in each language: never a width that only fits some. `window::show` widens the window when a
+  line of buttons or texts is too long, and `show_whole` also makes it higher, when no list fills it. A `ui.new_child`
+  counts for nothing by itself: give its edge to `expand_to_include_x`. Columns take the width of `window::widest`.
 
 ## Drawing never waits
 

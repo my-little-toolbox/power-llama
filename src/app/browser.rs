@@ -174,6 +174,8 @@ impl App {
             ui.add_space(4.0);
             let mut random = self.config.random_skin;
             let label = self.i18n.text("skins-random-on-play");
+            // On one line: the window takes its width.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             if ui.checkbox(&mut random, label).changed() {
                 commands.push(Command::ToggleRandomSkin);
             }
