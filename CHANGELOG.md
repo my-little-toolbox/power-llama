@@ -17,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The movement of the title in the taskbar is in gray in the preferences when the player is only in the notification area.
 - The windows, the columns of the preferences and the menu become wider when their texts are long: none is cut, whatever the
   language. In French, a button of the skin browser was.
+- Pause fades the sound out in a quarter of a second, as stop does, instead of cutting it.
 
 ## [1.0.0-beta1] - 2026-12-31
 
