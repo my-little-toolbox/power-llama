@@ -193,6 +193,18 @@ impl Form<'_> {
     fn space(&mut self) {
         self.ui.add_space(8.0);
     }
+
+    /// Settings in gray, which cannot be changed, unless they are `on`.
+    fn enabled(&mut self, on: bool, settings: impl FnOnce(&mut Form)) {
+        self.ui.add_enabled_ui(on, |ui| {
+            settings(&mut Form {
+                ui,
+                look: self.look,
+                i18n: self.i18n,
+                commands: self.commands,
+            });
+        });
+    }
 }
 
 impl App {
@@ -380,7 +392,11 @@ impl App {
                     ("prefs-title-scroll-bounce", TitleScroll::Bounce),
                 ];
                 let (now, command) = (&config.title_scroll, Command::SetTitleScroll);
-                form.choose_text("prefs-title-scroll", &scrolls, now, command);
+                // Without an icon, or on Wayland, the window stays in the taskbar whatever its place.
+                let in_taskbar = !self.out_of_taskbar || config.system_places;
+                form.enabled(in_taskbar, |form| {
+                    form.choose_text("prefs-title-scroll", &scrolls, now, command);
+                });
             }
             // Not forms: `shortcuts_page`, `effects_page` and `plugins_page`.
             Page::Shortcuts | Page::Effects | Page::Plugins => {}
