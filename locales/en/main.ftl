@@ -343,6 +343,15 @@ skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
 
+# The question of the first launch
+
+first-title = Which player do you want?
+first-classic = Classic
+first-classic-about = Three small windows, as in the nineties, with thousands of skins
+first-modern = Modern
+first-modern-about = One large window, easier to read, with covers and themes
+first-later = You can change at any time: Modern view, in the menu
+
 # Themes of the modern view
 
 themes-dark = Dark

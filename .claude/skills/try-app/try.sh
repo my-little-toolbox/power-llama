@@ -4,6 +4,7 @@
 #
 #   try.sh start [ARGUMENT]...   builds and starts it; the arguments are those of the program
 #   TRY=FILE try.sh start        starts this program instead, such as an AppImage
+#   FIRST=1 try.sh start         starts as the first time, without settings nor sound: it asks which view to show
 #   try.sh shot FILE.png         takes a picture of the whole screen
 #   try.sh x COMMAND...          runs a command there: xdotool, xprop, or the program again
 #   try.sh log                   shows what it wrote
@@ -56,6 +57,16 @@ start)
     mkdir -p "$config" "$try/run"
     chmod 700 "$try/run"
     [ -f "$config/config.toml" ] || printf 'volume = 0.0\nauto_update = false\n' >"$config/config.toml"
+    # The volume that the program wrote after a first launch is not 0.
+    sed -i 's/^volume = .*/volume = 0.0/' "$config/config.toml"
+    sizes='275|412|550|7[6-9][0-9]|[89][0-9]{2}|1[0-9]{3}'
+    if [ -n "${FIRST-}" ]; then
+        rm "$config/config.toml"
+        # The volume is not 0 without settings: the sound goes nowhere.
+        printf 'pcm.!default { type null }\nctl.!default { type null }\n' >"$try/silence.conf"
+        export PULSE_SERVER=unix:/nowhere ALSA_CONFIG_PATH=$try/silence.conf
+        sizes=640
+    fi
     : >"$try/display"
     setsid Xvfb -displayfd 3 -screen 0 1280x1200x24 -nolisten tcp 3>"$try/display" >"$try/screen.log" 2>&1 &
     echo $! >"$try/screen.pid"
@@ -71,7 +82,7 @@ start)
     for _ in $(seq 100); do
         # The title is that of the song, and the splash screen is of the same class: the player is a window of 275 pixels, or twice as many, or of 412 or at least 760 in the modern view.
         for window in $(xdotool search --onlyvisible --class power-llama 2>/dev/null); do
-            if xdotool getwindowgeometry --shell "$window" 2>/dev/null | grep -qxE 'WIDTH=(275|412|550|7[6-9][0-9]|[89][0-9]{2}|1[0-9]{3})'; then
+            if xdotool getwindowgeometry --shell "$window" 2>/dev/null | grep -qxE "WIDTH=($sizes)"; then
                 echo "Started on $DISPLAY."
                 exit
             fi

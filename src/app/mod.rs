@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod browser;
+mod choice;
 mod command;
 mod cursors;
 mod dialogs;

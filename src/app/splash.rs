@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 use image::RgbaImage;
 
+use super::choice::Choice;
 use super::surface;
 use super::{App, ICON, NAME, modern, screens};
 use crate::config::{Config, Folders};
@@ -36,11 +37,11 @@ pub const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
 /// What the llama says, in English in all languages.
 const MOTTO: &str = "Don't even try to whip my ass!";
 
-const DARK_GRAY: Color32 = Color32::from_rgb(0x26, 0x26, 0x28);
+pub const DARK_GRAY: Color32 = Color32::from_rgb(0x26, 0x26, 0x28);
 /// That of the logo.
-const ORANGE: Color32 = Color32::from_rgb(0xff, 0xb4, 0x32);
+pub const ORANGE: Color32 = Color32::from_rgb(0xff, 0xb4, 0x32);
 
-const WHOLE: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+pub const WHOLE: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 
 /// Loads one of the pictures of the program.
 pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
@@ -99,6 +100,15 @@ struct Splash {
     /// State of the update on the screen, and since when. `None`: not drawn yet.
     state: State,
     shown: Option<Instant>,
+    asks: Asks,
+}
+
+/// Which view the player starts with. Only the first launch asks.
+enum Asks {
+    Later,
+    Now(Choice),
+    /// Never, or no longer.
+    Done,
 }
 
 impl Splash {
@@ -236,6 +246,12 @@ impl Program {
                 plugin: None,
                 state: updater.state(),
                 shown: None,
+                // The settings are written once one is chosen.
+                asks: if folders.config_file().exists() {
+                    Asks::Done
+                } else {
+                    Asks::Later
+                },
             }),
             start: Some((folders, config, asked, updater, translations, plugins)),
             app: None,
@@ -253,6 +269,10 @@ impl Program {
         if translations.take_arrived() {
             splash.i18n = I18n::new(config.language.as_deref(), &folders.texts());
         }
+        // An update that is ready meanwhile waits for the next start: nothing disturbs the choice.
+        if matches!(splash.asks, Asks::Now(_)) {
+            return;
+        }
         let Some(shown) = &mut splash.shown else {
             return;
         };
@@ -264,6 +284,10 @@ impl Program {
         let shown = shown.elapsed();
         match splash.next(shown) {
             Next::Wait(_) => {}
+            Next::Play if matches!(splash.asks, Asks::Later) => {
+                splash.asks = Asks::Now(Choice::new(ctx));
+                ctx.request_repaint();
+            }
             Next::Play => self.play(ctx, frame),
             Next::Restart => {
                 let program = updater.program.as_deref();
@@ -276,6 +300,28 @@ impl Program {
                 }
             }
         }
+    }
+
+    /// Shows the question, and starts the player with the answer.
+    fn ask(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        let (Some(splash), Some((folders, config, ..))) = (&mut self.splash, &mut self.start)
+        else {
+            return;
+        };
+        let Asks::Now(choice) = &splash.asks else {
+            return;
+        };
+        let Some(modern) = choice.show(ui, &splash.i18n) else {
+            return;
+        };
+        config.modern.on = modern;
+        // At once, also when nothing differs from the default: the next launch does not ask again.
+        // The player tells when its settings cannot be written.
+        _ = config.save(&folders.config_file());
+        splash.asks = Asks::Done;
+        let ctx = ui.ctx().clone();
+        self.play(&ctx, frame);
+        ctx.request_repaint();
     }
 
     fn play(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
@@ -309,7 +355,11 @@ impl eframe::App for Program {
         if let Some(app) = &mut self.app {
             app.ui(ui, frame);
         } else if let Some(splash) = &mut self.splash {
-            splash.paint(ui);
+            if matches!(splash.asks, Asks::Now(_)) {
+                self.ask(ui, frame);
+            } else {
+                splash.paint(ui);
+            }
         }
     }
 
