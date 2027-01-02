@@ -215,11 +215,15 @@ impl App {
                     Action(format!("{name}..."), command)
                 });
                 let windows = if config.modern.on {
-                    vec![Check(
-                        text("menu-equalizer"),
-                        self.modern.equalizer,
-                        Command::ToggleEqualizer,
-                    )]
+                    let small = config.modern.small;
+                    vec![
+                        Check(text("menu-small"), small, Command::ToggleSmall),
+                        Check(
+                            text("menu-equalizer"),
+                            self.modern.equalizer && !small,
+                            Command::ToggleEqualizer,
+                        ),
+                    ]
                 } else {
                     self.window_items()
                 };

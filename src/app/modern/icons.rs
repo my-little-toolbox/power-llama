@@ -19,6 +19,8 @@ pub enum Icon {
     Add,
     Menu,
     Classic,
+    Small,
+    Large,
     Minimize,
     Maximize,
     Close,
@@ -167,6 +169,18 @@ pub fn paint(painter: &Painter, place: Rect, icon: Icon, color: Color32) {
             for y in [6.0, 12.0, 18.0] {
                 pen.thick(&[(6.0, y), (18.0, y)], 4.0);
             }
+        }
+        Icon::Small => {
+            pen.line(&[(10.0, 4.0), (10.0, 10.0), (4.0, 10.0)]);
+            pen.line(&[(4.0, 4.0), (10.0, 10.0)]);
+            pen.line(&[(14.0, 20.0), (14.0, 14.0), (20.0, 14.0)]);
+            pen.line(&[(20.0, 20.0), (14.0, 14.0)]);
+        }
+        Icon::Large => {
+            pen.line(&[(4.0, 10.0), (4.0, 4.0), (10.0, 4.0)]);
+            pen.line(&[(4.0, 4.0), (10.0, 10.0)]);
+            pen.line(&[(20.0, 14.0), (20.0, 20.0), (14.0, 20.0)]);
+            pen.line(&[(20.0, 20.0), (14.0, 14.0)]);
         }
         Icon::Minimize => pen.line(&[(6.0, 12.0), (18.0, 12.0)]),
         Icon::Maximize => pen.square(6.0, 18.0),

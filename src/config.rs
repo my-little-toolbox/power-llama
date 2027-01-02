@@ -163,6 +163,9 @@ pub struct Modern {
     pub size: [f32; 2],
     /// `None`: where the main window is.
     pub position: Option<[f32; 2]>,
+    /// The small player, which has its own place.
+    pub small: bool,
+    pub small_position: Option<[f32; 2]>,
 }
 
 impl Default for Modern {
@@ -171,6 +174,8 @@ impl Default for Modern {
             on: false,
             size: [1000.0, 640.0],
             position: None,
+            small: false,
+            small_position: None,
         }
     }
 }
@@ -346,6 +351,7 @@ impl Config {
             &mut self.equalizer.position,
             &mut self.playlist.position,
             &mut self.modern.position,
+            &mut self.modern.small_position,
         ] {
             *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
         }

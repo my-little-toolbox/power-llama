@@ -146,6 +146,8 @@ pub enum Command {
     ToggleDoubleSize,
     /// The three windows drawn from skins, or a single one of our own.
     ToggleModern,
+    /// The small player of the modern view, or the large one.
+    ToggleSmall,
     ToggleOnTop,
     /// The three parts stay together, or not.
     ToggleTogether,
@@ -398,6 +400,7 @@ impl App {
                 self.resize_docked(ctx, |app| app.config.double_size ^= true)
             }
             Command::ToggleModern => self.toggle_modern(ctx),
+            Command::ToggleSmall => self.toggle_small(ctx),
             Command::ToggleOnTop => {
                 self.config.always_on_top ^= true;
                 let level = super::surface::level(&self.config);

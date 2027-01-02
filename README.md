@@ -266,7 +266,7 @@ The AppImage and the `.exe` tell the system about these links when they start: o
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
 | `Z` `X` `C` `V` `B` | previous, play, pause, stop, next | `Ctrl+D` | double size |
-| `L`, `Shift+L` | play files, a folder | `Ctrl+W` | windowshade mode |
+| `L`, `Shift+L` | play files, a folder | `Ctrl+W` | windowshade mode, small player |
 | `←` `→` | 5 seconds back, forward | `Ctrl+T` | elapsed or remaining time |
 | `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |

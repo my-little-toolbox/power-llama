@@ -25,7 +25,7 @@ struct Cause {
     shades: [bool; 3],
     visible: [bool; 3],
     attached: bool,
-    modern: bool,
+    modern: (bool, bool),
 }
 
 #[derive(Default)]
@@ -125,7 +125,7 @@ impl App {
                 playlist.visible,
             ],
             attached: self.config.is_attached(),
-            modern: self.config.modern.on,
+            modern: (self.config.modern.on, self.config.modern.small),
         };
         if self.watch.cause.as_ref() != Some(&cause) {
             self.watch.cause = Some(cause);

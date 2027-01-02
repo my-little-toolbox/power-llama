@@ -354,9 +354,7 @@ impl App {
             unfit_told: false,
             config,
         };
-        if app.config.modern.on {
-            app.active = Panel::Playlist;
-        }
+        app.active = App::first_active(&app.config);
         app.visualizer.mode = app.config.visualizer;
         app.visualizer.shade_mode = app.config.shade_visualizer;
         app.visualizer.options = app.config.visualizer_options;
