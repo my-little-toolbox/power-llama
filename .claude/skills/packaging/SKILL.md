@@ -44,7 +44,8 @@ Every package has the texts of what it contains, and the build stops when one is
 `power-llama.desktop` and `power-llama.xml` on Linux, also read by `src/desktop/linux.rs`;
 `src/desktop/windows.rs`; `Info.plist` for macOS. Each one also has the scheme of the links, `power-llama://`.
 
-The icon of plugins, in all its sizes and formats, is drawn by `assets/plugin.py`: change it there, and run it.
+The icons of plugins and themes, in all their sizes and formats, are drawn by `assets/plugin.py` and `assets/poncho.py`: change
+them there, and run them.
 
 ## Workflows
 

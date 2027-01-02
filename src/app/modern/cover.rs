@@ -4,11 +4,10 @@ use std::path::PathBuf;
 
 use eframe::egui::{self, Pos2, Rect, TextureHandle, Vec2, ViewportId};
 
-use super::{paint_border, radius};
+use super::dress::{Dress, radius};
 use crate::app::{App, splash};
 use crate::audio::stream::is_address;
 use crate::playlist::cover::Covers;
-use crate::theme::Theme;
 
 /// Her part of the picture of the splash screen, which is 1280 x 720.
 const LLAMELODY: Rect = Rect::from_min_max(
@@ -60,11 +59,14 @@ impl App {
         }
     }
 
-    pub(super) fn show_cover(&mut self, ui: &egui::Ui, theme: &Theme, square: Rect) {
+    pub(super) fn show_cover(&mut self, ui: &egui::Ui, theme: &Dress, square: Rect) {
         self.follow_cover(ui.ctx());
         let cover = &mut self.modern.cover;
         let (picture, uv) = match &cover.picture {
             Some(picture) => (picture, middle(picture.resolution_vec2())),
+            None if let Some(own) = theme.picture(&theme.cover.placeholder) => {
+                (own, middle(own.resolution_vec2()))
+            }
             None => {
                 let llamelody = cover
                     .llamelody
@@ -77,7 +79,8 @@ impl App {
             .uv(uv)
             .corner_radius(radius(theme.cover.rounding))
             .paint_at(ui, square);
-        paint_border(ui, square, theme.cover.rounding, theme.cover.border);
+        let corner = radius(theme.cover.rounding);
+        theme.border(ui.painter(), square, corner, theme.cover.border);
     }
 }
 

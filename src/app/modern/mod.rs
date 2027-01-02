@@ -2,6 +2,7 @@
 //! skins draw. Its look comes from `theme`, and what it does from `Command`s, as in the classic one.
 
 mod cover;
+pub(super) mod dress;
 mod equalizer;
 mod icons;
 mod list;
@@ -26,8 +27,9 @@ use crate::playlist::search::Index;
 use crate::render::duration_text;
 use crate::render::main_window::Playback;
 use crate::skin::GenericColors;
-use crate::theme::{self, Color, Slide, Theme};
+use crate::theme::{Color, Fill, Palette, Place, Slide, Style};
 use crate::visualizer::Mode;
+use dress::{Dress, color, radius};
 use icons::Icon;
 pub(super) use small::SIZE as SMALL;
 
@@ -37,6 +39,8 @@ const SETTLING: Duration = Duration::from_millis(700);
 
 const TITLE_BAR: f32 = 48.0;
 const CONTROLS: f32 = 118.0;
+/// The same, when the slide of the position is above them.
+const BUTTONS: f32 = 76.0;
 const MARGIN: f32 = 24.0;
 const COVER: f32 = 272.0;
 /// Of the title, the artist and the spectrum, below the cover.
@@ -78,40 +82,12 @@ struct Search {
     found: Vec<usize>,
 }
 
-pub(super) fn color(color: Color) -> Color32 {
-    let [r, g, b, a] = color.0;
-    Color32::from_rgba_unmultiplied(r, g, b, a)
-}
-
-fn radius(points: f32) -> CornerRadius {
-    CornerRadius::same(points.clamp(0.0, 255.0) as u8)
-}
-
-fn paint_box(ui: &egui::Ui, place: Rect, look: &theme::Box) {
-    let painter = ui.painter();
-    painter.rect_filled(place, radius(look.rounding), color(look.background));
-    paint_border(ui, place, look.rounding, look.border);
-}
-
-fn paint_border(ui: &egui::Ui, place: Rect, rounding: f32, border: theme::Border) {
-    if border.width > 0.0 {
-        let stroke = Stroke::new(border.width, color(border.color));
-        ui.painter()
-            .rect_stroke(place, radius(rounding), stroke, StrokeKind::Inside);
-    }
-}
-
-/// Cut with an ellipsis after some lines. Returns the height that it takes.
-fn write(ui: &egui::Ui, place: Rect, text: &str, size: f32, ink: Color, lines: usize) -> f32 {
-    let mut job = LayoutJob::simple(
-        text.to_owned(),
-        FontId::proportional(size),
-        color(ink),
-        place.width(),
-    );
+/// Cut with an ellipsis after a line. Returns the height that it takes.
+fn write(ui: &egui::Ui, place: Rect, text: &str, font: FontId, ink: Color) -> f32 {
+    let mut job = LayoutJob::simple(text.to_owned(), font, color(ink), place.width());
     job.wrap = TextWrapping {
         max_width: place.width(),
-        max_rows: lines,
+        max_rows: 1,
         ..Default::default()
     };
     let text = ui.painter().layout_job(job);
@@ -120,13 +96,13 @@ fn write(ui: &egui::Ui, place: Rect, text: &str, size: f32, ink: Color, lines: u
     height
 }
 
-/// A single line, in the middle of the height.
-fn write_line(ui: &egui::Ui, place: Rect, text: &str, size: f32, ink: Color) {
-    let height =
-        ui.painter()
-            .layout_no_wrap("Hp".to_owned(), FontId::proportional(size), Color32::WHITE);
+/// In the middle of the height.
+fn write_line(ui: &egui::Ui, place: Rect, text: &str, font: FontId, ink: Color) {
+    let height = ui
+        .painter()
+        .layout_no_wrap("Hp".to_owned(), font.clone(), Color32::WHITE);
     let top = place.center().y - height.size().y / 2.0;
-    write(ui, place.with_min_y(top), text, size, ink, 1);
+    write(ui, place.with_min_y(top), text, font, ink);
 }
 
 /// What a button is made of.
@@ -144,28 +120,30 @@ fn focus(ui: &egui::Ui, response: &Response, rounding: f32, ink: Color) {
     }
 }
 
-fn button(ui: &egui::Ui, theme: &Theme, place: Rect, look: Look, label: &str) -> bool {
+fn button(ui: &egui::Ui, theme: &Dress, place: Rect, look: Look, label: &str) -> bool {
     let response = ui.interact(place, ui.scope_id().with(label), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
     let style = &theme.button;
-    let rounding = style.rounding.min(place.height() / 2.0);
+    let rounding = style.frame.rounding.min(place.height() / 2.0);
     let mut ink = look.color;
     let state = if response.is_pointer_button_down_on() {
-        Some(style.pressed)
+        Some(&style.pressed)
     } else {
-        response.hovered().then_some(style.hovered)
+        response.hovered().then_some(&style.hovered)
     };
-    if let Some(state) = state {
-        ui.painter()
-            .rect_filled(place, radius(rounding), color(state.background));
-        // What is on stays so.
-        if ink != style.on {
-            ink = state.color;
-        }
+    let background = state.map_or(&style.frame.background, |state| &state.background);
+    theme.fill(ui.painter(), place, radius(rounding), background);
+    let border = style.frame.border;
+    theme.border(ui.painter(), place, radius(rounding), border);
+    // What is on stays so.
+    if let Some(state) = state
+        && ink != style.on
+    {
+        ink = state.color;
     }
     focus(ui, &response, rounding, ink);
     let sign = Rect::from_center_size(place.center(), Vec2::splat(look.size));
-    icons::paint(ui.painter(), sign, look.icon, color(ink));
+    theme.icon(ui.painter(), sign, look.icon, color(ink));
     response.on_hover_text(label).clicked()
 }
 
@@ -173,6 +151,7 @@ fn button(ui: &egui::Ui, theme: &Theme, place: Rect, look: Look, label: &str) ->
 /// there is nothing to move.
 fn slide(
     ui: &egui::Ui,
+    theme: &Dress,
     place: Rect,
     look: &Slide,
     at: Option<f32>,
@@ -184,7 +163,12 @@ fn slide(
     response
         .widget_info(|| WidgetInfo::slider(at.is_some(), f64::from(at.unwrap_or_default()), label));
     let center = place.center();
-    let half = look.size / 2.0;
+    let across = if upright {
+        place.width()
+    } else {
+        place.height()
+    };
+    let half = look.size.min(across) / 2.0;
     let (rail, done) = if upright {
         let rail = Rect::from_x_y_ranges(center.x - half..=center.x + half, place.y_range());
         let level = rail.bottom() - rail.height() * at.unwrap_or_default();
@@ -195,17 +179,27 @@ fn slide(
         (rail, rail.with_max_x(level))
     };
     let painter = ui.painter();
-    painter.rect_filled(rail, radius(look.rounding), color(look.after));
+    let corner = radius(look.rounding);
+    theme.fill(painter, rail, corner, &look.after);
     if at.is_some() {
-        painter.rect_filled(done, radius(look.rounding), color(look.before));
+        theme.fill_part(painter, done, rail, corner, &look.before);
+    }
+    theme.border(painter, rail, corner, look.border);
+    if at.is_some() {
         let middle = if upright {
             Pos2::new(center.x, done.top())
         } else {
             Pos2::new(done.right(), center.y)
         };
         let handle = Rect::from_center_size(middle, Vec2::splat(look.handle.size));
-        let rounding = radius(look.handle.rounding);
-        painter.rect_filled(handle, rounding, color(look.handle.background));
+        // Not cut by the edge of the window.
+        let window = ui.ctx().content_rect();
+        let left = handle
+            .left()
+            .clamp(window.left(), window.right() - handle.width());
+        let handle = Rect::from_min_size(Pos2::new(left, handle.top()), handle.size());
+        let corner = radius(look.handle.rounding);
+        theme.fill(painter, handle, corner, &look.handle.background);
     }
     let held = response.is_pointer_button_down_on() || response.dragged() || response.clicked();
     let moved = response.interact_pointer_pos().filter(|_| held).map(|pos| {
@@ -249,24 +243,27 @@ pub(super) fn prepare(ctx: &egui::Context, config: &Config) {
 }
 
 /// Those of the theme, for menus and dialogs.
-fn generic_colors(theme: &Theme) -> GenericColors {
-    let solid = |Color([r, g, b, _]): Color| crate::skin::canvas::rgb(r, g, b);
+fn generic_colors(colors: &Palette) -> GenericColors {
+    let solid = |name: &str| {
+        let [r, g, b, _] = colors[name].0;
+        crate::skin::canvas::rgb(r, g, b)
+    };
     GenericColors {
-        item_bg: solid(theme.search.frame.background),
-        item_fg: solid(theme.search.text),
-        window_bg: solid(theme.window.background),
-        button_fg: solid(theme.button.color),
-        window_fg: solid(theme.song.title),
-        divider: solid(theme.position.after),
-        selected_bg: solid(theme.playlist.playing.background),
-        selected_fg: solid(theme.playlist.playing.color),
+        item_bg: solid("field"),
+        item_fg: solid("text"),
+        window_bg: solid("background"),
+        button_fg: solid("text"),
+        window_fg: solid("text"),
+        divider: solid("rail"),
+        selected_bg: solid("chosen"),
+        selected_fg: solid("on_chosen"),
     }
 }
 
 impl App {
     pub(super) fn window_colors(&self) -> GenericColors {
         if self.config.modern.on {
-            generic_colors(Theme::dark())
+            generic_colors(&self.themes.large.colors)
         } else {
             self.skin.window_colors()
         }
@@ -274,7 +271,7 @@ impl App {
 
     pub(super) fn menu_colors(&self) -> GenericColors {
         if self.config.modern.on {
-            generic_colors(Theme::dark())
+            generic_colors(&self.themes.large.colors)
         } else {
             self.skin.menu_colors()
         }
@@ -363,7 +360,7 @@ impl App {
 
     pub(super) fn show_modern(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        let theme = Theme::dark();
+        let theme = &*self.themes.large.clone();
         let (maximized, pixels) = ctx.input(|input| {
             let viewport = input.viewport();
             (viewport.maximized == Some(true), input.content_rect())
@@ -391,11 +388,16 @@ impl App {
         if maximized {
             look.rounding = 0.0;
         }
-        paint_box(ui, whole, &look);
+        theme.frame(ui.painter(), whole, &look);
 
         let mut commands = Vec::new();
         let (bar, rest) = whole.split_top_bottom_at_y(whole.top() + TITLE_BAR);
-        let (body, controls) = rest.split_top_bottom_at_y(rest.bottom() - CONTROLS);
+        let height = match theme.position.place {
+            Place::Inside => CONTROLS,
+            Place::Edge => theme.position.slide.size + BUTTONS,
+        };
+        let foot = theme.bottom.height;
+        let (body, controls) = rest.split_top_bottom_at_y(rest.bottom() - height - foot);
         // Before the keys: the field of the search may want them.
         let mut paste = Paste::new(&ctx);
         if self.modern.search.active {
@@ -411,7 +413,7 @@ impl App {
         let (song, panel) = body.split_left_right_at_x(body.left() + COVER);
         self.show_song(ui, theme, song, cover, &mut commands);
         let panel = panel.with_min_x(panel.left() + MARGIN);
-        paint_box(ui, panel, &theme.playlist.frame);
+        theme.frame(ui.painter(), panel, &theme.playlist.frame);
         if self.modern.equalizer {
             self.show_equalizer(ui, theme, panel, &mut commands);
         } else {
@@ -423,9 +425,17 @@ impl App {
             ne: 0,
             ..corner
         };
-        ui.painter()
-            .rect_filled(controls, round, color(theme.controls.background));
+        theme.fill(ui.painter(), controls, round, &theme.controls.background);
+        let border = theme.controls.border;
+        if border.width > 0.0 {
+            let line = controls.with_max_y(controls.top() + border.width);
+            ui.painter().rect_filled(line, 0.0, color(border.color));
+        }
+        let (controls, edge) = controls.split_top_bottom_at_y(controls.bottom() - foot);
+        theme.fill(ui.painter(), edge, round, &theme.bottom.background);
         self.show_controls(ui, theme, controls, &mut commands);
+        // Over the window, whose corners pictures would hide.
+        theme.border(ui.painter(), whole, radius(look.rounding), look.border);
         if !maximized {
             resize(ui, whole);
         }
@@ -473,12 +483,21 @@ impl App {
     fn show_title_bar(
         &mut self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         bar: Rect,
         commands: &mut Vec<Command>,
     ) {
         let look = &theme.title_bar;
-        ui.painter().rect_filled(bar, 0.0, color(look.background));
+        let round = match ui.input(|input| input.viewport().maximized) {
+            Some(true) => 0.0,
+            _ => theme.window.rounding,
+        };
+        let corner = CornerRadius {
+            sw: 0,
+            se: 0,
+            ..radius(round)
+        };
+        theme.fill(ui.painter(), bar, corner, &look.background);
         // Below the buttons, which come after.
         let held = ui.interact(bar, ui.scope_id().with("title bar"), MOUSE);
         if held.double_clicked() {
@@ -539,7 +558,8 @@ impl App {
             Pos2::new(right, bar.bottom()),
         );
         let message = self.message.as_ref().map(|(text, _)| text.as_str());
-        write_line(ui, room, message.unwrap_or(NAME), 14.0, look.text);
+        let font = theme.font(ui, 14.0);
+        write_line(ui, room, message.unwrap_or(NAME), font, look.text);
     }
 
     /// What plays: its title, then its artist and its album.
@@ -561,7 +581,7 @@ impl App {
     fn show_song(
         &mut self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         place: Rect,
         cover: f32,
         commands: &mut Vec<Command>,
@@ -574,9 +594,15 @@ impl App {
             Pos2::new(place.left(), square.bottom() + 14.0),
             place.right_bottom(),
         );
-        let height = write(ui, text, &title, 26.0, theme.song.title, 1);
+        let height = write(
+            ui,
+            text,
+            &title,
+            theme.title_font(ui, 26.0),
+            theme.song.title,
+        );
         let text = text.with_min_y(text.top() + height + 2.0);
-        write(ui, text, &artist, 15.0, theme.song.artist, 1);
+        write(ui, text, &artist, theme.font(ui, 15.0), theme.song.artist);
 
         let bars = place.with_min_y(place.bottom() - 56.0);
         let label = self.i18n.text("display-hint-visualizer");
@@ -591,13 +617,29 @@ impl App {
         self.paint_sound(ui, theme, bars);
     }
 
-    fn paint_sound(&self, ui: &egui::Ui, theme: &Theme, place: Rect) {
+    fn paint_sound(&self, ui: &egui::Ui, theme: &Dress, place: Rect) {
         let look = &theme.spectrum;
         let painter = ui.painter();
+        theme.fill(painter, place, radius(look.rounding), &look.background);
+        // That of the lines.
+        let first = match look.bar(0) {
+            Fill::Picture(_) => theme.colors["accent"],
+            fill => fill.color(),
+        };
+        let stroke = Stroke::new(2.0, color(first));
         match self.visualizer.mode {
             Mode::Spectrum => {
                 let step = place.width() / look.count.max(1) as f32;
                 let bars = self.visualizer.levels(look.count);
+                if look.style == Style::Line {
+                    let points = bars.into_iter().enumerate().map(|(index, (level, _))| {
+                        let x =
+                            place.left() + index as f32 / (look.count - 1) as f32 * place.width();
+                        Pos2::new(x, place.bottom() - 1.0 - level * (place.height() - 2.0))
+                    });
+                    painter.add(egui::Shape::line(points.collect(), stroke));
+                    return;
+                }
                 for (index, (level, peak)) in bars.into_iter().enumerate() {
                     let left = place.left() + index as f32 * step;
                     let sides = left..=left + (step - look.gap).max(1.0);
@@ -606,7 +648,9 @@ impl App {
                         sides.clone(),
                         place.bottom() - height..=place.bottom(),
                     );
-                    painter.rect_filled(bar, radius(look.rounding), color(look.bar(index)));
+                    // A gradient is that of the highest one.
+                    let whole = bar.with_min_y(place.top());
+                    theme.fill_part(painter, bar, whole, radius(look.rounding), look.bar(index));
                     let top = place.bottom() - peak * place.height();
                     if self.config.visualizer_options.peaks && top < bar.top() - 2.0 {
                         let peak = Rect::from_x_y_ranges(sides, top..=top + 2.0);
@@ -621,7 +665,6 @@ impl App {
                     let x = place.left() + index as f32 / last * place.width();
                     Pos2::new(x, place.center().y - sample * place.height() / 2.0)
                 });
-                let stroke = Stroke::new(2.0, color(look.bar(0)));
                 painter.add(egui::Shape::line(points.collect(), stroke));
             }
             Mode::Off => {}
@@ -631,18 +674,39 @@ impl App {
     fn show_controls(
         &mut self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         place: Rect,
         commands: &mut Vec<Command>,
     ) {
-        let line = Rect::from_min_size(
-            Pos2::new(place.left() + MARGIN, place.top() + 10.0),
-            Vec2::new(place.width() - 2.0 * MARGIN, 24.0),
-        );
-        self.show_position(ui, theme, line, commands);
-
+        let center = place.center().x;
+        let left = place.left() + MARGIN + 22.0;
+        let middle = match theme.position.place {
+            Place::Inside => {
+                let line = Rect::from_min_size(
+                    Pos2::new(place.left() + MARGIN, place.top() + 10.0),
+                    Vec2::new(place.width() - 2.0 * MARGIN, 24.0),
+                );
+                self.show_position(ui, theme, line, commands);
+                place.top() + 72.0
+            }
+            Place::Edge => {
+                let rail = place.with_max_y(place.top() + theme.position.slide.size);
+                self.show_slide(ui, theme, rail);
+                let middle = place.bottom() - BUTTONS / 2.0;
+                let room = Rect::from_x_y_ranges(
+                    left + 82.0..=center - 150.0,
+                    middle - 10.0..=middle + 10.0,
+                );
+                let time = self.time_line();
+                write_line(ui, room, &time, theme.font(ui, 15.0), theme.button.color);
+                let id = ui.scope_id().with("time");
+                if ui.interact(room, id, Sense::CLICK).clicked() {
+                    commands.push(Command::ToggleTime);
+                }
+                middle
+            }
+        };
         let style = &theme.button;
-        let middle = place.top() + 72.0;
         let at =
             |x: f32, size: f32| Rect::from_center_size(Pos2::new(x, middle), Vec2::splat(size));
         let text = |key: &str| self.i18n.text(key);
@@ -656,7 +720,6 @@ impl App {
             },
         };
         let config = &self.config;
-        let left = place.left() + MARGIN + 22.0;
         let (shuffle, repeat) = (config.shuffle, config.repeat);
         let name = text(if shuffle {
             "display-hint-shuffle-off"
@@ -677,7 +740,6 @@ impl App {
             commands.push(Command::ToggleRepeat);
         }
 
-        let center = place.center().x;
         let equalizer = self.modern.equalizer;
         let buttons = [
             (-122.0, 44.0, 22.0, Icon::Stop, "menu-stop", Command::Stop),
@@ -737,7 +799,7 @@ impl App {
             self.toggle_mute();
         }
         let name = self.i18n.text("modern-volume");
-        let (moved, _) = slide(ui, rail, &theme.volume, Some(volume), &name, false);
+        let (moved, _) = slide(ui, theme, rail, &theme.volume, Some(volume), &name, false);
         if let Some(volume) = moved {
             self.config.volume = volume;
             self.apply_sound();
@@ -766,7 +828,7 @@ impl App {
     fn show_main_button(
         &self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         place: Rect,
         size: f32,
         commands: &mut Vec<Command>,
@@ -788,10 +850,10 @@ impl App {
         } else {
             0.0
         };
-        paint_box(ui, place.shrink(shrink), &style.frame);
+        theme.frame(ui.painter(), place.shrink(shrink), &style.frame);
         focus(ui, &response, style.frame.rounding, style.color);
         let sign = Rect::from_center_size(place.center(), Vec2::splat(size));
-        icons::paint(ui.painter(), sign, icon, color(style.color));
+        theme.icon(ui.painter(), sign, icon, color(style.color));
         if response.on_hover_text(label).clicked() {
             commands.push(if self.playlist.entries().is_empty() {
                 Command::Ask(Request::OpenFiles)
@@ -823,17 +885,25 @@ impl App {
         (duration_text(now), end)
     }
 
+    /// What has played and the duration, on a line.
+    fn time_line(&self) -> String {
+        match self.times() {
+            (now, Some(end)) => format!("{now} / {end}"),
+            (now, None) => now,
+        }
+    }
+
     /// The times, and the slide between them.
     fn show_position(
         &mut self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         line: Rect,
         commands: &mut Vec<Command>,
     ) {
         const TIMES: f32 = 54.0;
         let (now, end) = self.times();
-        let font = FontId::proportional(14.0);
+        let font = theme.font(ui, 14.0);
         let painter = ui.painter();
         let ink = color(theme.button.color);
         painter.text(
@@ -856,12 +926,12 @@ impl App {
     }
 
     /// That of the position.
-    fn show_slide(&mut self, ui: &egui::Ui, theme: &Theme, rail: Rect) {
+    fn show_slide(&mut self, ui: &egui::Ui, theme: &Dress, rail: Rect) {
         let duration = self.duration();
         let known = duration.filter(|_| self.playback != Playback::Stopped);
         let at = known.map(|duration| (self.heard() / duration as f32).min(1.0));
         let name = self.i18n.text("display-hint-position");
-        let (moved, response) = slide(ui, rail, &theme.position, at, &name, false);
+        let (moved, response) = slide(ui, theme, rail, &theme.position.slide, at, &name, false);
         if let Some(at) = moved {
             self.seeking = Some(at);
         }
@@ -889,9 +959,10 @@ impl App {
         let at = self
             .drop_position(ctx, Panel::Main)
             .or_else(|| ctx.input(|input| input.pointer.latest_pos()));
-        if let Some(skin) = dropped.iter().find(|path| crate::config::is_skin(path)) {
-            self.load_skin(skin);
-        } else if let Some((panel, at)) = panel.zip(at)
+        if self.take_look(ctx, &dropped) {
+            return;
+        }
+        if let Some((panel, at)) = panel.zip(at)
             && panel.contains(at)
         {
             let line = self.line_at(panel, at);

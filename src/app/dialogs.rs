@@ -119,6 +119,7 @@ impl App {
         self.show_search(ctx);
         self.show_source(ctx);
         self.show_browser(ctx);
+        self.show_new_theme(ctx);
         self.show_bookmarks(ctx);
         self.show_presets(ctx);
         self.show_preferences(ctx);

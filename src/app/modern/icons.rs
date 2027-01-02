@@ -27,6 +27,35 @@ pub enum Icon {
     List,
 }
 
+impl Icon {
+    /// In the themes: one of `theme::ICONS`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Play => "play",
+            Self::Pause => "pause",
+            Self::Stop => "stop",
+            Self::Previous => "previous",
+            Self::Next => "next",
+            Self::Shuffle => "shuffle",
+            Self::Repeat => "repeat",
+            Self::Volume => "volume",
+            Self::Muted => "muted",
+            Self::Equalizer => "equalizer",
+            Self::Visuals => "visuals",
+            Self::Search => "search",
+            Self::Add => "add",
+            Self::Menu => "menu",
+            Self::Classic => "classic",
+            Self::Small => "small",
+            Self::Large => "large",
+            Self::Minimize => "minimize",
+            Self::Maximize => "maximize",
+            Self::Close => "close",
+            Self::List => "list",
+        }
+    }
+}
+
 /// Each sign is drawn in a square of this side.
 const SIDE: f32 = 24.0;
 
@@ -188,5 +217,38 @@ pub fn paint(painter: &Painter, place: Rect, icon: Icon, color: Color32) {
             pen.line(&[(6.5, 6.5), (17.5, 17.5)]);
             pen.line(&[(17.5, 6.5), (6.5, 17.5)]);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn themes_know_each_sign() {
+        let all = [
+            Icon::Play,
+            Icon::Pause,
+            Icon::Stop,
+            Icon::Previous,
+            Icon::Next,
+            Icon::Shuffle,
+            Icon::Repeat,
+            Icon::Volume,
+            Icon::Muted,
+            Icon::Equalizer,
+            Icon::Visuals,
+            Icon::Search,
+            Icon::Add,
+            Icon::Menu,
+            Icon::Classic,
+            Icon::Small,
+            Icon::Large,
+            Icon::Minimize,
+            Icon::Maximize,
+            Icon::Close,
+            Icon::List,
+        ];
+        assert_eq!(all.map(Icon::name), crate::theme::ICONS);
     }
 }

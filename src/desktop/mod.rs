@@ -45,6 +45,7 @@ mod tests {
         for name in files.chain(&[
             "wsz",
             crate::plugins::package::EXTENSION,
+            crate::theme::package::EXTENSION,
             crate::link::SCHEME,
         ]) {
             assert!(text.contains(&format!("<string>{name}</string>")), "{name}");

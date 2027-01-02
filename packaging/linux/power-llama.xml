@@ -14,4 +14,11 @@
     <generic-icon name="application-x-power-llama-plugin"/>
     <glob pattern="*.llama"/>
   </mime-type>
+  <mime-type type="application/x-power-llama-theme">
+    <comment>Power Llama theme</comment>
+    <comment xml:lang="fr">Thème Power Llama</comment>
+    <sub-class-of type="application/zip"/>
+    <generic-icon name="application-x-power-llama-theme"/>
+    <glob pattern="*.poncho"/>
+  </mime-type>
 </mime-info>

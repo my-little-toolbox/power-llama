@@ -10,6 +10,7 @@ use super::App;
 use crate::audio::{EXTENSIONS, decoders};
 use crate::i18n::I18n;
 use crate::playlist::formats;
+use crate::theme::package;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
@@ -22,6 +23,10 @@ pub enum Request {
     /// As a web page.
     SaveHtml,
     LoadSkin,
+    LoadTheme,
+    /// To make a theme from it.
+    ThemePicture,
+    ExportTheme,
     LoadBank,
     LoadSongList,
     LoadPreset,
@@ -35,6 +40,9 @@ pub enum Choice {
     SavePlaylist(PathBuf),
     SaveHtml(PathBuf),
     Skin(PathBuf),
+    Theme(PathBuf),
+    ThemePicture(PathBuf),
+    ExportTheme(PathBuf),
     Bank(PathBuf),
     SongList(PathBuf),
     LoadPreset(PathBuf),
@@ -61,7 +69,8 @@ impl Dialogs {
         self.receiver.try_recv().ok()
     }
 
-    pub fn ask(&self, request: Request, i18n: &I18n, folder: Option<&Path>) {
+    /// `theme`: the name of the file where one is exported.
+    pub fn ask(&self, request: Request, i18n: &I18n, folder: Option<&Path>, theme: &str) {
         let playlists = formats::EXTENSIONS;
         let audio = || {
             // Also those that a plugin could play: the program offers it then.
@@ -82,6 +91,12 @@ impl Dialogs {
             }
             Request::SaveHtml => of("dialog-html", &["html"]).set_file_name("playlist.html"),
             Request::LoadSkin => of("dialog-skins", &["wsz", "zip"]),
+            Request::LoadTheme => {
+                let known = [&[package::EXTENSION], &package::PICTURES[..]].concat();
+                of("dialog-themes", &known)
+            }
+            Request::ThemePicture => of("dialog-pictures", &package::PICTURES),
+            Request::ExportTheme => of("dialog-themes", &[package::EXTENSION]).set_file_name(theme),
             Request::LoadBank => of("dialog-banks", &["sf2"]),
             Request::LoadSongList => of("dialog-song-list", &["md5"]),
             Request::LoadPreset => of("dialog-presets", &["eqf", "q1"]),
@@ -105,6 +120,13 @@ impl Dialogs {
             }
             Request::SaveHtml => self.wait(dialog.save_file(), |f| Choice::SaveHtml(f.into())),
             Request::LoadSkin => self.wait(dialog.pick_file(), |f| Choice::Skin(f.into())),
+            Request::LoadTheme => self.wait(dialog.pick_file(), |f| Choice::Theme(f.into())),
+            Request::ThemePicture => {
+                self.wait(dialog.pick_file(), |f| Choice::ThemePicture(f.into()));
+            }
+            Request::ExportTheme => {
+                self.wait(dialog.save_file(), |f| Choice::ExportTheme(f.into()));
+            }
             Request::LoadBank => self.wait(dialog.pick_file(), |f| Choice::Bank(f.into())),
             Request::LoadSongList => self.wait(dialog.pick_file(), |f| Choice::SongList(f.into())),
             Request::LoadPreset => self.wait(dialog.pick_file(), |f| Choice::LoadPreset(f.into())),
@@ -136,6 +158,9 @@ impl App {
         let (Choice::Open(paths) | Choice::Add(paths)) = &choice else {
             return match choice {
                 Choice::Skin(path) => self.load_skin(&path),
+                Choice::Theme(path) => self.set_theme(&self.ctx.clone(), Some(&path)),
+                Choice::ThemePicture(path) => self.draft_from(&self.ctx.clone(), &path),
+                Choice::ExportTheme(path) => self.export_theme(&path),
                 Choice::Bank(path) => self.set_bank(Some(path)),
                 Choice::SongList(path) => {
                     self.config.song_list = Some(path);

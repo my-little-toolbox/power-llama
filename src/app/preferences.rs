@@ -46,12 +46,13 @@ pub enum Page {
     Songs,
     Display,
     Skins,
+    Themes,
     Visualizer,
     Plugins,
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 14] = [
+const PAGES: [(Page, usize, &str); 15] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -64,12 +65,34 @@ const PAGES: [(Page, usize, &str); 14] = [
     (Page::Songs, 1, "prefs-songs"),
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
+    (Page::Themes, 1, "prefs-themes"),
     (Page::Visualizer, 1, "menu-visualizer"),
     (Page::Plugins, 0, "prefs-plugins"),
 ];
 
 /// Durations of the songs that never end by themselves.
 const SONG_MINUTES: [u32; 6] = [1, 2, 3, 5, 10, 20];
+
+/// Of a theme, shown at once.
+const MOST_PROBLEMS: usize = 5;
+
+/// What the list of the skins shows, or that of the themes. `now` may be out of their folder.
+fn looks(
+    default: String,
+    known: &[(String, PathBuf)],
+    now: Option<&PathBuf>,
+) -> Vec<(Option<PathBuf>, String)> {
+    let mut choices = vec![(None, default)];
+    let known = known.iter().cloned();
+    choices.extend(known.map(|(name, path)| (Some(path), name)));
+    if let Some(path) = now
+        && !choices.iter().any(|(other, _)| other.as_ref() == now)
+    {
+        let name = path.file_stem().unwrap_or(path.as_os_str());
+        choices.push((Some(path.clone()), name.to_string_lossy().into_owned()));
+    }
+    choices
+}
 
 pub struct Preferences {
     window: Window,
@@ -95,6 +118,7 @@ impl Preferences {
 /// What the user may add in folders: read again when the window gets the keyboard.
 struct Lists {
     skins: Vec<(String, PathBuf)>,
+    themes: Vec<(String, PathBuf)>,
     languages: Vec<(String, String)>,
 }
 
@@ -288,6 +312,7 @@ impl App {
     fn preference_lists(&self) -> Lists {
         Lists {
             skins: self.folders.installed_skins(),
+            themes: self.folders.installed_themes(),
             languages: self.languages(),
         }
     }
@@ -613,17 +638,8 @@ impl App {
                 form.choose("prefs-font-size", &sizes, &now, Command::SetFontSize);
             }
             Page::Skins => {
-                let mut choices = vec![(None, text("menu-skin-default"))];
-                let known = state.lists.skins.iter().cloned();
-                choices.extend(known.map(|(name, path)| (Some(path), name)));
-                if let Some(path) = &config.skin
-                    && !choices
-                        .iter()
-                        .any(|(other, _)| other.as_ref() == Some(path))
-                {
-                    let name = path.file_stem().unwrap_or(path.as_os_str());
-                    choices.push((Some(path.clone()), name.to_string_lossy().into_owned()));
-                }
+                let default = text("menu-skin-default");
+                let choices = looks(default, &state.lists.skins, config.skin.as_ref());
                 form.choose("prefs-skin", &choices, &config.skin, Command::SetSkin);
                 let command = Command::ToggleRandomSkin;
                 form.check("skins-random-on-play", config.random_skin, command);
@@ -631,6 +647,30 @@ impl App {
                 form.button("menu-skin-load", Command::Ask(Request::LoadSkin));
                 form.button("menu-skin-browser", Command::ShowSkins);
                 form.button("menu-skins-folder", Command::OpenSkinsFolder);
+            }
+            Page::Themes => {
+                let now = &config.modern.theme;
+                let choices = looks(text("themes-dark"), &state.lists.themes, now.as_ref());
+                form.choose("prefs-theme", &choices, now, Command::SetTheme);
+                form.space();
+                form.button("menu-theme-load", Command::Ask(Request::LoadTheme));
+                form.button("menu-theme-new", Command::NewTheme);
+                form.button("themes-copy", Command::CopyTheme);
+                form.button("themes-export", Command::Ask(Request::ExportTheme));
+                form.button("menu-themes-folder", Command::OpenThemesFolder);
+                let problems = self.themes.problems();
+                if !problems.is_empty() {
+                    form.space();
+                }
+                for problem in problems.iter().take(MOST_PROBLEMS) {
+                    let line = problem.line.to_string();
+                    let values = [("line", line.as_str()), ("problem", &problem.text)];
+                    let text = self.i18n.format("themes-line", &values);
+                    let width = LABELS + CHOICES;
+                    form.ui.allocate_ui(Vec2::new(width, 0.0), |ui| {
+                        ui.add(egui::Label::new(text).wrap());
+                    });
+                }
             }
             Page::Visualizer => self.visualizer_page(form),
         }

@@ -37,6 +37,10 @@ menu-skin-load = Load skin...
 menu-skin-browser = Skin browser...
 menu-skin-random = Random skin
 menu-skins-folder = Open the skins folder
+menu-themes = Themes
+menu-theme-load = Load theme...
+menu-theme-new = New theme...
+menu-themes-folder = Open the themes folder
 menu-visualizer = Visualization
 menu-visuals = Visualization window
 menu-scenes = Effects of the window
@@ -90,6 +94,8 @@ prefs-together-stacked = Stacked
 prefs-together-as-is = As they are
 prefs-font-size = Font of the playlist
 prefs-skin = Skin
+prefs-themes = Modern themes
+prefs-theme = Theme
 prefs-scenes-auto = Visualizations change by themselves
 prefs-crossfade = Crossfade
 prefs-crossfade-off = Off
@@ -202,6 +208,8 @@ dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
 dialog-html = Web pages
 dialog-skins = Winamp skins
+dialog-themes = Themes
+dialog-pictures = Pictures
 dialog-banks = Sound banks
 dialog-song-list = Lists of durations
 dialog-presets = Equalizer presets
@@ -283,6 +291,7 @@ display-equalizer = EQ: { $band } { $gain } dB
 display-preamp = Preamp
 display-all-bands = All bands
 display-skin = Skin: { $name }
+display-theme = Theme: { $name }
 display-plugin = Plugin installed: { $name }
 display-link-downloading = Downloading from { $site }...
 display-link-failed = Nothing was installed from { $site }: { $error }
@@ -301,6 +310,7 @@ display-stop-after = Stop after the current track: { $state }
 display-cannot-play = Cannot play { $file }: { $error }
 display-no-bank = MIDI needs a sound bank: choose a .sf2 file in the menu
 display-cannot-load-skin = Cannot load the skin: { $error }
+display-cannot-load-theme = Cannot load the theme: { $error }
 display-cannot-save = Cannot save: { $error }
 display-bookmarked = Bookmark added: { $name }
 display-bookmarked-before = Already in the bookmarks
@@ -332,6 +342,26 @@ skins-title = Skin browser
 skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
+
+# Themes of the modern view
+
+themes-dark = Dark
+themes-copy = Copy this theme
+# The name of a copy
+themes-copy-name = { $name } (copy)
+themes-export = Export...
+# A mistake in the file of a theme: the text is in English
+themes-line = Line { $line }: { $problem }
+themes-title = New theme
+themes-my-theme = My theme
+themes-name = Name
+themes-picture = Picture
+themes-choose = Choose...
+themes-no-picture = None
+themes-background = Background
+themes-accent = Accent
+themes-create = Create
+themes-cancel = Cancel
 
 # Presets of the equalizer
 presets-title = My presets
@@ -372,7 +402,7 @@ link-text = This does not come from Power Llama, and may contain malicious conte
 link-cancel = Cancel
 link-install = Download and install
 link-status = error { $code }
-link-unknown = this is neither a skin nor a plugin
+link-unknown = this is neither a skin, a theme nor a plugin
 
 # The window that offers the plugin of a file
 

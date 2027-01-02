@@ -48,7 +48,7 @@ fn in_tags(path: &Path) -> Option<RgbaImage> {
     });
     pictures
         .into_iter()
-        .find_map(|picture| decode(picture.data()))
+        .find_map(|picture| decode(picture.data(), SIDE))
 }
 
 fn in_folder(folder: &Path) -> Option<RgbaImage> {
@@ -71,11 +71,12 @@ fn in_folder(folder: &Path) -> Option<RgbaImage> {
         let mut data = Vec::new();
         let file = BufReader::new(File::open(&path).ok()?);
         file.take(LARGEST + 1).read_to_end(&mut data).ok()?;
-        (data.len() as u64 <= LARGEST).then(|| decode(&data))?
+        (data.len() as u64 <= LARGEST).then(|| decode(&data, SIDE))?
     })
 }
 
-fn decode(data: &[u8]) -> Option<RgbaImage> {
+/// `side`: the longest one of what is given, in pixels.
+pub fn decode(data: &[u8], side: u32) -> Option<RgbaImage> {
     let mut reader = ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .ok()?;
@@ -85,8 +86,8 @@ fn decode(data: &[u8]) -> Option<RgbaImage> {
     limits.max_alloc = Some(MEMORY);
     reader.limits(limits);
     let picture = guard(|| reader.decode().ok()).flatten()?;
-    let picture = if picture.width().max(picture.height()) > SIDE {
-        picture.thumbnail(SIDE, SIDE)
+    let picture = if picture.width().max(picture.height()) > side {
+        picture.thumbnail(side, side)
     } else {
         picture
     };
@@ -212,11 +213,11 @@ mod tests {
 
     #[test]
     fn large_pictures_are_reduced_or_refused() {
-        let wide = decode(&picture(SIDE * 2, SIDE, 9)).unwrap();
+        let wide = decode(&picture(SIDE * 2, SIDE, 9), SIDE).unwrap();
         assert_eq!(wide.dimensions(), (SIDE, SIDE / 2));
-        let small = decode(&picture(3, 5, 9)).unwrap();
+        let small = decode(&picture(3, 5, 9), SIDE).unwrap();
         assert_eq!(small.dimensions(), (3, 5));
-        assert!(decode(&picture(LONGEST + 1, 1, 9)).is_none());
+        assert!(decode(&picture(LONGEST + 1, 1, 9), SIDE).is_none());
     }
 
     #[test]
