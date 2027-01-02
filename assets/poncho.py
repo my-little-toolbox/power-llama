@@ -1,64 +1,77 @@
 #!/usr/bin/env python3
-"""Draws the icon of themes, the `.poncho` files: the red poncho of Llamelody, with its woven band.
+"""Draws the icon of themes, the `.poncho` files: a page woven as the poncho of Llamelody, with its fringe.
 
-Writes the same files as plugin.py, whose colors it takes, next to itself. Needs Pillow.
+Writes the same files as plugin.py, whose page and colors it takes, next to itself. Needs Pillow.
 """
-from plugin import WEAVE, save
+from plugin import COLORS, draw, save
 
-# The band, where there is less room.
-SMALL_WEAVE = ['YYYY', 'TnfT', 'nTTn', 'TnfT', 'YYYY']
-TINY_WEAVE = ['YYYY', 'TTnf', 'YYYY']
+# Between the threads of the fringe.
+COLORS['m'] = '3d0311'
 
 
-def poncho(size, top, neck, shoulder, wide, band, weave, hem, fringe):
-    """`neck`: half of the opening, and its depth. `shoulder`: half of the width at the top, and how fast it grows.
-    `wide`: half of the largest width. `band`, `hem`: their first line. `fringe`: its height."""
-    grid = [['.'] * size for _ in range(size)]
-    middle = size // 2
-    opening, depth = neck
-    start, slope = shoulder
+def near(x, period):
+    """How far the closest middle of a pattern is."""
+    return abs((x + period // 2) % period - period // 2)
 
-    def half(y):
-        return min(wide, round(start + (y - top) * slope))
 
-    for y in range(top, hem):
-        for x in range(middle - half(y), middle + half(y)):
-            side = x - middle if x >= middle else middle - 1 - x
-            # How far below the edge of the opening, which is a V.
-            under = (y - top) - depth * (1 - side / opening) if side < opening else 99
-            row = y - band
-            if under < 0:
-                char = 'n'
-            elif under < 1.2:
-                char = 'Y'
-            elif 0 <= row < len(weave):
-                line = weave[row]
-                char = line[(x - middle) % len(line)]
-            elif side == half(y) - 1 and y < band:
-                char = 'l'
-            elif y >= hem - 1:
-                char = 'd'
-            else:
-                char = 'r'
-            grid[y][x] = char
-    for y in range(hem, hem + fringe):
-        for x in range(middle - half(hem), middle + half(hem)):
-            if (x - middle) % 3 != 2:
-                grid[y][x] = 'Y' if (x - middle) % 3 == 0 else 'f'
-    # An outline around everything.
-    filled = [[char != '.' for char in line] for line in grid]
-    for y in range(size):
-        for x in range(size):
-            around = ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
-            if not filled[y][x] and any(0 <= a < size and 0 <= b < size and filled[b][a] for a, b in around):
-                grid[y][x] = 'K'
+def diamonds(radius, period):
+    def color(x, y):
+        away = near(x, period) + abs(y - radius)
+        if away <= max(radius - 3, 0):
+            return 'Y'
+        return 'r' if away < radius else 'f' if away == radius else 'n' if away == radius + 1 else 'T'
+    return 2 * radius + 1, color
+
+
+def steps(height, period):
+    return height, lambda x, y: 'T' if near(x, period) <= y else 'n'
+
+
+def stitches():
+    return 1, lambda x, _: 'n' if x % 2 else 'T'
+
+
+def plain(color):
+    return 1, lambda *_: color
+
+
+def fringe(height, half, width, colors):
+    """`half`: of the page. `width`: of a thread. `colors`: of each one. Only the pink ones reach the edge."""
+    def color(x, y):
+        thread, part = divmod(x + half, width + 1)
+        if part == width or (colors[thread] != 'l' and y == height - 1):
+            return 'm'
+        return colors[thread]
+    return height, color
+
+
+def weave(size, page, fold, top, bands):
+    """`page`: as in plugin.py. `bands`: one under the other from `top`, each with its height and its colors, from
+    the middle of the page and its own first line."""
+    grid = draw(size, page, fold, ['.'], top, [])
+    left, _, right, bottom = page
+    middle = (left + right) // 2
+    for height, color in bands:
+        for y in range(height):
+            for x in range(left + 1, right):
+                grid[top + y][x] = color(x - middle, y)
+        top += height
+    assert top == bottom
     return grid
 
 
 def main():
-    tiny = poncho(16, 2, (3, 3), (4, 0.7), 7, 8, TINY_WEAVE, 12, 2)
-    small = poncho(24, 2, (4, 5), (6, 0.5), 11, 12, SMALL_WEAVE, 19, 3)
-    normal = poncho(32, 3, (5, 7), (7, 0.55), 15, 16, WEAVE, 26, 3)
+    line = plain('Y')
+    tiny = weave(16, (2, 0, 14, 15), 3, 4, [
+        line, diamonds(2, 6), line, stitches(), line, fringe(2, 5, 2, 'lffl'),
+    ])
+    small = weave(24, (2, 0, 22, 23), 5, 6, [
+        line, steps(2, 6), line, diamonds(3, 8), line, stitches(), line, fringe(3, 9, 1, 'lYlfllflYl'),
+    ])
+    normal = weave(32, (4, 0, 28, 31), 5, 6, [
+        line, steps(3, 6), line, plain('d'), line, diamonds(4, 10), line, plain('d'), plain('f'), stitches(), line,
+        fringe(4, 11, 2, 'lYlfflYl'),
+    ])
     save('poncho', 'Power Llama theme', tiny, small, normal)
 
 
