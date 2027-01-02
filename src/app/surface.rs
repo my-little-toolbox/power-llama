@@ -6,6 +6,7 @@ use eframe::egui::{
     self, Pos2, Rect, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel as Level,
 };
 
+use super::modern;
 use super::pointer;
 use super::screens;
 use super::shape::{self, Handles};
@@ -108,8 +109,9 @@ pub(super) fn is_visible(config: &Config, panel: Panel) -> bool {
     }
 }
 
-fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
+pub(super) fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
     match panel {
+        Panel::Main if config.modern.on && config.modern.small => &mut config.modern.small_position,
         Panel::Main if config.modern.on => &mut config.modern.position,
         Panel::Main => &mut config.position,
         Panel::Equalizer => &mut config.equalizer.position,
@@ -180,7 +182,9 @@ impl Surface {
 
 /// Of the main window, in points.
 pub(super) fn main_size(ctx: &egui::Context, config: &Config) -> Vec2 {
-    if config.modern.on {
+    if config.modern.on && config.modern.small {
+        modern::SMALL
+    } else if config.modern.on {
         config.modern.size.into()
     } else {
         Surface::new(ctx, config, Panel::Main).size()

@@ -26,6 +26,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   its place on the screen, and a button goes back to the classic windows. The skins only change the classic ones.
 - The modern view shows the cover of what plays: that of the file, or `cover`, `folder`, `front`, `album` or `albumart` in
   its folder (`.jpg`, `.jpeg` or `.png`). Llamelody, the mascot, takes its place when there is none.
+- The modern view has a small player: the cover, the title, the position, and the buttons for the song before, pause and the
+  next song. A button, a double click on it, `Ctrl+W` or the menu go from one to the other. It is moved from
+  anywhere, its wheel changes the volume, and it keeps its own place on the screen.
 
 ## [1.0.0-beta1] - 2026-12-31
 

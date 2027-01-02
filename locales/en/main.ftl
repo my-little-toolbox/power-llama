@@ -12,6 +12,7 @@ menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
 menu-modern = Modern view
+menu-small = Small player
 menu-together = Keep windows together
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
@@ -207,6 +208,8 @@ dialog-presets = Equalizer presets
 
 # Modern view
 modern-classic = Classic windows
+modern-small = Small player
+modern-large = Large player
 modern-maximize = Maximize
 modern-mute = Mute
 modern-unmute = Unmute

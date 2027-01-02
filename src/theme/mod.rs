@@ -195,9 +195,29 @@ fn replace(value: &mut Value, colors: &Table) {
     }
 }
 
+/// The settings of `over` take the place of the others.
+fn merge(table: &mut Table, over: Table) {
+    for (key, value) in over {
+        match (table.get_mut(&key), value) {
+            (Some(Value::Table(inside)), Value::Table(over)) => merge(inside, over),
+            (_, value) => {
+                table.insert(key, value);
+            }
+        }
+    }
+}
+
+const DARK_FILE: &str = include_str!("dark.toml");
+
 impl Theme {
-    fn read(text: &str) -> Result<Self, toml::de::Error> {
+    /// `small`: that of the small player, which has its own settings above the others.
+    fn read(text: &str, small: bool) -> Result<Self, toml::de::Error> {
         let mut table: Table = text.parse()?;
+        if let Some(Value::Table(own)) = table.remove("small")
+            && small
+        {
+            merge(&mut table, own);
+        }
         let colors = match table.remove("colors") {
             Some(Value::Table(colors)) => colors,
             _ => Table::new(),
@@ -209,9 +229,14 @@ impl Theme {
 
     /// That of the program.
     pub fn dark() -> &'static Self {
-        static DARK: LazyLock<Theme> = LazyLock::new(|| {
-            Theme::read(include_str!("dark.toml")).expect("the theme of the program")
-        });
+        static DARK: LazyLock<Theme> =
+            LazyLock::new(|| Theme::read(DARK_FILE, false).expect("the theme of the program"));
+        &DARK
+    }
+
+    pub fn dark_small() -> &'static Self {
+        static DARK: LazyLock<Theme> =
+            LazyLock::new(|| Theme::read(DARK_FILE, true).expect("the theme of the small player"));
         &DARK
     }
 }
@@ -229,10 +254,19 @@ mod tests {
     }
 
     #[test]
+    fn the_small_player_has_its_own_settings() {
+        let (large, small) = (Theme::dark(), Theme::dark_small());
+        assert_eq!(small.window.background, large.controls.background);
+        assert_eq!(small.window.rounding, large.window.rounding);
+        assert_ne!(small.window.background, large.window.background);
+        assert_eq!(small.main_button.color, large.main_button.color);
+    }
+
+    #[test]
     fn bars_take_their_colors_in_turn() {
         let text = include_str!("dark.toml");
         let text = text.replace(r#"["accent"]"#, r##"["accent", "#01020304"]"##);
-        let spectrum = Theme::read(&text).unwrap().spectrum;
+        let spectrum = Theme::read(&text, false).unwrap().spectrum;
         assert_eq!(spectrum.bar(3), Color([1, 2, 3, 4]));
         assert_eq!(spectrum.bar(2), spectrum.bar(0));
     }
@@ -240,7 +274,7 @@ mod tests {
     #[test]
     fn unknown_names_are_told() {
         let text = include_str!("dark.toml").replace(r#"before = "accent""#, r#"before = "acent""#);
-        let error = Theme::read(&text).unwrap_err().to_string();
+        let error = Theme::read(&text, false).unwrap_err().to_string();
         assert!(error.contains("`acent` is not a color"), "{error}");
         for wrong in ["#12345", "#+12345", "123456", ""] {
             assert_eq!(parse(wrong), None, "{wrong}");

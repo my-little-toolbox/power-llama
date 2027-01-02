@@ -5,6 +5,7 @@ mod cover;
 mod equalizer;
 mod icons;
 mod list;
+mod small;
 
 use std::time::{Duration, Instant};
 
@@ -28,6 +29,7 @@ use crate::skin::GenericColors;
 use crate::theme::{self, Color, Slide, Theme};
 use crate::visualizer::Mode;
 use icons::Icon;
+pub(super) use small::SIZE as SMALL;
 
 pub const SMALLEST: Vec2 = Vec2::new(760.0, 480.0);
 /// The system takes a while to give a window its new size.
@@ -232,7 +234,7 @@ pub(super) fn fix(ctx: &egui::Context, window: ViewportId, size: Vec2) {
 /// Gives the window what the view needs.
 pub(super) fn prepare(ctx: &egui::Context, config: &Config) {
     let size = super::surface::main_size(ctx, config);
-    if !config.modern.on {
+    if !config.modern.on || config.modern.small {
         ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Maximized(false));
         fix(ctx, ViewportId::ROOT, size);
         return;
@@ -278,31 +280,51 @@ impl App {
         }
     }
 
-    /// From a view to the other. Each has its place on the screen.
     pub(super) fn toggle_modern(&mut self, ctx: &egui::Context) {
+        self.change_view(ctx, |config| config.modern.on ^= true);
+    }
+
+    /// From the large player to the small one, or back.
+    pub(super) fn toggle_small(&mut self, ctx: &egui::Context) {
+        if self.config.modern.on {
+            self.change_view(ctx, |config| config.modern.small ^= true);
+        }
+    }
+
+    /// The panel that receives the keys once the view is shown. Those of a playlist that nobody sees would
+    /// remove its lines.
+    pub(super) fn first_active(config: &Config) -> Panel {
+        if config.modern.on && !config.modern.small {
+            Panel::Playlist
+        } else {
+            Panel::Main
+        }
+    }
+
+    /// Each view has its place on the screen.
+    fn change_view(&mut self, ctx: &egui::Context, change: impl FnOnce(&mut Config)) {
         let here = self.windows[Panel::Main as usize]
             .as_ref()
             .and_then(|main| Some(main.place? / main.unit));
-        self.config.modern.on ^= true;
+        change(&mut self.config);
         self.pressed = None;
         self.held = None;
         self.drag = None;
+        self.seeking = None;
         self.playlist_menu = None;
+        self.modern.search.active = false;
         self.modern.resized = Some(Instant::now());
-        let modern = self.config.modern.on;
-        self.active = if modern { Panel::Playlist } else { Panel::Main };
+        self.active = Self::first_active(&self.config);
         if let Some(main) = &mut self.windows[Panel::Main as usize] {
             main.shaped = None;
         }
-        if modern && let Some(handles) = self.handles {
+        if self.config.modern.on
+            && let Some(handles) = self.handles
+        {
             shape::set(handles, None, ctx.pixels_per_point());
         }
         prepare(ctx, &self.config);
-        let saved = if modern {
-            self.config.modern.position
-        } else {
-            self.config.position
-        };
+        let saved = *super::surface::position(&mut self.config, Panel::Main);
         if let Some(at) = saved.map(Pos2::from).or(here.map(|place| place.min)) {
             let size = super::surface::main_size(ctx, &self.config);
             let at = self.within_reach(ctx, at, size);
@@ -313,7 +335,15 @@ impl App {
 
     /// What some commands of the classic windows do here. `None`: nothing.
     pub(super) fn modern_command(&mut self, command: Command) -> Option<Command> {
+        let small = self.config.modern.small;
         match command {
+            Command::ToggleMainShade => return Some(Command::ToggleSmall),
+            // They are in the large player.
+            Command::ToggleEqualizer | Command::TogglePlaylist if small => {
+                self.modern.equalizer = matches!(command, Command::ToggleEqualizer);
+                return Some(Command::ToggleSmall);
+            }
+            Command::ShowSearch if small => return Some(command),
             Command::ToggleEqualizer => self.modern.equalizer ^= true,
             Command::TogglePlaylist => self.modern.equalizer = false,
             Command::ShowSearch => {
@@ -321,7 +351,6 @@ impl App {
                 self.modern.search.wanted = true;
             }
             Command::ToggleMain
-            | Command::ToggleMainShade
             | Command::ToggleEqualizerShade
             | Command::TogglePlaylistShade
             | Command::ToggleDoubleSize
@@ -339,13 +368,23 @@ impl App {
             let viewport = input.viewport();
             (viewport.maximized == Some(true), input.content_rect())
         });
-        self.keep_size(&ctx, pixels.size(), maximized);
         if let Some((_, since)) = &self.message {
             match MESSAGE.checked_sub(since.elapsed()) {
                 Some(left) => ctx.request_repaint_after(left),
                 None => self.message = None,
             }
         }
+
+        if self.config.modern.small {
+            if (SMALL - pixels.size()).abs().max_elem() > 0.5 {
+                fix(&ctx, ViewportId::ROOT, SMALL);
+            }
+            let commands = self.show_small(ui);
+            self.take_drops(&ctx, None);
+            self.take_keys(&ctx, commands);
+            return;
+        }
+        self.keep_size(&ctx, pixels.size(), maximized);
 
         let whole = ui.max_rect();
         let mut look = theme.window.clone();
@@ -391,7 +430,12 @@ impl App {
             resize(ui, whole);
         }
 
-        self.take_drops(&ctx, panel);
+        self.take_drops(&ctx, Some(panel));
+        self.take_keys(&ctx, commands);
+    }
+
+    /// The keys, then what the mouse asked for.
+    fn take_keys(&mut self, ctx: &egui::Context, commands: Vec<Command>) {
         if !self.modern.search.active {
             // These are for the button that Tab chose.
             if ctx.memory(|memory| memory.focused().is_some()) {
@@ -400,10 +444,10 @@ impl App {
                     input.consume_key(Modifiers::NONE, Key::Space);
                 });
             }
-            self.handle_keys(&ctx);
+            self.handle_keys(ctx);
         }
         for command in commands {
-            self.execute(&ctx, command);
+            self.execute(ctx, command);
         }
     }
 
@@ -480,6 +524,9 @@ impl App {
         }
         if next(Icon::Minimize, text("display-hint-minimize")) {
             commands.push(Command::Minimize);
+        }
+        if next(Icon::Small, text("modern-small")) {
+            commands.push(Command::ToggleSmall);
         }
         if next(Icon::Classic, text("modern-classic")) {
             commands.push(Command::ToggleModern);
@@ -659,7 +706,7 @@ impl App {
         if button(ui, theme, at(center + 122.0, 44.0), look, &text(key)) {
             commands.push(Command::ToggleEqualizer);
         }
-        self.show_main_button(ui, theme, at(center, 60.0), commands);
+        self.show_main_button(ui, theme, at(center, 60.0), 32.0, commands);
 
         let mut right = place.right() - MARGIN - 22.0;
         if !self.scenes.is_empty() {
@@ -721,6 +768,7 @@ impl App {
         ui: &egui::Ui,
         theme: &Theme,
         place: Rect,
+        size: f32,
         commands: &mut Vec<Command>,
     ) {
         let style = &theme.main_button;
@@ -742,7 +790,7 @@ impl App {
         };
         paint_box(ui, place.shrink(shrink), &style.frame);
         focus(ui, &response, style.frame.rounding, style.color);
-        let sign = Rect::from_center_size(place.center(), Vec2::splat(32.0));
+        let sign = Rect::from_center_size(place.center(), Vec2::splat(size));
         icons::paint(ui.painter(), sign, icon, color(style.color));
         if response.on_hover_text(label).clicked() {
             commands.push(if self.playlist.entries().is_empty() {
@@ -751,6 +799,28 @@ impl App {
                 command
             });
         }
+    }
+
+    /// Where the song is, in seconds: where the mouse holds it, or else what is heard.
+    fn heard(&self) -> f32 {
+        match self.seeking.zip(self.duration()) {
+            Some((at, duration)) => at * duration as f32,
+            None if self.playback != Playback::Stopped => self.engine.position().as_secs_f32(),
+            None => 0.0,
+        }
+    }
+
+    /// What has played, and the duration or what is left.
+    fn times(&self) -> (String, Option<String>) {
+        let now = self.heard() as u64;
+        let end = self.duration().map(|duration| {
+            if self.config.time_remaining {
+                format!("-{}", duration_text(duration.saturating_sub(now)))
+            } else {
+                duration_text(duration)
+            }
+        });
+        (duration_text(now), end)
     }
 
     /// The times, and the slide between them.
@@ -762,46 +832,34 @@ impl App {
         commands: &mut Vec<Command>,
     ) {
         const TIMES: f32 = 54.0;
-        let playing = self.playback != Playback::Stopped;
-        let duration = self.duration();
-        let elapsed = self.engine.position().as_secs_f32();
-        let seeking = self.seeking.zip(duration);
-        let now = match seeking {
-            Some((at, duration)) => at * duration as f32,
-            None if playing => elapsed,
-            None => 0.0,
-        };
-        let at = duration.filter(|_| playing).map(|duration| {
-            let at = now / duration as f32;
-            at.min(1.0)
-        });
+        let (now, end) = self.times();
         let font = FontId::proportional(14.0);
         let painter = ui.painter();
         let ink = color(theme.button.color);
-        let text = duration_text(now as u64);
         painter.text(
             line.left_center(),
             Align2::LEFT_CENTER,
-            text,
+            now,
             font.clone(),
             ink,
         );
-        if let Some(duration) = duration {
-            let text = if self.config.time_remaining {
-                let left = duration.saturating_sub(now as u64);
-                format!("-{}", duration_text(left))
-            } else {
-                duration_text(duration)
-            };
+        if let Some(end) = end {
             let ink = color(theme.button.quiet);
-            painter.text(line.right_center(), Align2::RIGHT_CENTER, text, font, ink);
-            let end = line.with_min_x(line.right() - TIMES);
+            painter.text(line.right_center(), Align2::RIGHT_CENTER, end, font, ink);
+            let place = line.with_min_x(line.right() - TIMES);
             let id = ui.scope_id().with("time");
-            if ui.interact(end, id, Sense::CLICK).clicked() {
+            if ui.interact(place, id, Sense::CLICK).clicked() {
                 commands.push(Command::ToggleTime);
             }
         }
-        let rail = line.shrink2(Vec2::new(TIMES, 0.0));
+        self.show_slide(ui, theme, line.shrink2(Vec2::new(TIMES, 0.0)));
+    }
+
+    /// That of the position.
+    fn show_slide(&mut self, ui: &egui::Ui, theme: &Theme, rail: Rect) {
+        let duration = self.duration();
+        let known = duration.filter(|_| self.playback != Playback::Stopped);
+        let at = known.map(|duration| (self.heard() / duration as f32).min(1.0));
         let name = self.i18n.text("display-hint-position");
         let (moved, response) = slide(ui, rail, &theme.position, at, &name, false);
         if let Some(at) = moved {
@@ -819,7 +877,7 @@ impl App {
     }
 
     /// Files brought by the mouse, over the playlist or elsewhere.
-    fn take_drops(&mut self, ctx: &egui::Context, panel: Rect) {
+    fn take_drops(&mut self, ctx: &egui::Context, panel: Option<Rect>) {
         let dropped: Vec<_> = ctx.input(|input| {
             let files = input.raw.dropped_files.iter();
             files.map(|file| file.path().to_owned()).collect()
@@ -833,8 +891,10 @@ impl App {
             .or_else(|| ctx.input(|input| input.pointer.latest_pos()));
         if let Some(skin) = dropped.iter().find(|path| crate::config::is_skin(path)) {
             self.load_skin(skin);
-        } else if at.is_some_and(|at| panel.contains(at)) {
-            let line = at.and_then(|at| self.line_at(panel, at));
+        } else if let Some((panel, at)) = panel.zip(at)
+            && panel.contains(at)
+        {
+            let line = self.line_at(panel, at);
             self.add_at(&dropped, line);
         } else {
             self.open(&dropped);

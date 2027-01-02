@@ -108,3 +108,10 @@ rounding = 2
 # One by one, from the low sounds to the high ones, then again from the first.
 bars = ["accent"]
 peaks = "text"
+
+# The small player is as above, except for this. Any section can be there.
+[small.window]
+background = "raised"
+
+[small.main_button]
+rounding = 25
