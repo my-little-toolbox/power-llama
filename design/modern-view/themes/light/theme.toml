@@ -1,11 +1,11 @@
 name = "Light"
 author = "Power Llama"
-base = "dark"
 
 [colors]
 background = "#f1eff6"
 accent = "#5a4a94"
 surface = "#ffffff"
+raised = "#ffffff"
 field = "#f1eff6"
 line = "#dcd7e6"
 rail = "#d5cfe2"

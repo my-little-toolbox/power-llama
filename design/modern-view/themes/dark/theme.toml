@@ -1,5 +1,5 @@
-# The dark theme, and the list of all that a theme can change: any other theme starts from this one or from
-# `light`, and only says what differs.
+# The theme of the program, and the list of all that a theme can change: any other theme starts from this one,
+# and only says what differs. Its colors are those of the default skin of the classic windows.
 
 name = "Dark"
 author = "Power Llama"
@@ -7,18 +7,19 @@ author = "Power Llama"
 # Every other color of this file is one of these names. A quick theme only gives `background` and `accent`:
 # those that it leaves out are computed from them, so that texts can always be read. More names can be added.
 [colors]
-background = "#17141d"
+background = "#383344"
 accent = "#ffb432"
-surface = "#1f1b28"     # the playlist and the controls
-field = "#2a2536"       # the search, and what the mouse is on
-line = "#332d41"
-rail = "#3b344b"
+surface = "#0e0c10"     # the playlist
+field = "#25212d"       # the search, and what the mouse is on
+line = "#1c1924"
+rail = "#5d566e"
 text = "#f1eef7"
-soft = "#aaa2bd"        # second texts, quiet buttons
-chosen = "#342d45"      # a line of the playlist
-on_chosen = "#ffffff"
+soft = "#b5adc8"        # second texts, quiet buttons
+raised = "#4a4458"      # the controls
+chosen = "#484256"      # a line of the playlist
+on_chosen = "#ffb432"
 on_accent = "#1c1508"
-handle = "#ffffff"
+handle = "#cec6de"
 
 [fonts]
 text = "Figtree"                 # or a file of the theme: "my-font.ttf"
@@ -71,7 +72,7 @@ rounding = 18
 text = "text"
 
 [controls]
-background = "surface"
+background = "raised"
 border = { color = "line", width = 0 }      # above them
 
 [button]
@@ -136,4 +137,4 @@ height = 0
 
 # The small player is as above. What differs goes in the same sections, such as [small.position].
 [small.window]
-background = "surface"
+background = "raised"

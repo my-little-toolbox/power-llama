@@ -6,8 +6,9 @@ theme beside it and nothing else: what looks special is in its file.
 
 ## Themes
 
-Anyone can make one, from a picture to a file that says everything. What a theme does not say comes from `dark`, or from
-`light` with `base = "light"`.
+The program has one, `dark`, with the colors of the default skin of the classic windows. The others are files, which anyone can
+make, from a picture to a file that says everything: what a theme does not say comes from `dark`. `light` and `llamelody` are
+only drafts here: they go in [power-llama/skins](https://github.com/power-llama/skins) once the program reads them.
 
 ### A picture
 
@@ -44,7 +45,8 @@ uses many of them, and pictures of its own. Each bar of the spectrum has its col
 
 ## The file
 
-A theme is a folder, or the same zipped, with `theme.toml` and its pictures and fonts. Where a background, a slide, a handle or a
+A theme is a `.poncho` file: an archive with `theme.toml`, its pictures and its fonts. A folder with the same content works too, to
+write one. Where a background, a slide, a handle or a
 bar of the spectrum is asked for, any of these goes:
 
 | | |

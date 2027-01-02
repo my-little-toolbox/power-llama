@@ -5,6 +5,7 @@ author = "Power Llama"
 background = "#7d0b22"
 accent = "#f0a13a"
 surface = "#222137"
+raised = "#96122d"
 field = "#34325a"
 line = "#b5485c"
 rail = "#560618"
@@ -15,15 +16,11 @@ on_chosen = "#ffffff"
 on_accent = "#3a0410"
 handle = "#fbe0ca"
 # Those of the poncho.
-cloth = "#96122d"
 shade = "#3d0311"
 blue = "#38b3c8"
 wool = "#fbe0ca"
 rose = "#f0616f"
 gold = "#ffd08a"
-
-[controls]
-background = "cloth"
 
 [scroll_bar]
 handle = "blue"
@@ -57,9 +54,6 @@ bars = ["blue", "accent", "wool", "rose"]
 [bottom]
 background = { image = "fringe.svg", tile = true }
 height = 11
-
-[small.window]
-background = "cloth"
 
 [small.position]
 height = 26
