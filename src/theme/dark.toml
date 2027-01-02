@@ -21,7 +21,8 @@ on_chosen = "#ffb432"
 on_accent = "#1c1508"
 handle = "#cec6de"
 
-# "default", the name of a font of the computer, or a file of the theme: "my-font.ttf".
+# "default" (Figtree for texts, Bricolage Grotesque for titles), the name of a font of the computer, or a file of the
+# theme: "my-font.ttf".
 [fonts]
 text = "default"
 title = "default"

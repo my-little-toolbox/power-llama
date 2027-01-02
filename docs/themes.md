@@ -80,7 +80,7 @@ goes:
 
 | Section | What it changes |
 | --- | --- |
-| `[fonts]` | that of texts and that of titles: a file of the theme, or the name of a font of the computer |
+| `[fonts]` | that of texts and that of titles: a file of the theme (`"my-font.ttf"`), or the name of a font of the computer. Titles take that of texts when only it is given. By default: Figtree and Bricolage Grotesque |
 | `[window]`, `[title_bar]`, `[bottom]` | the window, its bar, and an edge below everything |
 | `[cover]`, `[song]` | the cover, the picture of what has none, the title and the artist |
 | `[playlist]`, `[scroll_bar]`, `[search]` | the list, its lines in each state, and what goes with it |
