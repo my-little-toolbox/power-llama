@@ -236,7 +236,17 @@ impl App {
                     Action(text("menu-open-address"), Command::OpenAddress),
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
-                    Check(text("menu-modern"), config.modern.on, Command::ToggleModern),
+                    Check(
+                        text("menu-classic"),
+                        !config.modern.on,
+                        Command::SetModern(false),
+                    ),
+                    Check(
+                        text("menu-modern"),
+                        config.modern.on,
+                        Command::SetModern(true),
+                    ),
+                    Separator,
                     Check(
                         text("menu-always-on-top"),
                         config.always_on_top,
@@ -261,7 +271,7 @@ impl App {
                     Action(text("menu-exit"), Command::Exit),
                 ];
                 // Before those of all views.
-                items.splice(6..6, windows);
+                items.splice(8..8, windows);
                 if config.modern.on {
                     for item in &mut items {
                         if matches!(item, Submenu(_, Page::Skins)) {

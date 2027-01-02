@@ -16,9 +16,9 @@ English, French, German, Spanish, Japanese and Chinese.
 
 ## Status
 
-The main window, the equalizer and the playlist work, and a modern view, larger, can take their place: the first launch
-asks which one you want, and the menu changes it. What is left to do is in the
-[milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
+The main window, the equalizer and the playlist work, and a modern view, larger, can take their place: the program
+asks once which one you want, and the menu or the page `Display` of the preferences changes it. What is left to do is
+in the [milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
 
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;

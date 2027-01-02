@@ -618,10 +618,15 @@ impl App {
                 form.button("prefs-bank-load", Command::Ask(Request::LoadSongList));
             }
             Page::Display => {
-                form.check("menu-modern", config.modern.on, Command::ToggleModern);
-                let command = Command::ToggleDoubleSize;
-                form.check("menu-double-size", config.double_size, command);
-                form.together(config);
+                let views = [(false, text("first-classic")), (true, text("first-modern"))];
+                form.choose("prefs-view", &views, &config.modern.on, Command::SetModern);
+                form.space();
+                let classic = !config.modern.on;
+                form.enabled(classic, |form| {
+                    let command = Command::ToggleDoubleSize;
+                    form.check("menu-double-size", config.double_size, command);
+                    form.together(config);
+                });
                 let command = Command::ToggleOnTop;
                 form.check("menu-always-on-top", config.always_on_top, command);
                 let command = Command::ToggleTime;
@@ -635,18 +640,26 @@ impl App {
                     sizes.sort_unstable();
                 }
                 let sizes: Vec<_> = sizes.iter().map(|size| (*size, size.to_string())).collect();
-                form.choose("prefs-font-size", &sizes, &now, Command::SetFontSize);
+                form.enabled(classic, |form| {
+                    form.choose("prefs-font-size", &sizes, &now, Command::SetFontSize);
+                });
             }
             Page::Skins => {
                 let default = text("menu-skin-default");
                 let choices = looks(default, &state.lists.skins, config.skin.as_ref());
-                form.choose("prefs-skin", &choices, &config.skin, Command::SetSkin);
-                let command = Command::ToggleRandomSkin;
-                form.check("skins-random-on-play", config.random_skin, command);
-                form.space();
-                form.button("menu-skin-load", Command::Ask(Request::LoadSkin));
-                form.button("menu-skin-browser", Command::ShowSkins);
-                form.button("menu-skins-folder", Command::OpenSkinsFolder);
+                if config.modern.on {
+                    form.ui.label(text("prefs-classic-only"));
+                    form.space();
+                }
+                form.enabled(!config.modern.on, |form| {
+                    form.choose("prefs-skin", &choices, &config.skin, Command::SetSkin);
+                    let command = Command::ToggleRandomSkin;
+                    form.check("skins-random-on-play", config.random_skin, command);
+                    form.space();
+                    form.button("menu-skin-load", Command::Ask(Request::LoadSkin));
+                    form.button("menu-skin-browser", Command::ShowSkins);
+                    form.button("menu-skins-folder", Command::OpenSkinsFolder);
+                });
             }
             Page::Themes => {
                 let now = &config.modern.theme;
@@ -691,14 +704,19 @@ impl App {
         let command = Command::SetVisualizer;
         form.choose_text("menu-main-window", &large, &config.visualizer, command);
         let command = Command::SetShadeVisualizer;
-        form.choose_text("menu-shade", &modes, &config.shade_visualizer, command);
+        let classic = !config.modern.on;
+        form.enabled(classic, |form| {
+            form.choose_text("menu-shade", &modes, &config.shade_visualizer, command);
+        });
         let styles = [
             ("prefs-bars-normal", Style::Normal),
             ("prefs-bars-fire", Style::Fire),
             ("prefs-bars-line", Style::Line),
         ];
-        form.choose_text("prefs-bars", &styles, &now.style, |style| {
-            set(Options { style, ..now })
+        form.enabled(classic, |form| {
+            form.choose_text("prefs-bars", &styles, &now.style, |style| {
+                set(Options { style, ..now })
+            });
         });
         let speeds = [
             "menu-fall-slowest",
@@ -719,11 +737,15 @@ impl App {
             ("prefs-wave-lines", Wave::Lines),
             ("prefs-wave-solid", Wave::Solid),
         ];
-        form.choose_text("prefs-wave", &waves, &now.wave, |wave| {
-            set(Options { wave, ..now })
+        form.enabled(classic, |form| {
+            form.choose_text("prefs-wave", &waves, &now.wave, |wave| {
+                set(Options { wave, ..now })
+            });
         });
         let (thin, peaks) = (!now.thin, !now.peaks);
-        form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
+        form.enabled(classic, |form| {
+            form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
+        });
         form.check("menu-bars-peaks", now.peaks, set(Options { peaks, ..now }));
         if !self.scenes.is_empty() {
             let command = Command::ToggleSceneChanges;

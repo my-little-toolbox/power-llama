@@ -34,8 +34,13 @@ Versions follow [Semantic Versioning](https://semver.org).
   slides, each bar of the spectrum. `New theme...` makes one from two colors or a picture, and shows it at once. `Copy this
   theme` writes every setting in a file, whose changes are seen as soon as it is saved, and whose mistakes are told with
   their line. `Export...` makes a `.poncho` file to share: the program opens them, and they have their own icon.
-- The first launch shows the classic windows and the modern view side by side, and asks which one to start with. `Modern view`,
-  in the menu and the preferences, changes it later.
+- The program shows the classic windows and the modern view side by side, and asks which one to start with, until one is
+  chosen. `Classic view` and `Modern view`, in the menu, or `View`, on the page `Display` of the preferences, change it later.
+- The large player can be made smaller, down to 640 x 420, and starts at 840 x 560. Its edges are easier to catch, above all its
+  corners, and a right click opens the menu anywhere on it, except on a file or on the visualizer.
+- In the modern view, the options that only concern the classic one are gray in the preferences.
+- The preferences, and the windows that ask something, stay above those of the player, also when it is always on top. It is
+  not while the preferences are open.
 
 ## [1.0.0-beta1] - 2026-12-31
 

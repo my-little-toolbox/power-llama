@@ -29,8 +29,7 @@ Then **look at the picture** (Read): a command without an error proves nothing.
 - `$try log` shows errors. Lines of `dbus-daemon` are normal.
 - Settings are in `target/try/home/.config/power-llama/config.toml`, and stay from one start to the next. Edit
   them while it is stopped: `language = "en"`, `double_size = true`... `volume = 0.0` must stay.
-- `FIRST=1 $try start` deletes these settings, to see the question of the first launch. The sound then goes nowhere, and the
-  next start puts the volume back to 0.
+- `ASK=1 $try start` forgets which view was chosen, to see the question of the start.
 - The fixtures only last a second: with them alone, the title changes all the time. Make a longer file with
   `ffmpeg -f lavfi -i sine=440:duration=60 target/try/long.wav`.
 - If the program dies with `Illegal instruction` when the visualization window opens, it is the software OpenGL of this

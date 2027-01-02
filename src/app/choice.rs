@@ -1,4 +1,4 @@
-//! What the first launch asks: the classic windows, or the modern view.
+//! What the program asks when it starts, until someone answers: the classic windows, or the modern view.
 
 use eframe::egui::{
     self, Color32, FontId, Key, Pos2, Rect, Role, Sense, Stroke, StrokeKind, TextureHandle, Vec2,

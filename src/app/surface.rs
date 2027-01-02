@@ -237,11 +237,25 @@ pub fn level(config: &Config) -> Level {
 }
 
 impl App {
+    /// The windows of the player leave the top to the preferences while these are open: no system keeps the
+    /// order of windows that are all on top.
+    pub(super) fn level(&self) -> Level {
+        if self.preferences.is_some() {
+            Level::Normal
+        } else {
+            level(&self.config)
+        }
+    }
+
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handles = Handles::of(frame);
         self.update_taskbar(frame);
         self.watch_screens(&ctx, frame);
+        let level = self.level();
+        if std::mem::replace(&mut self.main_level, level) != level {
+            ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+        }
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));
         if self.config.modern.on {
@@ -287,7 +301,7 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false)
-            .with_window_level(level(&self.config))
+            .with_window_level(self.level())
             .with_inner_size(Surface::new(ctx, &self.config, panel).size());
         if let Some(at) = self.windows[panel as usize].as_ref().and_then(|w| w.at) {
             builder = builder.with_position(at);

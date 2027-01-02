@@ -11,6 +11,7 @@ menu-equalizer = Equalizer
 menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
+menu-classic = Classic view
 menu-modern = Modern view
 menu-small = Small player
 menu-together = Keep windows together
@@ -93,7 +94,9 @@ prefs-wave-solid = Solid
 prefs-together-stacked = Stacked
 prefs-together-as-is = As they are
 prefs-font-size = Font of the playlist
+prefs-view = View
 prefs-skin = Skin
+prefs-classic-only = Skins dress the classic view. Choose it on the page Display to change them.
 prefs-themes = Modern themes
 prefs-theme = Theme
 prefs-scenes-auto = Visualizations change by themselves
@@ -343,14 +346,14 @@ skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
 
-# The question of the first launch
+# The question of the first launch. The names are also in the preferences
 
 first-title = Which player do you want?
 first-classic = Classic
 first-classic-about = Three small windows, as in the nineties, with thousands of skins
 first-modern = Modern
 first-modern-about = One large window, easier to read, with covers and themes
-first-later = You can change at any time: Modern view, in the menu
+first-later = You can change at any time, in the menu or the preferences
 
 # Themes of the modern view
 

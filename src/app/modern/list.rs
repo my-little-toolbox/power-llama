@@ -149,17 +149,20 @@ impl App {
         if button(ui, theme, add, sign, &self.i18n.text("display-hint-add")) {
             commands.push(Command::OpenMenu(Page::Add));
         }
-        let field = Rect::from_min_max(
-            Pos2::new(add.left() - 202.0, middle - 18.0),
-            Pos2::new(add.left() - 12.0, middle + 18.0),
-        );
-        self.show_search_field(ui, theme, field, commands);
-
         let font = theme.title_font(ui, 18.0);
         let at = Pos2::new(panel.left() + 24.0, middle);
         let title = self.i18n.text("menu-playlist");
         let painter = ui.painter();
         let title = painter.text(at, Align2::LEFT_CENTER, title, font, color(look.title));
+        // Narrower in a small window, rather than over the title.
+        let field = Rect::from_min_max(
+            Pos2::new(
+                (add.left() - 202.0).max(title.right() + 12.0),
+                middle - 18.0,
+            ),
+            Pos2::new(add.left() - 12.0, middle + 18.0),
+        );
+        self.show_search_field(ui, theme, field, commands);
         let entries = self.playlist.entries();
         let lines = (0..).map_while(|line| self.line(line));
         let total = lines.filter_map(|index| entries[index].seconds).sum();
