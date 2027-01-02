@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use eframe::egui::{Color32, Context, FontData, FontDefinitions, FontFamily, FontId};
-use eframe::epaint::text::TextOptions;
+use eframe::egui::{Color32, Context, FontData, FontDefinitions, FontFamily, FontId, FontTweak};
+use eframe::epaint::text::{TextOptions, VariationCoords};
 use fontique::{
     Collection, CollectionOptions, QueryFamily, QueryStatus, SourceCache, SourceCacheOptions,
 };
@@ -84,9 +84,37 @@ fn is_right(font: &FontData) -> bool {
     .unwrap_or(false)
 }
 
+/// The fonts of the modern view, for a theme that gives none. A single file has all the weights.
+fn own() -> [(&'static str, FontData); 2] {
+    let text = include_bytes!("../../assets/fonts/Figtree.ttf");
+    let title = include_bytes!("../../assets/fonts/BricolageGrotesque.ttf");
+    let font = |bytes: &'static [u8], coords| {
+        FontData::from_static(bytes).tweak(FontTweak {
+            coords,
+            ..Default::default()
+        })
+    };
+    // `opsz`: drawn for titles of about this size.
+    let bold = VariationCoords::new([(b"wght", 700.0), (b"opsz", 24.0)]);
+    [
+        (TEXT, font(text, VariationCoords::new([(b"wght", 500.0)]))),
+        (TITLE, font(title, bold)),
+    ]
+}
+
+/// Before anything of the modern view is drawn.
+pub fn prepare(ctx: &Context) {
+    ctx.set_fonts(with(Found::new()));
+}
+
 /// The fonts of the program, and these. Theirs have the characters that these lack.
-fn with(found: Found) -> FontDefinitions {
+fn with(mut found: Found) -> FontDefinitions {
     let mut definitions = FontDefinitions::default();
+    for (name, font) in own() {
+        if found.iter().all(|(other, _)| *other != name) {
+            found.push((name, font));
+        }
+    }
     for (name, font) in found {
         definitions
             .font_data
@@ -193,5 +221,23 @@ mod tests {
         for bytes in [b"llama".to_vec(), Vec::new()] {
             assert!(!is_right(&FontData::from_owned(bytes)));
         }
+    }
+
+    #[test]
+    fn the_font_of_a_theme_comes_before_ours() {
+        let bytes = |font: &FontData| (*font.font).as_ref().to_vec();
+        let first = |fonts: &FontDefinitions, name: &'static str| {
+            let family = &fonts.families[&FontFamily::Name(name.into())];
+            // What it lacks comes from the others.
+            assert!(family.len() > 1);
+            bytes(&fonts.font_data[&family[0]])
+        };
+        let [(_, text), (_, title)] = own();
+        let ours = with(Found::new());
+        assert!(first(&ours, TEXT) == bytes(&text) && first(&ours, TITLE) == bytes(&title));
+
+        let given = with(vec![(TITLE, text.clone())]);
+        assert!(first(&given, TITLE) == bytes(&text));
+        assert!(own().iter().all(|(_, font)| is_right(font)));
     }
 }

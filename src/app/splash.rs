@@ -209,6 +209,7 @@ impl Program {
         // Everything has the size decided by the skin.
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         ctx.add_plugin(super::input::ClipboardKeys);
+        super::fonts::prepare(ctx);
         let wake = ctx.clone();
         asked.1.on_request(move || wake.request_repaint());
         let wake = ctx.clone();

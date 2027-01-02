@@ -22,8 +22,9 @@ Versions follow [Semantic Versioning](https://semver.org).
   `Stacked`, one under the other as before, or `As they are`, where you put them, such as the playlist on the side. Then
   dragging any of them moves them all. On Wayland, they can only be stacked.
 - A modern view, in the menu and in the page `Display` of the preferences: a single window that can be resized, larger and
-  easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Each view keeps
-  its place on the screen, and a button goes back to the classic windows. The skins only change the classic ones.
+  easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Its texts are in
+  Figtree and its titles in Bricolage Grotesque, unless its theme brings others. Each view keeps its place on the
+  screen, and a button goes back to the classic windows. The skins only change the classic ones.
 - The modern view shows the cover of what plays: that of the file, or `cover`, `folder`, `front`, `album` or `albumart` in
   its folder (`.jpg`, `.jpeg` or `.png`). Llamelody, the mascot, takes its place when there is none.
 - The modern view has a small player: the cover, the title, the position, and the buttons for the song before, pause and the

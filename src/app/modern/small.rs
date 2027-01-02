@@ -92,9 +92,15 @@ impl App {
         let (line, _) = rest.split_top_bottom_at_y(rest.top() + 18.0);
         let time = self.time_line();
         let font = theme.font(ui, 14.0);
+        // The digits may have several widths: it does not move at each second.
+        let (now, end) = time.split_at(time.find(" /").unwrap_or(time.len()));
+        let widest = now.replace(|c: char| c.is_ascii_digit(), "0") + end;
+        let widest = ui
+            .painter()
+            .layout_no_wrap(widest, font.clone(), color(theme.song.title));
         let time = ui.painter().text(
-            line.right_center(),
-            Align2::RIGHT_CENTER,
+            line.right_center() - egui::vec2(widest.size().x, 0.0),
+            Align2::LEFT_CENTER,
             time,
             font,
             color(theme.song.title),
