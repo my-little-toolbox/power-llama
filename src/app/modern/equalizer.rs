@@ -56,14 +56,6 @@ impl App {
     ) {
         let middle = panel.top() + 30.0;
         let look = &theme.playlist;
-        let title = self.i18n.text("menu-equalizer");
-        ui.painter().text(
-            Pos2::new(panel.left() + 24.0, middle),
-            Align2::LEFT_CENTER,
-            title,
-            theme.title_font(ui, 18.0),
-            color(look.title),
-        );
         let now = &self.config.equalizer;
         let mut right = panel.right() - 16.0;
         let chips = [
@@ -78,6 +70,15 @@ impl App {
                 commands.push(command);
             }
             right = left - 8.0;
+        }
+
+        let title = self.i18n.text("menu-equalizer");
+        let (font, ink) = (theme.title_font(ui, 18.0), color(look.title));
+        let title = ui.painter().layout_no_wrap(title, font, ink);
+        let at = Pos2::new(panel.left() + 24.0, middle - title.size().y / 2.0);
+        // The buttons need all the room of a small window.
+        if at.x + title.size().x < right {
+            ui.painter().galley(at, title, ink);
         }
 
         let hertz = now.frequencies.hertz();

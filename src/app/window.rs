@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, FontId, InputState, Key, Modifiers, Pos2,
     Rangef, Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
-    TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel,
 };
 
 use eframe::emath::GuiRounding as _;
@@ -57,6 +57,9 @@ pub struct Look {
     pub colors: GenericColors,
     /// Of the skin. `None` in the modern view: plain buttons.
     controls: Option<TextureHandle>,
+    level: WindowLevel,
+    /// Of the preferences, and of what asks something: above all our windows.
+    first: WindowLevel,
 }
 
 /// Rows for the keys Page Up and Page Down.
@@ -163,9 +166,21 @@ impl App {
             ctx.load_texture("controls", image, TextureOptions::NEAREST)
         });
         let controls = controls.clone();
+        // Not above the windows of the other programs, unless the user wants it.
+        let focused = ctx.input(|input| {
+            let mut ours = input.raw.viewports.values();
+            ours.any(|window| window.focused == Some(true))
+        });
+        let first = if focused || self.config.always_on_top {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        };
         Look {
             colors: self.window_colors(),
             controls: (!self.config.modern.on).then_some(controls),
+            level: self.level(),
+            first,
         }
     }
 }
@@ -442,7 +457,8 @@ pub fn show(
     show_sized(ctx, look, window, frame, false, add)
 }
 
-/// The same, which also becomes higher: for a content that does not fill the height.
+/// The same, which also becomes higher, for a content that does not fill the height, and stays above our other
+/// windows.
 pub fn show_whole(
     ctx: &egui::Context,
     look: &Look,
@@ -468,6 +484,7 @@ fn show_sized(
         .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
+        .with_window_level(if grows { look.first } else { look.level })
         .with_inner_size(outer_size(ctx, now + Vec2::splat(2.0 * MARGIN)));
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _| {
         let frame = show_frame(ui, &look.colors, window, title, false);

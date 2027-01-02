@@ -144,8 +144,8 @@ pub enum Command {
     ToggleEqualizerShade,
     TogglePlaylistShade,
     ToggleDoubleSize,
-    /// The three windows drawn from skins, or a single one of our own.
-    ToggleModern,
+    /// A single window of our own, or the three drawn from skins.
+    SetModern(bool),
     /// The small player of the modern view, or the large one.
     ToggleSmall,
     ToggleOnTop,
@@ -406,13 +406,9 @@ impl App {
             Command::ToggleDoubleSize => {
                 self.resize_docked(ctx, |app| app.config.double_size ^= true)
             }
-            Command::ToggleModern => self.toggle_modern(ctx),
+            Command::SetModern(on) => self.set_modern(ctx, on),
             Command::ToggleSmall => self.toggle_small(ctx),
-            Command::ToggleOnTop => {
-                self.config.always_on_top ^= true;
-                let level = super::surface::level(&self.config);
-                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
-            }
+            Command::ToggleOnTop => self.config.always_on_top ^= true,
             Command::ToggleTogether => {
                 self.change_attachment(|config| config.attached = Some(!config.is_together()))
             }

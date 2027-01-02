@@ -160,6 +160,8 @@ pub struct Playlist {
 #[serde(default)]
 pub struct Modern {
     pub on: bool,
+    /// The user said whether they want it. Until then, the program asks when it starts.
+    pub chosen: bool,
     /// In points.
     pub size: [f32; 2],
     /// `None`: where the main window is.
@@ -175,7 +177,8 @@ impl Default for Modern {
     fn default() -> Self {
         Self {
             on: false,
-            size: [1000.0, 640.0],
+            chosen: false,
+            size: [840.0, 560.0],
             position: None,
             small: false,
             small_position: None,
@@ -613,6 +616,17 @@ mod tests {
         assert_eq!(add(b"one"), "v1.2 blue.wsz");
         assert_eq!(add(b"two"), "v1.2 blue (2).wsz");
         let _ = fs::remove_dir_all(&data);
+    }
+
+    /// Also someone whose settings are older than the question.
+    #[test]
+    fn a_view_is_asked_until_one_is_chosen() {
+        let read = |text: &str| toml::from_str::<Config>(text).unwrap().modern;
+        assert!(!Config::default().modern.chosen);
+        assert!(!read("volume = 0.5").chosen);
+        assert!(!read("[modern]\non = true").chosen);
+        let chosen = read("[modern]\non = false\nchosen = true");
+        assert!(chosen.chosen && !chosen.on);
     }
 
     #[test]

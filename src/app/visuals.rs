@@ -15,7 +15,7 @@ use eframe::glow::{self, HasContext};
 use super::command::Command;
 use super::menu::Page;
 use super::window::{self, Window};
-use super::{APP_ID, App, NAME, Panel, surface};
+use super::{APP_ID, App, NAME, Panel};
 use crate::render::main_window::Playback;
 use crate::skin::GenericColors;
 use crate::visuals::effects::{self, Scene};
@@ -427,7 +427,7 @@ impl App {
         let builder = ViewportBuilder::default()
             .with_title(title)
             .with_app_id(APP_ID)
-            .with_window_level(surface::level(&self.config))
+            .with_window_level(self.level())
             .with_decorations(false)
             .with_min_inner_size(window::outer_size(ctx, SMALLEST))
             .with_inner_size(visuals.size);

@@ -171,9 +171,7 @@ impl App {
             installed.unwrap_or_else(|_| path.to_owned())
         });
         self.config.modern.theme = installed;
-        if !self.config.modern.on {
-            self.toggle_modern(ctx);
-        }
+        self.set_modern(ctx, true);
         self.tell_theme();
     }
 
@@ -228,9 +226,7 @@ impl App {
     }
 
     pub(super) fn new_theme(&mut self, ctx: &egui::Context) {
-        if !self.config.modern.on {
-            self.toggle_modern(ctx);
-        }
+        self.set_modern(ctx, true);
         let colors = &self.themes.large.colors;
         self.themes.draft = Some(Draft {
             window: Window::default(),

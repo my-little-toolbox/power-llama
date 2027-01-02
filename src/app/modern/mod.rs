@@ -33,7 +33,7 @@ use dress::{Dress, color, radius};
 use icons::Icon;
 pub(super) use small::SIZE as SMALL;
 
-pub const SMALLEST: Vec2 = Vec2::new(760.0, 480.0);
+pub const SMALLEST: Vec2 = Vec2::new(640.0, 420.0);
 /// The system takes a while to give a window its new size.
 const SETTLING: Duration = Duration::from_millis(700);
 
@@ -42,11 +42,17 @@ const CONTROLS: f32 = 118.0;
 /// The same, when the slide of the position is above them.
 const BUTTONS: f32 = 76.0;
 const MARGIN: f32 = 24.0;
+/// The most that the cover takes, and what its column takes of a narrower window.
 const COVER: f32 = 272.0;
+const COLUMN: f32 = 0.272;
 /// Of the title, the artist and the spectrum, below the cover.
 const SONG: f32 = 160.0;
 /// From the edge of the window, to resize it.
-const EDGE: f32 = 5.0;
+const EDGE: f32 = 7.0;
+/// Along them, what resizes it in both directions.
+const CORNER: f32 = 24.0;
+/// The same in the two corners of the bottom, where nothing else is.
+const GRIP: f32 = 18.0;
 
 /// Of what has no use for the keyboard: Tab does not stop there.
 const MOUSE: Sense = Sense::CLICK.union(Sense::DRAG);
@@ -277,8 +283,12 @@ impl App {
         }
     }
 
-    pub(super) fn toggle_modern(&mut self, ctx: &egui::Context) {
-        self.change_view(ctx, |config| config.modern.on ^= true);
+    /// Shows the modern view, or the classic windows.
+    pub(super) fn set_modern(&mut self, ctx: &egui::Context, on: bool) {
+        self.config.modern.chosen = true;
+        if self.config.modern.on != on {
+            self.change_view(ctx, |config| config.modern.on = on);
+        }
     }
 
     /// From the large player to the small one, or back.
@@ -352,6 +362,7 @@ impl App {
             | Command::TogglePlaylistShade
             | Command::ToggleDoubleSize
             | Command::ToggleTogether
+            | Command::ShowSkins
             | Command::SetKeepArrangement(_) => {}
             command => return Some(command),
         }
@@ -403,14 +414,20 @@ impl App {
         if self.modern.search.active {
             paste.give(ui);
         }
+        // Below all the others, which come after.
+        let background = ui.interact(whole, ui.scope_id().with("background"), Sense::CLICK);
+        if background.secondary_clicked() {
+            commands.push(Command::OpenMenu(Page::Main));
+        }
         self.show_title_bar(ui, theme, bar, &mut commands);
 
         let body = Rect::from_min_max(
             Pos2::new(body.left() + MARGIN, body.top() + 4.0),
             Pos2::new(body.right() - MARGIN, body.bottom() - 20.0),
         );
-        let cover = COVER.min(body.height() - SONG).max(0.0);
-        let (song, panel) = body.split_left_right_at_x(body.left() + COVER);
+        let column = COVER.min(whole.width() * COLUMN);
+        let cover = column.min(body.height() - SONG).max(0.0);
+        let (song, panel) = body.split_left_right_at_x(body.left() + column);
         self.show_song(ui, theme, song, cover, &mut commands);
         let panel = panel.with_min_x(panel.left() + MARGIN);
         theme.frame(ui.painter(), panel, &theme.playlist.frame);
@@ -548,7 +565,7 @@ impl App {
             commands.push(Command::ToggleSmall);
         }
         if next(Icon::Classic, text("modern-classic")) {
-            commands.push(Command::ToggleModern);
+            commands.push(Command::SetModern(false));
         }
         if next(Icon::Menu, text("display-letter-options")) {
             commands.push(Command::OpenMenu(Page::Main));
@@ -771,7 +788,8 @@ impl App {
         self.show_main_button(ui, theme, at(center, 60.0), 32.0, commands);
 
         let mut right = place.right() - MARGIN - 22.0;
-        if !self.scenes.is_empty() {
+        // Also in the menu.
+        if !self.scenes.is_empty() && place.width() > 720.0 {
             let look = sign(Icon::Visuals, 22.0, None);
             if button(ui, theme, at(right, 44.0), look, &text("menu-visuals")) {
                 commands.push(Command::ToggleVisuals);
@@ -790,7 +808,7 @@ impl App {
             "modern-unmute"
         });
         let rail = Rect::from_min_max(
-            Pos2::new(right - 92.0, middle - 12.0),
+            Pos2::new((right - 92.0).max(center + 200.0), middle - 12.0),
             Pos2::new(right + 16.0, middle + 12.0),
         );
         let look = sign(icon, 22.0, None);
@@ -978,21 +996,21 @@ fn resize(ui: &egui::Ui, whole: Rect) {
     let Some(pos) = ui.input(|input| input.pointer.latest_pos()) else {
         return;
     };
-    let side =
-        |at: f32, low: f32, high: f32| i32::from(at > high - EDGE) - i32::from(at < low + EDGE);
-    let edge = (
-        side(pos.x, whole.left(), whole.right()),
-        side(pos.y, whole.top(), whole.bottom()),
-    );
-    let Some((direction, cursor)) = window::direction(edge).filter(|_| whole.contains(pos)) else {
+    let Some((direction, cursor)) = window::direction(edge(whole, pos)) else {
         return;
     };
+    // Above the others, which do not receive the click too.
+    let around = Rect::from_center_size(pos, Vec2::splat(2.0));
+    let held = ui.interact(around, ui.scope_id().with("edge"), MOUSE);
     let (pressed, down) = ui.input(|input| {
         (
             input.pointer.primary_pressed(),
             input.pointer.primary_down(),
         )
     });
+    if !held.contains_pointer() {
+        return;
+    }
     if pressed || !down {
         ui.ctx().set_cursor_icon(cursor);
     }
@@ -1002,7 +1020,47 @@ fn resize(ui: &egui::Ui, whole: Rect) {
     }
 }
 
+/// -1 for the left or the top, 1 for the right or the bottom, 0 elsewhere.
+fn edge(whole: Rect, pos: Pos2) -> (i32, i32) {
+    let side = |at: f32, low: f32, high: f32, room| {
+        i32::from(at > high - room) - i32::from(at < low + room)
+    };
+    let x = |room| side(pos.x, whole.left(), whole.right(), room);
+    let y = |room| side(pos.y, whole.top(), whole.bottom(), room);
+    if !whole.contains(pos) {
+        (0, 0)
+    } else if (x(EDGE), y(EDGE)) != (0, 0) {
+        // Along an edge, near its end.
+        (x(CORNER), y(CORNER))
+    } else if y(GRIP) == 1 && x(GRIP) != 0 {
+        (x(GRIP), 1)
+    } else {
+        (0, 0)
+    }
+}
+
 /// Of the field of the search.
 fn field_id() -> Id {
     Id::unique("modern search")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_edges_and_the_corners_resize() {
+        let whole = Rect::from_min_size(Pos2::ZERO, SMALLEST);
+        let at = |x, y| edge(whole, Pos2::new(x, y));
+        assert_eq!(at(300.0, 200.0), (0, 0));
+        assert_eq!(at(3.0, 200.0), (-1, 0));
+        assert_eq!(at(300.0, 417.0), (0, 1));
+        // A corner is longer than the edges are thick.
+        assert_eq!(at(20.0, 3.0), (-1, -1));
+        assert_eq!(at(630.0, 410.0), (1, 1));
+        assert_eq!(at(10.0, 410.0), (-1, 1));
+        // The button that closes the window.
+        assert_eq!(at(622.0, 14.0), (0, 0));
+        assert_eq!(at(700.0, 200.0), (0, 0));
+    }
 }

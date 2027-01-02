@@ -207,6 +207,8 @@ struct App {
     drag: Option<snap::Drag>,
     /// Of the main window.
     handles: Option<shape::Handles>,
+    /// What the system was told.
+    main_level: egui::WindowLevel,
     window_title: title::WindowTitle,
 
     menu: Option<Menu>,
@@ -321,6 +323,7 @@ impl App {
             watch: screens::Watch::default(),
             drag: None,
             handles: None,
+            main_level: surface::level(&config),
             window_title: title::WindowTitle::new(),
             menu: None,
             menus_opened: 0,

@@ -103,7 +103,7 @@ struct Splash {
     asks: Asks,
 }
 
-/// Which view the player starts with. Only the first launch asks.
+/// Which view the player starts with, as long as the user never said it.
 enum Asks {
     Later,
     Now(Choice),
@@ -247,8 +247,7 @@ impl Program {
                 plugin: None,
                 state: updater.state(),
                 shown: None,
-                // The settings are written once one is chosen.
-                asks: if folders.config_file().exists() {
+                asks: if config.modern.chosen {
                     Asks::Done
                 } else {
                     Asks::Later
@@ -316,7 +315,8 @@ impl Program {
             return;
         };
         config.modern.on = modern;
-        // At once, also when nothing differs from the default: the next launch does not ask again.
+        config.modern.chosen = true;
+        // At once: the next launch does not ask again, whatever happens to this one.
         // The player tells when its settings cannot be written.
         _ = config.save(&folders.config_file());
         splash.asks = Asks::Done;
