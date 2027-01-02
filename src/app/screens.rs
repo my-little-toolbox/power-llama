@@ -25,6 +25,7 @@ struct Cause {
     shades: [bool; 3],
     visible: [bool; 3],
     attached: bool,
+    modern: bool,
 }
 
 #[derive(Default)]
@@ -124,6 +125,7 @@ impl App {
                 playlist.visible,
             ],
             attached: self.config.is_attached(),
+            modern: self.config.modern.on,
         };
         if self.watch.cause.as_ref() != Some(&cause) {
             self.watch.cause = Some(cause);
@@ -135,7 +137,8 @@ impl App {
         if due && !busy {
             self.watch.due = None;
             let mut places = self.places();
-            if !self.config.main_visible && !self.config.is_attached() {
+            let hidden = !self.config.main_visible && !self.config.is_attached();
+            if hidden && !self.config.modern.on {
                 // It is checked when it comes back.
                 places[Panel::Main as usize] = None;
             }

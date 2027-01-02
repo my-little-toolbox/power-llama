@@ -81,6 +81,10 @@ pub enum Page {
     Presets,
     Sort,
     Remove,
+    /// To the playlist.
+    Add,
+    /// What can be done with the selected lines of the modern view.
+    Lines,
     /// The options of the playlist.
     Entries,
 }
@@ -159,6 +163,45 @@ impl App {
         });
     }
 
+    /// Those of the classic windows.
+    fn window_items(&self) -> Vec<Item> {
+        use Item::*;
+        let text = |key: &str| self.i18n.text(key);
+        let config = &self.config;
+        vec![
+            Check(
+                text("menu-main-window"),
+                config.main_visible,
+                Command::ToggleMain,
+            ),
+            Check(
+                text("menu-equalizer"),
+                config.equalizer.visible,
+                Command::ToggleEqualizer,
+            ),
+            Check(
+                text("menu-playlist"),
+                config.playlist.visible,
+                Command::TogglePlaylist,
+            ),
+            Check(
+                text("menu-shade"),
+                config.main_shade,
+                Command::ToggleMainShade,
+            ),
+            Check(
+                text("menu-double-size"),
+                config.double_size,
+                Command::ToggleDoubleSize,
+            ),
+            Check(
+                text("menu-together"),
+                config.is_together(),
+                Command::ToggleTogether,
+            ),
+        ]
+    }
+
     fn menu_items(&self, menu: &Menu) -> Vec<Item> {
         use Item::*;
         let text = |key: &str| self.i18n.text(key);
@@ -171,42 +214,22 @@ impl App {
                     let command = Command::ShowSource(description.id.clone());
                     Action(format!("{name}..."), command)
                 });
+                let windows = if config.modern.on {
+                    vec![Check(
+                        text("menu-equalizer"),
+                        self.modern.equalizer,
+                        Command::ToggleEqualizer,
+                    )]
+                } else {
+                    self.window_items()
+                };
                 let mut items = vec![
                     Action(text("menu-open-files"), Command::Ask(Request::OpenFiles)),
                     Action(text("menu-open-folder"), Command::Ask(Request::OpenFolder)),
                     Action(text("menu-open-address"), Command::OpenAddress),
                     Action(text("menu-file-info"), Command::ShowInfo),
                     Separator,
-                    Check(
-                        text("menu-main-window"),
-                        config.main_visible,
-                        Command::ToggleMain,
-                    ),
-                    Check(
-                        text("menu-equalizer"),
-                        config.equalizer.visible,
-                        Command::ToggleEqualizer,
-                    ),
-                    Check(
-                        text("menu-playlist"),
-                        config.playlist.visible,
-                        Command::TogglePlaylist,
-                    ),
-                    Check(
-                        text("menu-shade"),
-                        config.main_shade,
-                        Command::ToggleMainShade,
-                    ),
-                    Check(
-                        text("menu-double-size"),
-                        config.double_size,
-                        Command::ToggleDoubleSize,
-                    ),
-                    Check(
-                        text("menu-together"),
-                        config.is_together(),
-                        Command::ToggleTogether,
-                    ),
+                    Check(text("menu-modern"), config.modern.on, Command::ToggleModern),
                     Check(
                         text("menu-always-on-top"),
                         config.always_on_top,
@@ -230,6 +253,11 @@ impl App {
                     Separator,
                     Action(text("menu-exit"), Command::Exit),
                 ];
+                // Before those of all views.
+                items.splice(6..6, windows);
+                if config.modern.on {
+                    items.retain(|item| !matches!(item, Submenu(_, Page::Skins)));
+                }
                 // After the addresses.
                 items.splice(3..3, sources);
                 return items;
@@ -308,6 +336,21 @@ impl App {
                     Check(text(key), chosen, Command::SetVisualizer(mode))
                 });
                 items.extend(modes);
+                if config.modern.on {
+                    let peaks = !now.peaks;
+                    items.extend([
+                        Separator,
+                        Check(
+                            text("menu-bars-peaks"),
+                            now.peaks,
+                            Command::SetVisualizerOptions(Options { peaks, ..now }),
+                        ),
+                        Submenu(text("menu-bar-fall"), Page::BarFall),
+                        Submenu(text("menu-peak-fall"), Page::PeakFall),
+                    ]);
+                    items.splice(0..0, [Back(text("menu-back"), Page::Main), Separator]);
+                    return items;
+                }
                 let option = |key: &str, chosen: bool, options: Options| {
                     Check(text(key), chosen, Command::SetVisualizerOptions(options))
                 };
@@ -464,6 +507,62 @@ impl App {
                 }));
                 return items;
             }
+            Page::Add => {
+                let sources = self.sources().into_iter().map(|plugin| {
+                    let description = &plugin.description;
+                    let name = description.texts(&self.i18n.code()).name;
+                    let command = Command::ShowSource(description.id.clone());
+                    Action(format!("{name}..."), command)
+                });
+                let mut items = vec![
+                    Action(
+                        text("display-hint-add-files"),
+                        Command::Ask(Request::AddFiles),
+                    ),
+                    Action(
+                        text("display-hint-add-folder"),
+                        Command::Ask(Request::AddFolder),
+                    ),
+                    Action(text("display-hint-add-address"), Command::AddAddress),
+                ];
+                items.extend(sources);
+                items.extend([
+                    Separator,
+                    Action(text("display-hint-list-new"), Command::ClearPlaylist),
+                    Action(
+                        text("display-hint-list-load"),
+                        Command::Ask(Request::LoadPlaylist),
+                    ),
+                    Action(
+                        text("display-hint-list-save"),
+                        Command::Ask(Request::SavePlaylist),
+                    ),
+                ]);
+                return items;
+            }
+            Page::Lines => {
+                return vec![
+                    Action(text("menu-file-info"), Command::ShowInfo),
+                    Action(text("menu-queue"), Command::ToggleSelectedQueued),
+                    Action(text("menu-bookmark-add"), Command::AddBookmarks),
+                    Action(text("menu-edit-entry"), Command::EditEntry),
+                    Separator,
+                    Action(
+                        text("display-hint-remove-selected"),
+                        Command::RemoveSelected,
+                    ),
+                    Action(text("display-hint-crop"), Command::CropToSelected),
+                    Action(text("menu-remove-duplicates"), Command::RemoveDuplicates),
+                    Action(text("menu-remove-missing"), Command::RemoveMissing),
+                    Separator,
+                    Action(text("display-hint-select-all"), Command::SelectAll),
+                    Action(text("display-hint-select-invert"), Command::InvertSelection),
+                    Separator,
+                    Submenu(text("display-hint-sort"), Page::Sort),
+                    Action(text("menu-html"), Command::Ask(Request::SaveHtml)),
+                    Action(text("menu-undo"), Command::Undo),
+                ];
+            }
             Page::Remove => {
                 return vec![
                     Action(text("menu-remove-duplicates"), Command::RemoveDuplicates),
@@ -515,7 +614,7 @@ impl App {
             return;
         };
         let items = self.menu_items(&menu);
-        let colors = Colors::new(&self.skin.menu_colors());
+        let colors = Colors::new(&self.menu_colors());
         let height = |item: &Item| match item {
             Item::Separator => SEPARATOR,
             _ => ITEM,

@@ -17,6 +17,7 @@ pub mod render;
 pub(crate) mod shortcuts;
 pub mod skin;
 pub(crate) mod sources;
+pub(crate) mod theme;
 pub(crate) mod translations;
 pub(crate) mod tray;
 pub mod update;

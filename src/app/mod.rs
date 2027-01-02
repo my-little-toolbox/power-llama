@@ -14,6 +14,7 @@ mod input;
 mod install;
 mod menu;
 mod messages;
+mod modern;
 mod offer;
 mod playing;
 mod plugin_page;
@@ -82,7 +83,10 @@ pub fn run(request: Request, instance: Instance) -> eframe::Result {
         .with_icon(icon.unwrap_or_default())
         .with_decorations(false)
         .with_transparent(true)
-        .with_resizable(false)
+        // See `modern::fix`: some window managers do not let it change later.
+        .with_resizable(true)
+        .with_min_inner_size(splash::SIZE)
+        .with_max_inner_size(splash::SIZE)
         .with_window_level(surface::level(&config))
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
@@ -182,6 +186,7 @@ struct App {
     /// Open menu at the bottom of the playlist.
     playlist_menu: Option<usize>,
     message: Option<(String, Instant)>,
+    modern: modern::Modern,
     /// What the mouse is on in the three parts.
     hover: messages::Hover,
     started: Instant,
@@ -300,6 +305,7 @@ impl App {
             scroll: 0,
             playlist_menu: None,
             message: None,
+            modern: modern::Modern::default(),
             hover: messages::Hover::default(),
             started: Instant::now(),
             textures: view::Textures::default(),
@@ -348,6 +354,9 @@ impl App {
             unfit_told: false,
             config,
         };
+        if app.config.modern.on {
+            app.active = Panel::Playlist;
+        }
         app.visualizer.mode = app.config.visualizer;
         app.visualizer.shade_mode = app.config.shade_visualizer;
         app.visualizer.options = app.config.visualizer_options;

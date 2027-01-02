@@ -21,6 +21,9 @@ Versions follow [Semantic Versioning](https://semver.org).
 - `Attached windows` is now called `Keep windows together`. Beside it, the page `Display` of the preferences chooses how:
   `Stacked`, one under the other as before, or `As they are`, where you put them, such as the playlist on the side. Then
   dragging any of them moves them all. On Wayland, they can only be stacked.
+- A modern view, in the menu and in the page `Display` of the preferences: a single window that can be resized, larger and
+  easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Each view keeps
+  its place on the screen, and a button goes back to the classic windows. The skins only change the classic ones.
 
 ## [1.0.0-beta1] - 2026-12-31
 
