@@ -1,0 +1,5 @@
+name = "Ocean"
+
+[colors]
+background = "#0b2733"
+accent = "#4fd1c5"
