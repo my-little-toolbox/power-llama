@@ -48,7 +48,7 @@ pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
     show(ctx, name, &picture.into_rgba8())
 }
 
-fn show(ctx: &egui::Context, name: &str, picture: &RgbaImage) -> TextureHandle {
+pub fn show(ctx: &egui::Context, name: &str, picture: &RgbaImage) -> TextureHandle {
     let size = [picture.width() as usize, picture.height() as usize];
     let picture = ColorImage::from_rgba_unmultiplied(size, picture);
     // The logo is drawn far smaller than it is.

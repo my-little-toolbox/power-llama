@@ -24,6 +24,8 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A modern view, in the menu and in the page `Display` of the preferences: a single window that can be resized, larger and
   easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Each view keeps
   its place on the screen, and a button goes back to the classic windows. The skins only change the classic ones.
+- The modern view shows the cover of what plays: that of the file, or `cover`, `folder`, `front`, `album` or `albumart` in
+  its folder (`.jpg`, `.jpeg` or `.png`). Llamelody, the mascot, takes its place when there is none.
 
 ## [1.0.0-beta1] - 2026-12-31
 
