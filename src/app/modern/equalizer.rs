@@ -9,7 +9,7 @@ use crate::app::command::Command;
 use crate::app::menu::Page;
 use crate::audio::equalizer::MAX_GAIN;
 
-const HEADER: f32 = 58.0;
+const HEADER: f32 = 46.0;
 /// Below and above the slides, for the frequencies and the gains.
 const LABELS: f32 = 30.0;
 
@@ -25,7 +25,7 @@ fn chip(ui: &egui::Ui, theme: &Dress, right: Pos2, label: &str, on: bool) -> (bo
     let text = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, color(ink));
-    let size = Vec2::new(text.size().x + 28.0, 32.0);
+    let size = Vec2::new(text.size().x + 24.0, 28.0);
     let place = Align2::RIGHT_CENTER.anchor_size(right, size);
     let response = ui.interact(place, ui.scope_id().with(label), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
@@ -54,10 +54,10 @@ impl App {
         panel: Rect,
         commands: &mut Vec<Command>,
     ) {
-        let middle = panel.top() + 30.0;
+        let middle = panel.top() + 23.0;
         let look = &theme.playlist;
         let now = &self.config.equalizer;
-        let mut right = panel.right() - 16.0;
+        let mut right = panel.right() - 8.0;
         let chips = [
             ("modern-presets", false, Command::OpenMenu(Page::Presets)),
             ("modern-auto", now.auto, Command::ToggleEqualizerAuto),
@@ -75,7 +75,7 @@ impl App {
         let title = self.i18n.text("menu-equalizer");
         let (font, ink) = (theme.title_font(ui, 18.0), color(look.title));
         let title = ui.painter().layout_no_wrap(title, font, ink);
-        let at = Pos2::new(panel.left() + 24.0, middle - title.size().y / 2.0);
+        let at = Pos2::new(panel.left() + 16.0, middle - title.size().y / 2.0);
         // The buttons need all the room of a small window.
         if at.x + title.size().x < right {
             ui.painter().galley(at, title, ink);
@@ -85,8 +85,8 @@ impl App {
         let mut labels = vec![self.i18n.text("display-preamp")];
         labels.extend(hertz.map(short));
         let room = Rect::from_min_max(
-            Pos2::new(panel.left() + 16.0, panel.top() + HEADER + LABELS),
-            Pos2::new(panel.right() - 16.0, panel.bottom() - 12.0 - LABELS),
+            Pos2::new(panel.left() + 8.0, panel.top() + HEADER + LABELS),
+            Pos2::new(panel.right() - 8.0, panel.bottom() - 6.0 - LABELS),
         );
         // The first one takes two places: it is not a band.
         let step = room.width() / (labels.len() + 1) as f32;

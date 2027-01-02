@@ -24,7 +24,7 @@ Versions follow [Semantic Versioning](https://semver.org).
 - A modern view, in the menu and in the page `Display` of the preferences: a single window that can be resized, larger and
   easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Its texts are in
   Figtree and its titles in Bricolage Grotesque, unless its theme brings others. Each view keeps its place on the
-  screen, and a button goes back to the classic windows. The skins only change the classic ones.
+  screen. The skins only change the classic ones.
 - The modern view shows the cover of what plays: that of the file, or `cover`, `folder`, `front`, `album` or `albumart` in
   its folder (`.jpg`, `.jpeg` or `.png`). Llamelody, the mascot, takes its place when there is none.
 - The modern view has a small player: the cover, the title, the position, and the buttons for the song before, pause and the
@@ -36,6 +36,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   their line. `Export...` makes a `.poncho` file to share: the program opens them, and they have their own icon.
 - The program shows the classic windows and the modern view side by side, and asks which one to start with, until one is
   chosen. `Classic view` and `Modern view`, in the menu, or `View`, on the page `Display` of the preferences, change it later.
+- The large player has less empty room: in a window of 840 x 560, the playlist shows 11 files instead of 6. The corners of the
+  window are slightly less round.
 - The large player can be made smaller, down to 640 x 420, and starts at 840 x 560. Its edges are easier to catch, above all its
   corners, and a right click opens the menu anywhere on it, except on a file or on the visualizer.
 - In the modern view, the options that only concern the classic one are gray in the preferences.

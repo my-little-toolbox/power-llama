@@ -805,7 +805,7 @@ mod tests {
         let accent = Fill::Plain(Color([0x4f, 0xd1, 0xc5, 0xff]));
         assert_eq!(theme.large.main_button.frame.background, accent);
         assert_eq!(theme.large.position.slide.before, accent);
-        assert_eq!(theme.large.window.rounding, 14.0);
+        assert_eq!(theme.large.window.rounding, 10.0);
     }
 
     #[test]

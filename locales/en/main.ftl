@@ -218,7 +218,6 @@ dialog-song-list = Lists of durations
 dialog-presets = Equalizer presets
 
 # Modern view
-modern-classic = Classic windows
 modern-small = Small player
 modern-large = Large player
 modern-maximize = Maximize

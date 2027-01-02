@@ -37,16 +37,16 @@ pub const SMALLEST: Vec2 = Vec2::new(640.0, 420.0);
 /// The system takes a while to give a window its new size.
 const SETTLING: Duration = Duration::from_millis(700);
 
-const TITLE_BAR: f32 = 48.0;
-const CONTROLS: f32 = 118.0;
+const TITLE_BAR: f32 = 36.0;
+const CONTROLS: f32 = 92.0;
 /// The same, when the slide of the position is above them.
-const BUTTONS: f32 = 76.0;
-const MARGIN: f32 = 24.0;
+const BUTTONS: f32 = 60.0;
+const MARGIN: f32 = 12.0;
 /// The most that the cover takes, and what its column takes of a narrower window.
 const COVER: f32 = 272.0;
 const COLUMN: f32 = 0.272;
 /// Of the title, the artist and the spectrum, below the cover.
-const SONG: f32 = 160.0;
+const SONG: f32 = 140.0;
 /// From the edge of the window, to resize it.
 const EDGE: f32 = 7.0;
 /// Along them, what resizes it in both directions.
@@ -422,8 +422,8 @@ impl App {
         self.show_title_bar(ui, theme, bar, &mut commands);
 
         let body = Rect::from_min_max(
-            Pos2::new(body.left() + MARGIN, body.top() + 4.0),
-            Pos2::new(body.right() - MARGIN, body.bottom() - 20.0),
+            Pos2::new(body.left() + MARGIN, body.top()),
+            Pos2::new(body.right() - MARGIN, body.bottom() - MARGIN),
         );
         let column = COVER.min(whole.width() * COLUMN);
         let cover = column.min(body.height() - SONG).max(0.0);
@@ -528,8 +528,8 @@ impl App {
             commands.push(Command::OpenMenu(Page::Main));
         }
         let logo = Rect::from_min_size(
-            Pos2::new(bar.left() + 18.0, bar.center().y - 11.0),
-            Vec2::splat(22.0),
+            Pos2::new(bar.left() + MARGIN, bar.center().y - 10.0),
+            Vec2::splat(20.0),
         );
         let picture = self
             .about_picture
@@ -537,11 +537,11 @@ impl App {
         let all = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         ui.painter().image(picture.id(), logo, all, Color32::WHITE);
 
-        let mut right = bar.right() - 10.0;
+        let mut right = bar.right() - 6.0;
         let mut next = |icon, label: String| {
-            let center = Pos2::new(right - 18.0, bar.center().y);
-            right -= 46.0;
-            let place = Rect::from_center_size(center, Vec2::splat(36.0));
+            let center = Pos2::new(right - 15.0, bar.center().y);
+            right -= 34.0;
+            let place = Rect::from_center_size(center, Vec2::splat(30.0));
             let look = Look {
                 icon,
                 size: 20.0,
@@ -563,9 +563,6 @@ impl App {
         }
         if next(Icon::Small, text("modern-small")) {
             commands.push(Command::ToggleSmall);
-        }
-        if next(Icon::Classic, text("modern-classic")) {
-            commands.push(Command::SetModern(false));
         }
         if next(Icon::Menu, text("display-letter-options")) {
             commands.push(Command::OpenMenu(Page::Main));
@@ -608,7 +605,7 @@ impl App {
 
         let (title, artist) = self.song();
         let text = Rect::from_min_max(
-            Pos2::new(place.left(), square.bottom() + 14.0),
+            Pos2::new(place.left(), square.bottom() + 8.0),
             place.right_bottom(),
         );
         let height = write(
@@ -700,11 +697,11 @@ impl App {
         let middle = match theme.position.place {
             Place::Inside => {
                 let line = Rect::from_min_size(
-                    Pos2::new(place.left() + MARGIN, place.top() + 10.0),
+                    Pos2::new(place.left() + MARGIN, place.top() + 6.0),
                     Vec2::new(place.width() - 2.0 * MARGIN, 24.0),
                 );
                 self.show_position(ui, theme, line, commands);
-                place.top() + 72.0
+                place.top() + 59.0
             }
             Place::Edge => {
                 let rail = place.with_max_y(place.top() + theme.position.slide.size);
@@ -785,7 +782,7 @@ impl App {
         if button(ui, theme, at(center + 122.0, 44.0), look, &text(key)) {
             commands.push(Command::ToggleEqualizer);
         }
-        self.show_main_button(ui, theme, at(center, 60.0), 32.0, commands);
+        self.show_main_button(ui, theme, at(center, 50.0), 28.0, commands);
 
         let mut right = place.right() - MARGIN - 22.0;
         // Also in the menu.

@@ -12,8 +12,8 @@ use crate::playlist::search::Index;
 use crate::render::duration_text;
 use crate::theme::{Fill, NONE, State};
 
-const HEADER: f32 = 58.0;
-const ROW: f32 = 44.0;
+const HEADER: f32 = 46.0;
+const ROW: f32 = 32.0;
 /// Lines for a notch of the wheel.
 const WHEEL_ROWS: f32 = 3.0;
 /// Of the handle of the scroll bar, at least.
@@ -22,8 +22,8 @@ const HANDLE: f32 = 32.0;
 /// Where the lines are in the panel.
 fn lines_of(panel: Rect) -> Rect {
     Rect::from_min_max(
-        Pos2::new(panel.left() + 12.0, panel.top() + HEADER),
-        Pos2::new(panel.right() - 8.0, panel.bottom() - 8.0),
+        Pos2::new(panel.left() + 6.0, panel.top() + HEADER),
+        Pos2::new(panel.right() - 6.0, panel.bottom() - 6.0),
     )
 }
 
@@ -138,9 +138,9 @@ impl App {
         commands: &mut Vec<Command>,
     ) {
         let look = &theme.playlist;
-        let middle = panel.top() + 30.0;
+        let middle = panel.top() + 23.0;
         let add =
-            Rect::from_center_size(Pos2::new(panel.right() - 30.0, middle), Vec2::splat(36.0));
+            Rect::from_center_size(Pos2::new(panel.right() - 23.0, middle), Vec2::splat(30.0));
         let sign = Look {
             icon: Icon::Add,
             size: 20.0,
@@ -150,7 +150,7 @@ impl App {
             commands.push(Command::OpenMenu(Page::Add));
         }
         let font = theme.title_font(ui, 18.0);
-        let at = Pos2::new(panel.left() + 24.0, middle);
+        let at = Pos2::new(panel.left() + 16.0, middle);
         let title = self.i18n.text("menu-playlist");
         let painter = ui.painter();
         let title = painter.text(at, Align2::LEFT_CENTER, title, font, color(look.title));
@@ -158,9 +158,9 @@ impl App {
         let field = Rect::from_min_max(
             Pos2::new(
                 (add.left() - 202.0).max(title.right() + 12.0),
-                middle - 18.0,
+                middle - 15.0,
             ),
-            Pos2::new(add.left() - 12.0, middle + 18.0),
+            Pos2::new(add.left() - 6.0, middle + 15.0),
         );
         self.show_search_field(ui, theme, field, commands);
         let entries = self.playlist.entries();
@@ -394,7 +394,7 @@ impl App {
             };
             let middle = place.center().y;
             let font = theme.font(ui, 14.0);
-            let number = Pos2::new(place.left() + 28.0, middle);
+            let number = Pos2::new(place.left() + 22.0, middle);
             if is_current {
                 let sign = Rect::from_center_size(number, Vec2::splat(18.0));
                 theme.icon(painter, sign, Icon::Volume, color(details));
@@ -403,7 +403,7 @@ impl App {
                 let align = Align2::CENTER_CENTER;
                 painter.text(number, align, text, font.clone(), color(details));
             }
-            let mut right = place.right() - 16.0;
+            let mut right = place.right() - 10.0;
             if let Some(seconds) = entry.seconds {
                 let at = Pos2::new(right, middle);
                 let text = duration_text(seconds);
@@ -419,7 +419,7 @@ impl App {
                 right = queued.left() - 12.0;
             }
             let text = Rect::from_min_max(
-                Pos2::new(place.left() + 52.0, place.top()),
+                Pos2::new(place.left() + 44.0, place.top()),
                 Pos2::new(right, place.bottom()),
             );
             let title = self.playlist.title(entry);

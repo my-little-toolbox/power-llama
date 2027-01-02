@@ -40,7 +40,7 @@ title = "default"
 [window]
 background = "background"
 border = { color = "line", width = 0 }
-rounding = 14
+rounding = 10
 
 [title_bar]
 background = "none"
@@ -105,8 +105,8 @@ rounding = 30
 
 # Pictures of the theme in the place of the signs: play = "my-play.png". Draw them in white: each one takes the color
 # of its button.
-# Names: play pause stop previous next shuffle repeat volume muted equalizer visuals search add menu classic small
-# large minimize maximize close list
+# Names: play pause stop previous next shuffle repeat volume muted equalizer visuals search add menu small large
+# minimize maximize close list
 [icons]
 
 [position]
