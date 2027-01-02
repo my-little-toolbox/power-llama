@@ -18,7 +18,6 @@ pub enum Icon {
     Search,
     Add,
     Menu,
-    Classic,
     Small,
     Large,
     Minimize,
@@ -45,7 +44,6 @@ impl Icon {
             Self::Search => "search",
             Self::Add => "add",
             Self::Menu => "menu",
-            Self::Classic => "classic",
             Self::Small => "small",
             Self::Large => "large",
             Self::Minimize => "minimize",
@@ -193,12 +191,6 @@ pub fn paint(painter: &Painter, place: Rect, icon: Icon, color: Color32) {
                 pen.line(&[(9.0, y), (20.0, y)]);
             }
         }
-        // Its three windows.
-        Icon::Classic => {
-            for y in [6.0, 12.0, 18.0] {
-                pen.thick(&[(6.0, y), (18.0, y)], 4.0);
-            }
-        }
         Icon::Small => {
             pen.line(&[(10.0, 4.0), (10.0, 10.0), (4.0, 10.0)]);
             pen.line(&[(4.0, 4.0), (10.0, 10.0)]);
@@ -241,7 +233,6 @@ mod tests {
             Icon::Search,
             Icon::Add,
             Icon::Menu,
-            Icon::Classic,
             Icon::Small,
             Icon::Large,
             Icon::Minimize,

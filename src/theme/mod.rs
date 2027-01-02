@@ -18,7 +18,7 @@ pub use package::Package;
 pub use watch::Watch;
 
 /// Names of the signs that a theme can draw.
-pub const ICONS: [&str; 21] = [
+pub const ICONS: [&str; 20] = [
     "play",
     "pause",
     "stop",
@@ -33,7 +33,6 @@ pub const ICONS: [&str; 21] = [
     "search",
     "add",
     "menu",
-    "classic",
     "small",
     "large",
     "minimize",
