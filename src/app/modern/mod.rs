@@ -1,6 +1,7 @@
 //! The modern view: a single window of our own, which can be resized, in the place of the three that
 //! skins draw. Its look comes from `theme`, and what it does from `Command`s, as in the classic one.
 
+mod cover;
 mod equalizer;
 mod icons;
 mod list;
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Id, Key, Modifiers, Pos2, Rect, Response, Role,
-    Sense, Stroke, StrokeKind, TextureHandle, Vec2, ViewportCommand, ViewportId, WidgetInfo,
+    Sense, Stroke, StrokeKind, Vec2, ViewportCommand, ViewportId, WidgetInfo,
     text::{LayoutJob, TextWrapping},
 };
 
@@ -58,7 +59,7 @@ pub(super) struct Modern {
     resized: Option<Instant>,
     /// Before the sound was cut.
     volume: Option<f32>,
-    picture: Option<TextureHandle>,
+    cover: cover::Cover,
 }
 
 /// The field that only leaves some lines in the playlist.
@@ -518,22 +519,8 @@ impl App {
         cover: f32,
         commands: &mut Vec<Command>,
     ) {
-        let picture = self.modern.picture.get_or_insert_with(|| {
-            // The mascot, until covers are read.
-            splash::load(ui.ctx(), "llamelody", splash::PICTURE)
-        });
         let square = Rect::from_min_size(place.min, Vec2::splat(cover));
-        // Her part of the picture, which is 1280 x 720.
-        let uv = Rect::from_min_max(
-            Pos2::new(290.0 / 1280.0, 0.0),
-            Pos2::new(930.0 / 1280.0, 640.0 / 720.0),
-        );
-        let source = egui::load::SizedTexture::new(picture.id(), square.size());
-        egui::Image::from_texture(source)
-            .uv(uv)
-            .corner_radius(radius(theme.cover.rounding))
-            .paint_at(ui, square);
-        paint_border(ui, square, theme.cover.rounding, theme.cover.border);
+        self.show_cover(ui, theme, square);
 
         let (title, artist) = self.song();
         let text = Rect::from_min_max(

@@ -2,6 +2,7 @@
 
 mod arrange;
 pub mod bookmarks;
+pub mod cover;
 mod folder;
 pub mod formats;
 pub mod html;
