@@ -33,6 +33,8 @@ Versions follow [Semantic Versioning](https://semver.org).
   slides, each bar of the spectrum. `New theme...` makes one from two colors or a picture, and shows it at once. `Copy this
   theme` writes every setting in a file, whose changes are seen as soon as it is saved, and whose mistakes are told with
   their line. `Export...` makes a `.poncho` file to share: the program opens them, and they have their own icon.
+- The first launch shows the classic windows and the modern view side by side, and asks which one to start with. `Modern view`,
+  in the menu and the preferences, changes it later.
 
 ## [1.0.0-beta1] - 2026-12-31
 
