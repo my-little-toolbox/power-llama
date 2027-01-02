@@ -1,0 +1,110 @@
+# The theme of the modern view, with the colors of the default skin of the classic one.
+
+# The rest of the file uses these names.
+[colors]
+background = "#383344"
+accent = "#ffb432"
+surface = "#0e0c10"
+raised = "#4a4458"
+field = "#25212d"
+line = "#1c1924"
+rail = "#5d566e"
+text = "#f1eef7"
+soft = "#b5adc8"
+chosen = "#484256"
+on_chosen = "#ffb432"
+on_accent = "#1c1508"
+handle = "#cec6de"
+
+[window]
+background = "background"
+border = { color = "line", width = 0 }
+rounding = 14
+
+[title_bar]
+background = "none"
+text = "text"
+buttons = "soft"
+
+[cover]
+border = { color = "line", width = 0 }
+rounding = 12
+
+[song]
+title = "text"
+artist = "soft"
+
+[playlist]
+background = "surface"
+border = { color = "line", width = 0 }
+rounding = 12
+title = "text"
+text = "text"
+# Numbers and durations.
+details = "soft"
+# Behind every other line.
+odd = "none"
+line_rounding = 8
+hovered = { background = "field", color = "text" }
+selected = { background = "field", color = "text" }
+playing = { background = "chosen", color = "on_chosen" }
+
+[scroll_bar]
+width = 8
+background = "none"
+handle = "rail"
+hovered = "soft"
+rounding = 4
+
+[search]
+background = "field"
+border = { color = "line", width = 0 }
+rounding = 18
+text = "text"
+
+[controls]
+background = "raised"
+
+[button]
+color = "text"
+# Shuffle or repeat, off then on.
+quiet = "soft"
+on = "accent"
+rounding = 22
+hovered = { background = "background", color = "text" }
+pressed = { background = "field", color = "text" }
+
+[main_button]
+background = "accent"
+color = "on_accent"
+border = { color = "line", width = 0 }
+rounding = 30
+
+[position]
+size = 6
+before = "accent"
+after = "rail"
+rounding = 3
+handle = { background = "handle", size = 16, rounding = 8 }
+
+[volume]
+size = 6
+before = "accent"
+after = "rail"
+rounding = 3
+handle = { background = "handle", size = 14, rounding = 7 }
+
+[equalizer]
+size = 6
+before = "accent"
+after = "rail"
+rounding = 3
+handle = { background = "handle", size = 16, rounding = 8 }
+
+[spectrum]
+count = 24
+gap = 3
+rounding = 2
+# One by one, from the low sounds to the high ones, then again from the first.
+bars = ["accent"]
+peaks = "text"

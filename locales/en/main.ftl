@@ -11,6 +11,7 @@ menu-equalizer = Equalizer
 menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
+menu-modern = Modern view
 menu-together = Keep windows together
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
@@ -203,6 +204,23 @@ dialog-skins = Winamp skins
 dialog-banks = Sound banks
 dialog-song-list = Lists of durations
 dialog-presets = Equalizer presets
+
+# Modern view
+modern-classic = Classic windows
+modern-maximize = Maximize
+modern-mute = Mute
+modern-unmute = Unmute
+modern-volume = Volume
+modern-search = Search
+modern-search-clear = Clear the search
+modern-empty = Drop files here
+modern-count = { $count ->
+    [one] { $count } track, { $duration }
+   *[other] { $count } tracks, { $duration }
+}
+modern-on = On
+modern-auto = Automatic
+modern-presets = Presets
 
 # Display of the main window
 display-letter-options = Options menu

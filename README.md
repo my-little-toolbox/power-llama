@@ -16,8 +16,8 @@ English, French, German, Spanish, Japanese and Chinese.
 
 ## Status
 
-The main window, the equalizer and the playlist work. What is left to do is in the
-[milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
+The main window, the equalizer and the playlist work, and a modern view, larger, can take their place. What is left
+to do is in the [milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
 
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;

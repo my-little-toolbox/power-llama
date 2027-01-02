@@ -83,6 +83,7 @@ pub struct Config {
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
+    pub modern: Modern,
     /// Global ones.
     pub shortcuts: shortcuts::Settings,
     /// Last folder of the file dialogs.
@@ -153,6 +154,27 @@ pub struct Playlist {
     pub font_size: u32,
 }
 
+/// The view that takes the place of the three windows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Modern {
+    pub on: bool,
+    /// In points.
+    pub size: [f32; 2],
+    /// `None`: where the main window is.
+    pub position: Option<[f32; 2]>,
+}
+
+impl Default for Modern {
+    fn default() -> Self {
+        Self {
+            on: false,
+            size: [1000.0, 640.0],
+            position: None,
+        }
+    }
+}
+
 /// The window of the visualizations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -216,6 +238,7 @@ impl Default for Config {
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
+            modern: Modern::default(),
             shortcuts: shortcuts::Settings::default(),
             folder: None,
         }
@@ -301,6 +324,14 @@ impl Config {
         }
         let size = &mut self.visuals.size;
         *size = size.filter(|size| size.iter().all(|side| (100.0..10000.0).contains(side)));
+        if !self
+            .modern
+            .size
+            .iter()
+            .all(|side| (100.0..10000.0).contains(side))
+        {
+            self.modern.size = Modern::default().size;
+        }
         self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
@@ -314,6 +345,7 @@ impl Config {
             &mut self.position,
             &mut self.equalizer.position,
             &mut self.playlist.position,
+            &mut self.modern.position,
         ] {
             *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
         }

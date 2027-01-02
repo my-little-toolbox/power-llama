@@ -250,7 +250,7 @@ impl App {
             renderer: None,
             events: Vec::new(),
             full_screen: false,
-            colors: self.skin.window_colors(),
+            colors: self.window_colors(),
             title: String::new(),
             window: Window::default(),
             size: None,
@@ -417,7 +417,7 @@ impl App {
             let mut stage = lock(&visuals.stage);
             stage.auto = self.config.visuals.auto;
             stage.title = name;
-            stage.colors = self.skin.window_colors();
+            stage.colors = self.window_colors();
             stage.rate = self.metadata.hertz.unwrap_or(44100);
             let playing = self.playback == Playback::Playing;
             let started = playing && !stage.playing;

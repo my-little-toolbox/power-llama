@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
-    ViewportCommand,
 };
 
 use super::messages::MESSAGE;
@@ -260,7 +259,7 @@ impl App {
         let wanted = surface.size();
         let current = ctx.content_rect().size();
         if (wanted - current).abs().max_elem() > 0.5 {
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(wanted));
+            super::modern::fix(&ctx, ctx.viewport_id(), wanted);
         }
 
         let has_focus = ctx.input(|input| input.focused);
@@ -362,9 +361,10 @@ impl App {
     }
 
     /// The lines on the screen are read before the others.
-    fn read_shown(&self) {
-        let entries = self.playlist.entries().iter().skip(self.scroll);
-        let shown = entries.take(self.playlist_size().rows());
+    pub(super) fn read_shown(&self) {
+        let entries = self.playlist.entries();
+        let lines = (self.scroll..).map_while(|line| self.line(line));
+        let shown = lines.take(self.row_count()).map(|index| &entries[index]);
         self.reader
             .show(shown.filter(|entry| !entry.read).map(Entry::job).collect());
     }

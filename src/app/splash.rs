@@ -8,8 +8,8 @@ use eframe::egui::{
 };
 use image::RgbaImage;
 
-use super::surface::{self, Surface};
-use super::{App, ICON, NAME, Panel, screens};
+use super::surface;
+use super::{App, ICON, NAME, modern, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
@@ -31,7 +31,7 @@ const PICTURE_SIZE: Vec2 = Vec2::new(640.0, 360.0);
 const BAND_HEIGHT: f32 = 28.0;
 pub const SIZE: Vec2 = Vec2::new(PICTURE_SIZE.x, PICTURE_SIZE.y + BAND_HEIGHT);
 
-const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
+pub const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
 
 /// What the llama says, in English in all languages.
 const MOTTO: &str = "Don't even try to whip my ass!";
@@ -287,8 +287,7 @@ impl Program {
         if let Some(at) = surface::first_position(ctx, &mut config, &screens) {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at));
         }
-        let size = Surface::new(ctx, &config, Panel::Main).size();
-        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        modern::prepare(ctx, &config);
         // Again: eframe creates the window hidden, and X11 forgets the level of a hidden window.
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(surface::level(&config)));
         let app = App::new(ctx, folders, config, asked, updater, translations, plugins);

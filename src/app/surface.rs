@@ -110,6 +110,7 @@ pub(super) fn is_visible(config: &Config, panel: Panel) -> bool {
 
 fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
     match panel {
+        Panel::Main if config.modern.on => &mut config.modern.position,
         Panel::Main => &mut config.position,
         Panel::Equalizer => &mut config.equalizer.position,
         Panel::Playlist => &mut config.playlist.position,
@@ -177,21 +178,39 @@ impl Surface {
     }
 }
 
+/// Of the main window, in points.
+pub(super) fn main_size(ctx: &egui::Context, config: &Config) -> Vec2 {
+    if config.modern.on {
+        config.modern.size.into()
+    } else {
+        Surface::new(ctx, config, Panel::Main).size()
+    }
+}
+
 /// Where the main window goes when the player takes the place of the splash screen. `None`: the
 /// system decides. The saved places come back on the screens.
 pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]) -> Option<Pos2> {
     // Without it, the system does not let programs know where they are, nor choose.
     let splash = ctx.input(|input| input.viewport().outer_rect)?;
-    if config.position.is_none() {
-        let size = Surface::stacked(ctx, config).size();
-        config.position = Some((splash.center() - size / 2.0).max(Pos2::ZERO).into());
+    let modern = config.modern.on;
+    if position(config, Panel::Main).is_none() {
+        let size = if modern {
+            main_size(ctx, config)
+        } else {
+            Surface::stacked(ctx, config).size()
+        };
+        let at = (splash.center() - size / 2.0).max(Pos2::ZERO);
+        *position(config, Panel::Main) = Some(at.into());
     }
     let unit = pointer::unit(ctx);
     let places = Panel::ALL.map(|panel| {
-        let has_window = panel == Panel::Main || !config.is_attached();
+        let has_window = panel == Panel::Main || !(config.is_attached() || modern);
         let at = position(config, panel).filter(|_| has_window)?;
         let shown = panel == Panel::Main || is_visible(config, panel);
-        let size = Surface::new(ctx, config, panel).size();
+        let size = match panel {
+            Panel::Main => main_size(ctx, config),
+            _ => Surface::new(ctx, config, panel).size(),
+        };
         shown.then(|| Rect::from_min_size(Pos2::from(at) * unit, size * unit))
     });
     let pixel = Scale::new(ctx, config.double_size).points() * unit;
@@ -201,7 +220,7 @@ pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]
             *position(config, panel) = Some((place.min / unit).into());
         }
     }
-    config.position.map(Pos2::from)
+    position(config, Panel::Main).map(Pos2::from)
 }
 
 /// Of all the windows.
@@ -221,6 +240,13 @@ impl App {
         self.watch_screens(&ctx, frame);
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));
+        if self.config.modern.on {
+            self.windows[Panel::Equalizer as usize] = None;
+            self.windows[Panel::Playlist as usize] = None;
+            self.follow_window(&ctx, Panel::Main);
+            self.show_modern(ui);
+            return;
+        }
         self.show_surface(ui, Panel::Main);
 
         let minimized = self.is_minimized(&ctx);
@@ -339,12 +365,13 @@ impl App {
             return;
         };
         let settling = state.is_settling();
-        let (focused, place, minimized) = ctx.input(|input| {
+        let (focused, place, aside) = ctx.input(|input| {
             let viewport = input.viewport();
             (
                 input.focused,
                 viewport.outer_rect,
-                viewport.minimized == Some(true),
+                // It comes back to its place.
+                viewport.minimized == Some(true) || viewport.maximized == Some(true),
             )
         });
         state.unit = pointer::unit(ctx);
@@ -358,10 +385,10 @@ impl App {
             ctx.request_repaint_after(SETTLING);
             return;
         }
-        if focused && !self.config.is_attached() {
+        if focused && !self.config.is_attached() && !self.config.modern.on {
             self.active = window;
         }
-        if let Some(place) = place.filter(|_| !minimized) {
+        if let Some(place) = place.filter(|_| !aside) {
             *position(&mut self.config, window) = Some(place.min.into());
         }
     }

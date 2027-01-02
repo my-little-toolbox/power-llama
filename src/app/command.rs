@@ -144,6 +144,8 @@ pub enum Command {
     ToggleEqualizerShade,
     TogglePlaylistShade,
     ToggleDoubleSize,
+    /// The three windows drawn from skins, or a single one of our own.
+    ToggleModern,
     ToggleOnTop,
     /// The three parts stay together, or not.
     ToggleTogether,
@@ -206,6 +208,14 @@ pub enum Command {
 
 impl App {
     pub(super) fn execute(&mut self, ctx: &egui::Context, command: Command) {
+        let command = if self.config.modern.on {
+            match self.modern_command(command) {
+                Some(command) => command,
+                None => return,
+            }
+        } else {
+            command
+        };
         match command {
             Command::Previous => self.go(Step::Previous),
             Command::Next => self.go(Step::Next),
@@ -387,6 +397,7 @@ impl App {
             Command::ToggleDoubleSize => {
                 self.resize_docked(ctx, |app| app.config.double_size ^= true)
             }
+            Command::ToggleModern => self.toggle_modern(ctx),
             Command::ToggleOnTop => {
                 self.config.always_on_top ^= true;
                 let level = super::surface::level(&self.config);

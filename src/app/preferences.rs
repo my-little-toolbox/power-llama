@@ -593,6 +593,7 @@ impl App {
                 form.button("prefs-bank-load", Command::Ask(Request::LoadSongList));
             }
             Page::Display => {
+                form.check("menu-modern", config.modern.on, Command::ToggleModern);
                 let command = Command::ToggleDoubleSize;
                 form.check("menu-double-size", config.double_size, command);
                 form.together(config);

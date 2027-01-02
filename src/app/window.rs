@@ -55,7 +55,8 @@ pub struct Framed {
 #[derive(Clone)]
 pub struct Look {
     pub colors: GenericColors,
-    controls: TextureHandle,
+    /// Of the skin. `None` in the modern view: plain buttons.
+    controls: Option<TextureHandle>,
 }
 
 /// Rows for the keys Page Up and Page Down.
@@ -161,9 +162,10 @@ impl App {
             let image = view::image(skin.sheet(Sheet::GenEx));
             ctx.load_texture("controls", image, TextureOptions::NEAREST)
         });
+        let controls = controls.clone();
         Look {
-            colors: skin.window_colors(),
-            controls: controls.clone(),
+            colors: self.window_colors(),
+            controls: (!self.config.modern.on).then_some(controls),
         }
     }
 }
@@ -208,23 +210,22 @@ impl Look {
         lines.ceil() * pixel
     }
 
-    /// A button of genex.bmp.
-    pub fn button(&self, ui: &mut egui::Ui, text: &str) -> bool {
+    fn paint_button(&self, ui: &egui::Ui, place: Rect, pressed: bool, hovered: bool) {
+        let Some(controls) = &self.controls else {
+            let face = if pressed || hovered {
+                self.colors.selected_bg
+            } else {
+                self.colors.item_bg
+            };
+            let edge = Stroke::new(1.0, color(self.colors.divider));
+            ui.painter()
+                .rect(place, 6.0, color(face), edge, StrokeKind::Inside);
+            return;
+        };
         let pixel = Scale::new(ui.ctx(), false).points();
-        let font = FontId::proportional(FONT_SIZE);
-        let text_color = color(self.colors.button_fg);
-        let text = ui
-            .painter()
-            .layout_no_wrap(text.to_owned(), font, text_color);
         let ends = sprites::BUTTON_END as f32;
-        let size = Vec2::new(text.size().x + 2.0 * PADDING, self.button_height(ui));
-        let (place, response) = ui.allocate_exact_size(size, Sense::click());
-        // Between two pixels of the screen, a border of a single one may be lost.
-        let place = place.round_to_pixels(ui.ctx().pixels_per_point());
-        let pressed = response.is_pointer_button_down_on();
-
         let from = sprites::BUTTON.get(pressed).rect;
-        let whole = self.controls.resolution_vec2();
+        let whole = controls.resolution_vec2();
         // The ends keep their pixels, and the middle is stretched.
         let parts = |length: i32, from: f32, to: f32| {
             let (length, end) = (length as f32, ends * pixel);
@@ -242,9 +243,26 @@ impl Look {
                 let uv = Rect::from_min_max(at(u0, v0), at(u1, v1));
                 let part = Rect::from_x_y_ranges(x0..=x1, y0..=y1);
                 let painter = ui.painter();
-                painter.image(self.controls.id(), part, uv, Color32::WHITE);
+                painter.image(controls.id(), part, uv, Color32::WHITE);
             }
         }
+    }
+
+    /// A button of genex.bmp, or a plain one.
+    pub fn button(&self, ui: &mut egui::Ui, text: &str) -> bool {
+        let pixel = Scale::new(ui.ctx(), false).points();
+        let font = FontId::proportional(FONT_SIZE);
+        let text_color = color(self.colors.button_fg);
+        let text = ui
+            .painter()
+            .layout_no_wrap(text.to_owned(), font, text_color);
+        let size = Vec2::new(text.size().x + 2.0 * PADDING, self.button_height(ui));
+        let (place, response) = ui.allocate_exact_size(size, Sense::click());
+        // Between two pixels of the screen, a border of a single one may be lost.
+        let place = place.round_to_pixels(ui.ctx().pixels_per_point());
+        let pressed = response.is_pointer_button_down_on();
+
+        self.paint_button(ui, place, pressed, response.hovered());
         let shift = if pressed { pixel } else { 0.0 };
         let corner = Vec2::new(text.size().x / 2.0, Self::letters(ui).center());
         let at = place.center() - corner + Vec2::splat(shift);
@@ -513,7 +531,7 @@ pub fn show_frame(
 }
 
 /// `edge`: -1 for the left or the top, 1 for the right or the bottom.
-fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
+pub(super) fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
     Some(match edge {
         (-1, -1) => (ResizeDirection::NorthWest, CursorIcon::ResizeNorthWest),
         (0, -1) => (ResizeDirection::North, CursorIcon::ResizeNorth),
