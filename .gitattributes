@@ -1,0 +1,2 @@
+# A copy of a theme is the same file on every system, also when Git changes the ends of lines on Windows.
+src/theme/dark.toml text eol=lf

@@ -126,6 +126,11 @@ impl Machine {
         store.set_epoch_deadline(ticks(Duration::from_secs(1)));
         // Nothing is given to it: one that asks for something does not start.
         let instance = Instance::new(&mut store, module, &[])?;
+        // By convention, libraries prepare their memory there: those of Go do not work without it. It
+        // shares the second above.
+        if let Ok(initialize) = instance.get_typed_func::<(), ()>(&mut store, "_initialize") {
+            initialize.call(&mut store, ())?;
+        }
         Ok(Self {
             store,
             instance,
@@ -253,6 +258,46 @@ mod tests {
         let mut machine = code.start().unwrap();
         assert!(machine.read(LARGEST_ANSWER as u64).is_ok());
         assert!(machine.read(LARGEST_ANSWER as u64 + 1).is_err());
+        let _ = fs::remove_dir_all(&cache);
+    }
+
+    #[test]
+    fn prepares_plugins_that_ask_for_it() {
+        let cache = cache("initialize");
+        let start = |text: &str| {
+            let code = Code::load(text.as_bytes(), &cache, "initialize").unwrap();
+            code.start()
+        };
+        // Each function adds its digit to those of the functions called before.
+        let digit = |digit: u32| {
+            format!(
+                "(global.set $calls (i32.add (i32.mul (global.get $calls) (i32.const 10)) (i32.const {digit})))"
+            )
+        };
+        let mut machine = start(&format!(
+            r#"(module
+                (global $calls (mut i32) (i32.const 0))
+                (func $start {})
+                (start $start)
+                (func (export "_initialize") {})
+                (func (export "calls") (result i32) {} (global.get $calls)))"#,
+            digit(1),
+            digit(2),
+            digit(3)
+        ))
+        .unwrap();
+        assert_eq!(machine.call::<(), i32>("calls", (), SECOND), Ok(123));
+        assert_eq!(machine.call::<(), i32>("calls", (), SECOND), Ok(1233));
+
+        assert!(start(r#"(module (func (export "_initialize") (unreachable)))"#).is_err());
+        let started = std::time::Instant::now();
+        assert!(start(r#"(module (func (export "_initialize") (loop (br 0))))"#).is_err());
+        assert!(started.elapsed() < 3 * SECOND);
+
+        // Something else with the same name is not called.
+        let other = r#"(module (func (export "_initialize") (param i32) (unreachable)))"#;
+        assert!(start(other).is_ok());
+        assert!(start(r#"(module (memory (export "_initialize") 1))"#).is_ok());
         let _ = fs::remove_dir_all(&cache);
     }
 

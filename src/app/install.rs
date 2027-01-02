@@ -77,6 +77,10 @@ impl App {
                 Ok(path) => return self.load_skin(&path),
                 error => return self.report(error.map(drop)),
             },
+            Ok(Content::Theme(name, bytes)) => match self.folders.add_theme(&name, &bytes) {
+                Ok(path) => return self.set_theme(&self.ctx.clone(), Some(&path)),
+                error => return self.report(error.map(drop)),
+            },
             Err(Error::Unknown) => self.i18n.text("link-unknown"),
             Err(Error::Download(update::Error::Status(code))) => {
                 let code = code.to_string();

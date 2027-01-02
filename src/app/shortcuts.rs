@@ -8,7 +8,7 @@ use super::window::{self, Look};
 use crate::shortcuts::keys::{self, Keys};
 use crate::shortcuts::{Answer, DEEDS, Shortcuts};
 
-/// Of the names of what they do, and of their keys.
+/// Of the names of what they do, and of their keys, at least.
 const NAMES: f32 = 150.0;
 const KEYS: f32 = 160.0;
 const ROW: f32 = 20.0;
@@ -53,7 +53,7 @@ impl App {
             commands.push(Command::ToggleShortcuts);
         }
         if !settings.on {
-            return;
+            *choosing = None;
         }
         let answer = self.shortcuts.as_ref().map(Shortcuts::answer);
         let answer = answer.unwrap_or_default();
@@ -72,22 +72,33 @@ impl App {
                 Pressed::Cancel => {}
             }
         }
-        ui.label(text(if wayland {
-            "prefs-shortcuts-wayland"
-        } else {
-            "prefs-shortcuts-help"
-        }));
-        if wayland && look.button(ui, &text("prefs-shortcuts-configure")) {
-            commands.push(Command::ConfigureShortcuts);
-        }
+        ui.add_enabled_ui(settings.on, |ui| {
+            ui.label(text(if wayland {
+                "prefs-shortcuts-wayland"
+            } else {
+                "prefs-shortcuts-help"
+            }));
+            if wayland && look.button(ui, &text("prefs-shortcuts-configure")) {
+                commands.push(Command::ConfigureShortcuts);
+            }
+        });
+        let names = DEEDS.iter().map(|deed| text(&text_of(deed.id)));
+        let names = window::widest(ui, names).max(NAMES);
+        let states = ["prefs-shortcuts-press", "prefs-shortcuts-none"].map(text);
+        let padding = 2.0 * ui.spacing().button_padding.x;
+        let keys_width = (window::widest(ui, states) + padding).max(KEYS);
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            // Inside, for the list to scroll even then.
+            if !settings.on {
+                ui.disable();
+            }
             ui.spacing_mut().item_spacing.y = 3.0;
             for deed in &DEEDS {
                 ui.horizontal(|ui| {
-                    cell(ui, NAMES, &text(&text_of(deed.id)));
+                    cell(ui, names, &text(&text_of(deed.id)));
                     if wayland {
                         let keys = answer.chosen.get(deed.id);
-                        cell(ui, KEYS, keys.map_or("", String::as_str));
+                        cell(ui, keys_width, keys.map_or("", String::as_str));
                         return;
                     }
                     let chosen = *choosing == Some(deed.id);
@@ -98,7 +109,7 @@ impl App {
                         None => text("prefs-shortcuts-none"),
                     };
                     let button = egui::Button::new(name).selected(chosen).truncate();
-                    if ui.add_sized(Vec2::new(KEYS, ROW), button).clicked() {
+                    if ui.add_sized(Vec2::new(keys_width, ROW), button).clicked() {
                         *choosing = (!chosen).then_some(deed.id);
                     }
                     if is_taken(&answer, deed.id) {

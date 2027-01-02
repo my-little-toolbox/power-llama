@@ -14,17 +14,19 @@ use super::window::{self, Look, Outputs, Window, find_outputs, moved};
 use crate::audio::decoders;
 use crate::audio::equalizer::Frequencies;
 use crate::audio::gain::{self, MAX_PREAMP, Settings};
-use crate::config::{Place, TitleScroll};
+use crate::config::{Config, Place, TitleScroll};
 use crate::i18n::{I18n, languages};
 use crate::update::release::is_prerelease;
 use crate::visualizer::{Mode, Options, Speed, Style, Wave};
 
 const SIZE: Vec2 = Vec2::new(580.0, 330.0);
-/// Of the tree.
+/// Of the tree, at least, as the next ones: longer texts make them wider.
 const TREE: f32 = 165.0;
 /// Of the names of the settings.
 const LABELS: f32 = 150.0;
 const CHOICES: f32 = 200.0;
+/// For names that are not ours, such as those of outputs: the list shows them whole.
+const LONG_CHOICES: f32 = 260.0;
 const SLIDER: f32 = 130.0;
 /// In seconds.
 const LONGEST_CROSSFADE: u32 = 12;
@@ -44,12 +46,13 @@ pub enum Page {
     Songs,
     Display,
     Skins,
+    Themes,
     Visualizer,
     Plugins,
 }
 
 /// Each page, how deep it is, and its name.
-const PAGES: [(Page, usize, &str); 14] = [
+const PAGES: [(Page, usize, &str); 15] = [
     (Page::General, 0, "prefs-general"),
     (Page::Taskbar, 1, "prefs-taskbar"),
     (Page::Shortcuts, 1, "prefs-shortcuts"),
@@ -62,12 +65,34 @@ const PAGES: [(Page, usize, &str); 14] = [
     (Page::Songs, 1, "prefs-songs"),
     (Page::Display, 0, "prefs-display"),
     (Page::Skins, 1, "menu-skins"),
+    (Page::Themes, 1, "prefs-themes"),
     (Page::Visualizer, 1, "menu-visualizer"),
     (Page::Plugins, 0, "prefs-plugins"),
 ];
 
 /// Durations of the songs that never end by themselves.
 const SONG_MINUTES: [u32; 6] = [1, 2, 3, 5, 10, 20];
+
+/// Of a theme, shown at once.
+const MOST_PROBLEMS: usize = 5;
+
+/// What the list of the skins shows, or that of the themes. `now` may be out of their folder.
+fn looks(
+    default: String,
+    known: &[(String, PathBuf)],
+    now: Option<&PathBuf>,
+) -> Vec<(Option<PathBuf>, String)> {
+    let mut choices = vec![(None, default)];
+    let known = known.iter().cloned();
+    choices.extend(known.map(|(name, path)| (Some(path), name)));
+    if let Some(path) = now
+        && !choices.iter().any(|(other, _)| other.as_ref() == now)
+    {
+        let name = path.file_stem().unwrap_or(path.as_os_str());
+        choices.push((Some(path.clone()), name.to_string_lossy().into_owned()));
+    }
+    choices
+}
 
 pub struct Preferences {
     window: Window,
@@ -93,6 +118,7 @@ impl Preferences {
 /// What the user may add in folders: read again when the window gets the keyboard.
 struct Lists {
     skins: Vec<(String, PathBuf)>,
+    themes: Vec<(String, PathBuf)>,
     languages: Vec<(String, String)>,
 }
 
@@ -107,7 +133,29 @@ struct Form<'a> {
 impl Form<'_> {
     fn label(&mut self, key: &str) {
         let height = self.ui.spacing().interact_size.y;
-        window::cell(self.ui, LABELS, height, &self.i18n.text(key));
+        let text = self.i18n.text(key);
+        let width = window::widest(self.ui, [&text]);
+        let width = self.column("labels", width.max(LABELS));
+        window::cell(self.ui, width, height, &text);
+    }
+
+    /// The width of a column of all the pages, once it has room for `width`.
+    fn column(&self, name: &str, width: f32) -> f32 {
+        let id = egui::Id::unique(("preferences", name, self.i18n.code()));
+        let before = self.ui.data(|data| data.get_temp(id)).unwrap_or(0.0);
+        if width > before {
+            self.ui.data_mut(|data| data.insert_temp(id, width));
+            // For the lines above.
+            self.ui.ctx().request_repaint_of(egui::ViewportId::ROOT);
+        }
+        width.max(before)
+    }
+
+    /// Of a button that shows each of these choices whole.
+    fn choices_width<T>(&self, choices: &[(T, String)]) -> f32 {
+        let spacing = self.ui.spacing();
+        let around = 2.0 * spacing.button_padding.x + spacing.icon_width + spacing.icon_spacing;
+        window::widest(self.ui, choices.iter().map(|(_, name)| name)) + around
     }
 
     fn check(&mut self, key: &str, mut on: bool, command: Command) {
@@ -140,9 +188,55 @@ impl Form<'_> {
             form.label(key);
             let mut chosen = now.clone();
             let look = form.look;
-            if look.choose(form.ui, key, CHOICES, choices, &mut chosen) {
+            let width = form.choices_width(choices).clamp(CHOICES, LONG_CHOICES);
+            let width = form.column("choices", width);
+            if look.choose(form.ui, key, width, choices, &mut chosen) {
                 form.commands.push(command(chosen));
             }
+        });
+    }
+
+    /// Whether the windows stay together, and how, on the same line.
+    fn together(&mut self, config: &Config) {
+        let key = "menu-together";
+        let spacing = self.ui.spacing();
+        let (height, mark) = (
+            spacing.interact_size.y,
+            spacing.icon_width + spacing.icon_spacing,
+        );
+        let width = window::widest(self.ui, [&self.i18n.text(key)]) + mark;
+        let width = self.column("labels", width.max(LABELS));
+        let choices = [
+            (false, self.i18n.text("prefs-together-stacked")),
+            (true, self.i18n.text("prefs-together-as-is")),
+        ];
+        let choices_width = self.choices_width(&choices).max(CHOICES);
+        let choices_width = self.column("choices", choices_width);
+        self.ui.horizontal(|ui| {
+            let mut form = Form {
+                ui,
+                look: self.look,
+                i18n: self.i18n,
+                commands: self.commands,
+            };
+            let left = egui::Layout::left_to_right(egui::Align::Center);
+            let size = egui::Vec2::new(width, height);
+            form.ui.allocate_ui_with_layout(size, left, |ui| {
+                ui.set_min_width(width);
+                let mut on = config.is_together();
+                if ui.checkbox(&mut on, self.i18n.text(key)).changed() {
+                    form.commands.push(Command::ToggleTogether);
+                }
+            });
+            // Before the windows are together too: they are first put where they will stay. On Wayland, only a single
+            // window keeps them together.
+            form.enabled(!config.system_places, |form| {
+                let mut keep = config.keep_arrangement && !config.system_places;
+                let look = form.look;
+                if look.choose(form.ui, key, choices_width, &choices, &mut keep) {
+                    form.commands.push(Command::SetKeepArrangement(keep));
+                }
+            });
         });
     }
 
@@ -158,6 +252,7 @@ impl Form<'_> {
         let choices: Vec<_> = choices
             .map(|(key, choice)| (choice.clone(), self.i18n.text(key)))
             .collect();
+        self.column("choices", self.choices_width(&choices));
         self.choose(key, &choices, now, command);
     }
 
@@ -193,6 +288,18 @@ impl Form<'_> {
     fn space(&mut self) {
         self.ui.add_space(8.0);
     }
+
+    /// Settings in gray, which cannot be changed, unless they are `on`.
+    fn enabled(&mut self, on: bool, settings: impl FnOnce(&mut Form)) {
+        self.ui.add_enabled_ui(on, |ui| {
+            settings(&mut Form {
+                ui,
+                look: self.look,
+                i18n: self.i18n,
+                commands: self.commands,
+            });
+        });
+    }
 }
 
 impl App {
@@ -205,6 +312,7 @@ impl App {
     fn preference_lists(&self) -> Lists {
         Lists {
             skins: self.folders.installed_skins(),
+            themes: self.folders.installed_themes(),
             languages: self.languages(),
         }
     }
@@ -234,7 +342,7 @@ impl App {
         let frame = ("preferences", title.as_str(), SIZE);
         let mut window = std::mem::take(&mut state.window);
         let mut commands = Vec::new();
-        let open = window::show(ctx, &look, &mut window, frame, |ui| {
+        let open = window::show_whole(ctx, &look, &mut window, frame, |ui| {
             if ui.input(|input| input.events.contains(&Event::WindowFocused(true))) {
                 state.lists = self.preference_lists();
             }
@@ -273,11 +381,12 @@ impl App {
                 }
             }
             let area = ui.available_rect_before_wrap();
-            let tree = Rect::from_min_size(area.min, Vec2::new(TREE, area.height()));
             let name = |row: usize| {
                 let (_, depth, key) = *pages[row];
                 format!("{}{}", "      ".repeat(depth), self.i18n.text(key))
             };
+            let width = look.list_width(ui, (0..pages.len()).map(name)).max(TREE);
+            let tree = Rect::from_min_size(area.min, Vec2::new(width, area.height()));
             let mut tree_ui = ui.new_child(egui::UiBuilder::new().max_rect(tree));
             let reveal = &mut state.reveal;
             let clicked = look.list(&mut tree_ui, tree, pages.len(), row, reveal, name);
@@ -295,27 +404,33 @@ impl App {
             let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
             inside.spacing_mut().item_spacing = Vec2::new(6.0, 7.0);
             inside.spacing_mut().slider_width = SLIDER;
-            if state.page == Page::Shortcuts {
-                let choosing = &mut state.choosing;
-                self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
-                return;
+            match state.page {
+                Page::Shortcuts => {
+                    let choosing = &mut state.choosing;
+                    self.shortcuts_page(&mut inside, &look, choosing, &mut commands);
+                }
+                Page::Effects => {
+                    self.effects_page(&mut inside, &look, &mut state.effects, &mut commands);
+                }
+                Page::Plugins => {
+                    let plugins = &mut state.plugins;
+                    self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
+                }
+                _ => {
+                    let mut form = Form {
+                        ui: &mut inside,
+                        look: &look,
+                        i18n: &self.i18n,
+                        commands: &mut commands,
+                    };
+                    self.preference_page(&state, &mut form);
+                    // The others have a list, which takes the height that is left.
+                    ui.expand_to_include_y(inside.min_rect().bottom());
+                }
             }
-            if state.page == Page::Effects {
-                self.effects_page(&mut inside, &look, &mut state.effects, &mut commands);
-                return;
-            }
-            if state.page == Page::Plugins {
-                let plugins = &mut state.plugins;
-                self.plugins_page(&mut inside, &look, plugins, busy, &mut commands);
-                return;
-            }
-            let mut form = Form {
-                ui: &mut inside,
-                look: &look,
-                i18n: &self.i18n,
-                commands: &mut commands,
-            };
-            self.preference_page(&state, &mut form);
+            // At least the whole window: its size does not go back and forth between the pages.
+            ui.expand_to_include_rect(area);
+            ui.expand_to_include_x(inside.min_rect().right());
         });
         state.window = window;
         self.last_page = state.page;
@@ -380,7 +495,11 @@ impl App {
                     ("prefs-title-scroll-bounce", TitleScroll::Bounce),
                 ];
                 let (now, command) = (&config.title_scroll, Command::SetTitleScroll);
-                form.choose_text("prefs-title-scroll", &scrolls, now, command);
+                // Without an icon, or on Wayland, the window stays in the taskbar whatever its place.
+                let in_taskbar = !self.out_of_taskbar || config.system_places;
+                form.enabled(in_taskbar, |form| {
+                    form.choose_text("prefs-title-scroll", &scrolls, now, command);
+                });
             }
             // Not forms: `shortcuts_page`, `effects_page` and `plugins_page`.
             Page::Shortcuts | Page::Effects | Page::Plugins => {}
@@ -499,10 +618,15 @@ impl App {
                 form.button("prefs-bank-load", Command::Ask(Request::LoadSongList));
             }
             Page::Display => {
-                let command = Command::ToggleDoubleSize;
-                form.check("menu-double-size", config.double_size, command);
-                let command = Command::ToggleAttached;
-                form.check("menu-attached", config.is_attached(), command);
+                let views = [(false, text("first-classic")), (true, text("first-modern"))];
+                form.choose("prefs-view", &views, &config.modern.on, Command::SetModern);
+                form.space();
+                let classic = !config.modern.on;
+                form.enabled(classic, |form| {
+                    let command = Command::ToggleDoubleSize;
+                    form.check("menu-double-size", config.double_size, command);
+                    form.together(config);
+                });
                 let command = Command::ToggleOnTop;
                 form.check("menu-always-on-top", config.always_on_top, command);
                 let command = Command::ToggleTime;
@@ -516,27 +640,50 @@ impl App {
                     sizes.sort_unstable();
                 }
                 let sizes: Vec<_> = sizes.iter().map(|size| (*size, size.to_string())).collect();
-                form.choose("prefs-font-size", &sizes, &now, Command::SetFontSize);
+                form.enabled(classic, |form| {
+                    form.choose("prefs-font-size", &sizes, &now, Command::SetFontSize);
+                });
             }
             Page::Skins => {
-                let mut choices = vec![(None, text("menu-skin-default"))];
-                let known = state.lists.skins.iter().cloned();
-                choices.extend(known.map(|(name, path)| (Some(path), name)));
-                if let Some(path) = &config.skin
-                    && !choices
-                        .iter()
-                        .any(|(other, _)| other.as_ref() == Some(path))
-                {
-                    let name = path.file_stem().unwrap_or(path.as_os_str());
-                    choices.push((Some(path.clone()), name.to_string_lossy().into_owned()));
+                let default = text("menu-skin-default");
+                let choices = looks(default, &state.lists.skins, config.skin.as_ref());
+                if config.modern.on {
+                    form.ui.label(text("prefs-classic-only"));
+                    form.space();
                 }
-                form.choose("prefs-skin", &choices, &config.skin, Command::SetSkin);
-                let command = Command::ToggleRandomSkin;
-                form.check("skins-random-on-play", config.random_skin, command);
+                form.enabled(!config.modern.on, |form| {
+                    form.choose("prefs-skin", &choices, &config.skin, Command::SetSkin);
+                    let command = Command::ToggleRandomSkin;
+                    form.check("skins-random-on-play", config.random_skin, command);
+                    form.space();
+                    form.button("menu-skin-load", Command::Ask(Request::LoadSkin));
+                    form.button("menu-skin-browser", Command::ShowSkins);
+                    form.button("menu-skins-folder", Command::OpenSkinsFolder);
+                });
+            }
+            Page::Themes => {
+                let now = &config.modern.theme;
+                let choices = looks(text("themes-dark"), &state.lists.themes, now.as_ref());
+                form.choose("prefs-theme", &choices, now, Command::SetTheme);
                 form.space();
-                form.button("menu-skin-load", Command::Ask(Request::LoadSkin));
-                form.button("menu-skin-browser", Command::ShowSkins);
-                form.button("menu-skins-folder", Command::OpenSkinsFolder);
+                form.button("menu-theme-load", Command::Ask(Request::LoadTheme));
+                form.button("menu-theme-new", Command::NewTheme);
+                form.button("themes-copy", Command::CopyTheme);
+                form.button("themes-export", Command::Ask(Request::ExportTheme));
+                form.button("menu-themes-folder", Command::OpenThemesFolder);
+                let problems = self.themes.problems();
+                if !problems.is_empty() {
+                    form.space();
+                }
+                for problem in problems.iter().take(MOST_PROBLEMS) {
+                    let line = problem.line.to_string();
+                    let values = [("line", line.as_str()), ("problem", &problem.text)];
+                    let text = self.i18n.format("themes-line", &values);
+                    let width = LABELS + CHOICES;
+                    form.ui.allocate_ui(Vec2::new(width, 0.0), |ui| {
+                        ui.add(egui::Label::new(text).wrap());
+                    });
+                }
             }
             Page::Visualizer => self.visualizer_page(form),
         }
@@ -557,14 +704,19 @@ impl App {
         let command = Command::SetVisualizer;
         form.choose_text("menu-main-window", &large, &config.visualizer, command);
         let command = Command::SetShadeVisualizer;
-        form.choose_text("menu-shade", &modes, &config.shade_visualizer, command);
+        let classic = !config.modern.on;
+        form.enabled(classic, |form| {
+            form.choose_text("menu-shade", &modes, &config.shade_visualizer, command);
+        });
         let styles = [
             ("prefs-bars-normal", Style::Normal),
             ("prefs-bars-fire", Style::Fire),
             ("prefs-bars-line", Style::Line),
         ];
-        form.choose_text("prefs-bars", &styles, &now.style, |style| {
-            set(Options { style, ..now })
+        form.enabled(classic, |form| {
+            form.choose_text("prefs-bars", &styles, &now.style, |style| {
+                set(Options { style, ..now })
+            });
         });
         let speeds = [
             "menu-fall-slowest",
@@ -585,11 +737,15 @@ impl App {
             ("prefs-wave-lines", Wave::Lines),
             ("prefs-wave-solid", Wave::Solid),
         ];
-        form.choose_text("prefs-wave", &waves, &now.wave, |wave| {
-            set(Options { wave, ..now })
+        form.enabled(classic, |form| {
+            form.choose_text("prefs-wave", &waves, &now.wave, |wave| {
+                set(Options { wave, ..now })
+            });
         });
         let (thin, peaks) = (!now.thin, !now.peaks);
-        form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
+        form.enabled(classic, |form| {
+            form.check("menu-bars-thin", now.thin, set(Options { thin, ..now }));
+        });
         form.check("menu-bars-peaks", now.peaks, set(Options { peaks, ..now }));
         if !self.scenes.is_empty() {
             let command = Command::ToggleSceneChanges;

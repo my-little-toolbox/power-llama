@@ -11,7 +11,10 @@ menu-equalizer = Equalizer
 menu-playlist = Playlist
 menu-shade = Windowshade mode
 menu-double-size = Double size
-menu-attached = Attached windows
+menu-classic = Classic view
+menu-modern = Modern view
+menu-small = Small player
+menu-together = Keep windows together
 menu-always-on-top = Always on top
 menu-time-remaining = Show time remaining
 menu-playback = Playback
@@ -35,6 +38,10 @@ menu-skin-load = Load skin...
 menu-skin-browser = Skin browser...
 menu-skin-random = Random skin
 menu-skins-folder = Open the skins folder
+menu-themes = Themes
+menu-theme-load = Load theme...
+menu-theme-new = New theme...
+menu-themes-folder = Open the themes folder
 menu-visualizer = Visualization
 menu-visuals = Visualization window
 menu-scenes = Effects of the window
@@ -84,8 +91,14 @@ prefs-wave = Oscilloscope
 prefs-wave-dots = Dots
 prefs-wave-lines = Lines
 prefs-wave-solid = Solid
+prefs-together-stacked = Stacked
+prefs-together-as-is = As they are
 prefs-font-size = Font of the playlist
+prefs-view = View
 prefs-skin = Skin
+prefs-classic-only = Skins dress the classic view. Choose it on the page Display to change them.
+prefs-themes = Modern themes
+prefs-theme = Theme
 prefs-scenes-auto = Visualizations change by themselves
 prefs-crossfade = Crossfade
 prefs-crossfade-off = Off
@@ -150,7 +163,7 @@ prefs-plugin-about = Version { $version }, { $size }, license { $license }
 prefs-size-kb = { $size } KB
 prefs-size-mb = { $size } MB
 prefs-shortcuts = Global shortcuts
-prefs-shortcuts-on = Keys that work while another program has the focus
+prefs-shortcuts-on = Control playback from other programs
 prefs-shortcuts-help = Click a shortcut, then press its keys. Delete removes them.
 prefs-shortcuts-wayland = This desktop chooses the keys.
 prefs-shortcuts-configure = Choose in the desktop...
@@ -198,9 +211,29 @@ dialog-audio = Audio files and playlists
 dialog-playlists = Playlists
 dialog-html = Web pages
 dialog-skins = Winamp skins
+dialog-themes = Themes
+dialog-pictures = Pictures
 dialog-banks = Sound banks
 dialog-song-list = Lists of durations
 dialog-presets = Equalizer presets
+
+# Modern view
+modern-small = Small player
+modern-large = Large player
+modern-maximize = Maximize
+modern-mute = Mute
+modern-unmute = Unmute
+modern-volume = Volume
+modern-search = Search
+modern-search-clear = Clear the search
+modern-empty = Drop files here
+modern-count = { $count ->
+    [one] { $count } track, { $duration }
+   *[other] { $count } tracks, { $duration }
+}
+modern-on = On
+modern-auto = Automatic
+modern-presets = Presets
 
 # Display of the main window
 display-letter-options = Options menu
@@ -210,6 +243,47 @@ display-letter-info = File info
 display-letter-double-size = Enable double size
 display-letter-normal-size = Disable double size
 display-letter-visualizer = Visualization menu
+display-hint-minimize = Minimize
+display-hint-time-elapsed = Show time elapsed
+display-hint-visualizer = Change the visualization
+display-hint-position = Seek in the track
+display-hint-equalizer-show = Show the equalizer
+display-hint-equalizer-hide = Hide the equalizer
+display-hint-playlist-show = Show the playlist
+display-hint-playlist-hide = Hide the playlist
+display-hint-shuffle-on = Enable shuffle
+display-hint-shuffle-off = Disable shuffle
+display-hint-repeat-on = Enable repeat
+display-hint-repeat-off = Disable repeat
+display-hint-unshade = Leave windowshade mode
+display-hint-equalizer-on = Enable the equalizer
+display-hint-equalizer-off = Disable the equalizer
+display-hint-auto-on = Enable automatic presets
+display-hint-auto-off = Disable automatic presets
+display-hint-presets = Presets menu
+display-hint-all-bands = Set all bands to { $gain } dB
+display-hint-scroll = Scroll the playlist
+display-hint-resize = Resize the playlist
+display-hint-add = Add to the playlist
+display-hint-add-address = Add an address
+display-hint-add-folder = Add a folder
+display-hint-add-files = Add files
+display-hint-remove = Remove from the playlist
+display-hint-remove-others = Other ways to remove
+display-hint-remove-all = Remove everything
+display-hint-remove-selected = Remove the selection
+display-hint-crop = Keep only the selection
+display-hint-select = Select in the playlist
+display-hint-select-invert = Invert the selection
+display-hint-select-none = Select nothing
+display-hint-select-all = Select everything
+display-hint-misc = Sort, info and other actions
+display-hint-sort = Sort menu
+display-hint-others = Other actions
+display-hint-list = Load or save the playlist
+display-hint-list-new = New empty playlist
+display-hint-list-save = Save the playlist
+display-hint-list-load = Load a playlist
 display-volume = Volume: { $percent }%
 display-balance-center = Balance: center
 display-balance-left = Balance: { $percent }% left
@@ -219,6 +293,7 @@ display-equalizer = EQ: { $band } { $gain } dB
 display-preamp = Preamp
 display-all-bands = All bands
 display-skin = Skin: { $name }
+display-theme = Theme: { $name }
 display-plugin = Plugin installed: { $name }
 display-link-downloading = Downloading from { $site }...
 display-link-failed = Nothing was installed from { $site }: { $error }
@@ -237,6 +312,7 @@ display-stop-after = Stop after the current track: { $state }
 display-cannot-play = Cannot play { $file }: { $error }
 display-no-bank = MIDI needs a sound bank: choose a .sf2 file in the menu
 display-cannot-load-skin = Cannot load the skin: { $error }
+display-cannot-load-theme = Cannot load the theme: { $error }
 display-cannot-save = Cannot save: { $error }
 display-bookmarked = Bookmark added: { $name }
 display-bookmarked-before = Already in the bookmarks
@@ -268,6 +344,35 @@ skins-title = Skin browser
 skins-remove = Remove
 skins-remove-sure = Really remove?
 skins-random-on-play = Random skin for each file played
+
+# The question of the first launch. The names are also in the preferences
+
+first-title = Which player do you want?
+first-classic = Classic
+first-classic-about = Three small windows, as in the nineties, with thousands of skins
+first-modern = Modern
+first-modern-about = One large window, easier to read, with covers and themes
+first-later = You can change at any time, in the menu or the preferences
+
+# Themes of the modern view
+
+themes-dark = Dark
+themes-copy = Copy this theme
+# The name of a copy
+themes-copy-name = { $name } (copy)
+themes-export = Export...
+# A mistake in the file of a theme: the text is in English
+themes-line = Line { $line }: { $problem }
+themes-title = New theme
+themes-my-theme = My theme
+themes-name = Name
+themes-picture = Picture
+themes-choose = Choose...
+themes-no-picture = None
+themes-background = Background
+themes-accent = Accent
+themes-create = Create
+themes-cancel = Cancel
 
 # Presets of the equalizer
 presets-title = My presets
@@ -308,7 +413,7 @@ link-text = This does not come from Power Llama, and may contain malicious conte
 link-cancel = Cancel
 link-install = Download and install
 link-status = error { $code }
-link-unknown = this is neither a skin nor a plugin
+link-unknown = this is neither a skin, a theme nor a plugin
 
 # The window that offers the plugin of a file
 
@@ -395,7 +500,6 @@ info-not-valid = The date is like 1999 or 1999-12-31, and the track is a number
 # About and updates
 about-title = About Power Llama
 about-description = The music player you missed.
-about-disclaimer = Not affiliated with Winamp or its owners.
 update-check = Check for updates
 update-checking = Checking for updates...
 update-up-to-date = This is the latest version.

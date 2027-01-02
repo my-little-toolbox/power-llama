@@ -17,6 +17,7 @@ use crate::audio::presets::Preset;
 use crate::render::layout::PLAYLIST_FONT;
 use crate::shortcuts;
 use crate::sources::Choices;
+use crate::theme::package::{self, is_picture, is_theme};
 use crate::visualizer::{self, Mode};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -67,8 +68,10 @@ pub struct Config {
     /// The equalizer and the playlist can stay without the main window.
     pub main_visible: bool,
     pub main_shade: bool,
-    /// The three parts in a single window. `None`: only where programs cannot place their windows.
+    /// The three parts stay together, as `keep_arrangement` says. `None`: only where programs cannot place their windows.
     pub attached: Option<bool>,
+    /// Together, they stay where the user put them, each in its window, instead of one under the other in a single one.
+    pub keep_arrangement: bool,
     /// Of the main window, in points. `None`: in the middle of the screen.
     pub position: Option<[f32; 2]>,
     /// Programs cannot place their windows (Wayland). Not a setting: found at each launch.
@@ -81,6 +84,7 @@ pub struct Config {
     pub replay_gain: gain::Settings,
     pub equalizer: Equalizer,
     pub playlist: Playlist,
+    pub modern: Modern,
     /// Global ones.
     pub shortcuts: shortcuts::Settings,
     /// Last folder of the file dialogs.
@@ -151,6 +155,38 @@ pub struct Playlist {
     pub font_size: u32,
 }
 
+/// The view that takes the place of the three windows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Modern {
+    pub on: bool,
+    /// The user said whether they want it. Until then, the program asks when it starts.
+    pub chosen: bool,
+    /// In points.
+    pub size: [f32; 2],
+    /// `None`: where the main window is.
+    pub position: Option<[f32; 2]>,
+    /// The small player, which has its own place.
+    pub small: bool,
+    pub small_position: Option<[f32; 2]>,
+    /// A .poncho file, a picture or a folder. `None`: that of the program.
+    pub theme: Option<PathBuf>,
+}
+
+impl Default for Modern {
+    fn default() -> Self {
+        Self {
+            on: false,
+            chosen: false,
+            size: [840.0, 560.0],
+            position: None,
+            small: false,
+            small_position: None,
+            theme: None,
+        }
+    }
+}
+
 /// The window of the visualizations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -205,6 +241,7 @@ impl Default for Config {
             main_visible: true,
             main_shade: false,
             attached: None,
+            keep_arrangement: false,
             position: None,
             system_places: false,
             visualizer_options: visualizer::Options::default(),
@@ -213,6 +250,7 @@ impl Default for Config {
             replay_gain: gain::Settings::default(),
             equalizer: Equalizer::default(),
             playlist: Playlist::default(),
+            modern: Modern::default(),
             shortcuts: shortcuts::Settings::default(),
             folder: None,
         }
@@ -298,6 +336,14 @@ impl Config {
         }
         let size = &mut self.visuals.size;
         *size = size.filter(|size| size.iter().all(|side| (100.0..10000.0).contains(side)));
+        if !self
+            .modern
+            .size
+            .iter()
+            .all(|side| (100.0..10000.0).contains(side))
+        {
+            self.modern.size = Modern::default().size;
+        }
         self.playlist.font_size = self.playlist.font_size.clamp(6, 32);
         let preamp = &mut self.replay_gain.preamp;
         *preamp = within(*preamp, -MAX_PREAMP, MAX_PREAMP);
@@ -311,6 +357,8 @@ impl Config {
             &mut self.position,
             &mut self.equalizer.position,
             &mut self.playlist.position,
+            &mut self.modern.position,
+            &mut self.modern.small_position,
         ] {
             *position = position.filter(|at| at.iter().all(|side| side.is_finite()));
         }
@@ -324,8 +372,19 @@ impl Config {
         }
     }
 
-    pub fn is_attached(&self) -> bool {
+    /// The three parts stay together, in one way or the other.
+    pub fn is_together(&self) -> bool {
         self.attached.unwrap_or(self.system_places)
+    }
+
+    /// The three parts are in a single window.
+    pub fn is_attached(&self) -> bool {
+        self.is_together() && !self.moves_together()
+    }
+
+    /// Each part has its window, and moving one moves them all: only where the program can place them.
+    pub fn moves_together(&self) -> bool {
+        self.is_together() && self.keep_arrangement && !self.system_places
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -412,49 +471,109 @@ impl Folders {
         self.data.join("skins")
     }
 
+    pub fn themes(&self) -> PathBuf {
+        self.data.join("themes")
+    }
+
     /// Skins of the user: name and path, sorted.
     pub fn installed_skins(&self) -> Vec<(String, PathBuf)> {
-        let entries = fs::read_dir(self.skins()).into_iter().flatten().flatten();
-        let mut skins: Vec<_> = entries
-            .map(|entry| entry.path())
-            .filter(|path| path.is_dir() || is_skin(path))
-            .filter_map(|path| Some((path.file_stem()?.to_string_lossy().into_owned(), path)))
-            .collect();
-        skins.sort_by_key(|(name, _)| name.to_lowercase());
-        skins
+        listed(&self.skins(), |path| path.is_dir() || is_skin(path))
+    }
+
+    pub fn installed_themes(&self) -> Vec<(String, PathBuf)> {
+        listed(&self.themes(), |path| is_theme(path) || is_picture(path))
     }
 
     /// Copies a skin with the others. One that is already there, or a folder, stays in place.
     pub fn install_skin(&self, path: &Path) -> io::Result<PathBuf> {
-        let folder = self.skins();
-        let Some(name) = path.file_name().filter(|_| path.is_file()) else {
-            return Ok(path.to_owned());
-        };
-        let target = folder.join(name);
-        if !target.exists() {
-            fs::create_dir_all(&folder)?;
-            fs::copy(path, &target)?;
-        } else if fs::read(path)? != fs::read(&target)? {
-            // Another skin with the same name: used from where it is.
-            return Ok(path.to_owned());
-        }
-        Ok(target)
+        install(&self.skins(), path)
+    }
+
+    /// In the same way.
+    pub fn install_theme(&self, path: &Path) -> io::Result<PathBuf> {
+        install(&self.themes(), path)
     }
 
     /// Writes a skin with the others. One that is already there is not written again, and another one with the
     /// same name stays.
     pub fn add_skin(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let folder = self.skins();
-        let mut path = folder.join(format!("{name}.wsz"));
+        add(&self.skins(), name, "wsz", bytes)
+    }
+
+    pub fn add_theme(&self, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+        add(&self.themes(), name, package::EXTENSION, bytes)
+    }
+
+    /// A folder that does not exist yet, for a theme that the user makes.
+    pub fn new_theme(&self, name: &str) -> PathBuf {
+        let name = clean_name(name, "theme");
+        let mut folder = self.themes().join(&name);
         for number in 2.. {
-            match fs::read(&path) {
-                Ok(known) if known == bytes => return Ok(path),
-                Err(e) if e.kind() == io::ErrorKind::NotFound => break,
-                _ => path = folder.join(format!("{name} ({number}).wsz")),
+            if !folder.exists() {
+                break;
             }
+            folder = self.themes().join(format!("{name} ({number})"));
         }
-        write_atomically(&path, bytes)?;
-        Ok(path)
+        folder
+    }
+}
+
+fn listed(folder: &Path, is_one: impl Fn(&Path) -> bool) -> Vec<(String, PathBuf)> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut found: Vec<_> = entries
+        .map(|entry| entry.path())
+        .filter(|path| is_one(path))
+        .filter_map(|path| {
+            let name = if path.is_dir() {
+                path.file_name()?
+            } else {
+                path.file_stem()?
+            };
+            Some((name.to_string_lossy().into_owned(), path))
+        })
+        .collect();
+    found.sort_by_key(|(name, _)| name.to_lowercase());
+    found
+}
+
+fn install(folder: &Path, path: &Path) -> io::Result<PathBuf> {
+    let Some(name) = path.file_name().filter(|_| path.is_file()) else {
+        return Ok(path.to_owned());
+    };
+    let target = folder.join(name);
+    if !target.exists() {
+        fs::create_dir_all(folder)?;
+        fs::copy(path, &target)?;
+    } else if fs::read(path)? != fs::read(&target)? {
+        // Another one with the same name: used from where it is.
+        return Ok(path.to_owned());
+    }
+    Ok(target)
+}
+
+fn add(folder: &Path, name: &str, extension: &str, bytes: &[u8]) -> io::Result<PathBuf> {
+    let mut path = folder.join(format!("{name}.{extension}"));
+    for number in 2.. {
+        match fs::read(&path) {
+            Ok(known) if known == bytes => return Ok(path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => break,
+            _ => path = folder.join(format!("{name} ({number}).{extension}")),
+        }
+    }
+    write_atomically(&path, bytes)?;
+    Ok(path)
+}
+
+/// Of a file, without its extension. `usual`: when nothing is left.
+pub fn clean_name(name: &str, usual: &str) -> String {
+    let is_allowed = |c: &char| !c.is_control() && !r#"/\:*?"<>|"#.contains(*c);
+    let name: String = name.chars().filter(is_allowed).collect();
+    let name = name.trim_matches(['.', ' ']).chars();
+    let name: String = name.take(LONGEST_NAME).collect();
+    if name.is_empty() {
+        usual.to_owned()
+    } else {
+        name.trim_end().to_owned()
     }
 }
 
@@ -463,6 +582,9 @@ impl Default for Folders {
         Self::new()
     }
 }
+
+/// Of the name of a file, in characters.
+pub const LONGEST_NAME: usize = 80;
 
 pub fn is_skin(path: &Path) -> bool {
     path.extension()
@@ -494,6 +616,17 @@ mod tests {
         assert_eq!(add(b"one"), "v1.2 blue.wsz");
         assert_eq!(add(b"two"), "v1.2 blue (2).wsz");
         let _ = fs::remove_dir_all(&data);
+    }
+
+    /// Also someone whose settings are older than the question.
+    #[test]
+    fn a_view_is_asked_until_one_is_chosen() {
+        let read = |text: &str| toml::from_str::<Config>(text).unwrap().modern;
+        assert!(!Config::default().modern.chosen);
+        assert!(!read("volume = 0.5").chosen);
+        assert!(!read("[modern]\non = true").chosen);
+        let chosen = read("[modern]\non = false\nchosen = true");
+        assert!(chosen.chosen && !chosen.on);
     }
 
     #[test]

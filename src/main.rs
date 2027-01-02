@@ -13,8 +13,8 @@ use power_llama::update::install::just_restarted;
 const HELP: &str = "\
 Usage: power-llama [OPTION]... [FILE|ADDRESS]...
 
-Plays audio files, folders, playlists (M3U, PLS) and Internet addresses, or loads a Winamp skin (.wsz).
-A plugin (.llama) is installed, and so is what a power-llama:// link gives.
+Plays audio files, folders, playlists (M3U, PLS) and Internet addresses, or loads a Winamp skin (.wsz)
+or a theme of the modern view (.poncho). A plugin (.llama) is installed, and so is what a power-llama:// link gives.
 When the player is already open, it receives them, and the options too.
 
       --add         Add the files to the playlist, instead of replacing it

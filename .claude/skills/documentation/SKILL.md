@@ -12,6 +12,7 @@ description: How to write and keep right the documentation of Power Llama - READ
 | `AGENTS.md` | who changes the code: what is true everywhere, in few words, as it is always read |
 | `.claude/skills/` | how to do one kind of work, read only then |
 | `docs/` | studies, with their date: they tell why a choice was made, and are not kept up to date |
+| `design/` | mockups and drafts of what is being made: removed, or moved to `docs/`, once it is done |
 | `//!` and `///` | why, in the code |
 
 Say each thing once, and link to it. What is left to do goes in issues, not in files.

@@ -18,8 +18,8 @@ use crate::i18n;
 /// give before: they name the first one that suits them.
 ///
 /// 1: effects of the visualization window. 2: decoders. 3: sources. 4: effects applied to the sound.
-/// 5: files with several songs.
-pub const INTERFACE: u32 = 5;
+/// 5: files with several songs. 6: pictures of the splash screen, and the call of `_initialize`.
+pub const INTERFACE: u32 = 6;
 /// Plugins made for an older one no longer work.
 const OLDEST: u32 = 1;
 
@@ -56,7 +56,8 @@ impl Kind {
             Self::Formats => Some("decoder.wasm"),
             Self::Sources => Some("source.wasm"),
             Self::Effects => Some("effects.wasm"),
-            _ => None,
+            Self::Pictures => Some("pictures.wasm"),
+            Self::Visualizations => None,
         }
     }
 }

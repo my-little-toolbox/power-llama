@@ -15,7 +15,7 @@ use eframe::glow::{self, HasContext};
 use super::command::Command;
 use super::menu::Page;
 use super::window::{self, Window};
-use super::{APP_ID, App, NAME, Panel, surface};
+use super::{APP_ID, App, NAME, Panel};
 use crate::render::main_window::Playback;
 use crate::skin::GenericColors;
 use crate::visuals::effects::{self, Scene};
@@ -250,7 +250,7 @@ impl App {
             renderer: None,
             events: Vec::new(),
             full_screen: false,
-            colors: self.skin.window_colors(),
+            colors: self.window_colors(),
             title: String::new(),
             window: Window::default(),
             size: None,
@@ -417,7 +417,7 @@ impl App {
             let mut stage = lock(&visuals.stage);
             stage.auto = self.config.visuals.auto;
             stage.title = name;
-            stage.colors = self.skin.window_colors();
+            stage.colors = self.window_colors();
             stage.rate = self.metadata.hertz.unwrap_or(44100);
             let playing = self.playback == Playback::Playing;
             let started = playing && !stage.playing;
@@ -427,7 +427,7 @@ impl App {
         let builder = ViewportBuilder::default()
             .with_title(title)
             .with_app_id(APP_ID)
-            .with_window_level(surface::level(&self.config))
+            .with_window_level(self.level())
             .with_decorations(false)
             .with_min_inner_size(window::outer_size(ctx, SMALLEST))
             .with_inner_size(visuals.size);

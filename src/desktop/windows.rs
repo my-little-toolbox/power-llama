@@ -16,12 +16,14 @@ use crate::audio::EXTENSIONS;
 use crate::link;
 use crate::playlist::formats;
 use crate::plugins::{Files, package};
+use crate::theme;
 
 const CLASSES: &str = r"Software\Classes";
 const PROGRAM: &str = r"Software\PowerLlama";
 const FILE: &str = "PowerLlama.File";
 const SKIN: &str = "PowerLlama.Skin";
 const PLUGIN: &str = "PowerLlama.Plugin";
+const THEME: &str = "PowerLlama.Theme";
 /// Windows finds what opens a link in the class that has the name of its scheme.
 const LINK: &str = link::SCHEME;
 
@@ -41,6 +43,7 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
         (FILE, "Audio file or playlist", "-1"),
         (SKIN, "Winamp skin", "-1"),
         (PLUGIN, "Power Llama plugin", "-2"),
+        (THEME, "Power Llama theme", "-3"),
         (LINK, "URL:Power Llama", "-1"),
         (r"Applications\power-llama.exe", "", "-1"),
     ] {
@@ -78,7 +81,11 @@ pub fn register(program: &Path, files: &Files) -> io::Result<()> {
     }
     let files = EXTENSIONS.iter().chain(&formats::EXTENSIONS).copied();
     let files = files.chain(files_added.iter().map(String::as_str));
-    let ours = [("wsz", SKIN), (package::EXTENSION, PLUGIN)];
+    let ours = [
+        ("wsz", SKIN),
+        (package::EXTENSION, PLUGIN),
+        (theme::package::EXTENSION, THEME),
+    ];
     for (extension, class) in files.map(|e| (e, FILE)).chain(ours) {
         let extension = format!(".{extension}");
         let key = format!(r"{CLASSES}\{extension}");

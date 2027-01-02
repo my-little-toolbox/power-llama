@@ -21,7 +21,7 @@ use std::fs::File;
 use std::io::{BufReader, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -29,7 +29,7 @@ use std::time::Duration;
 use rodio::{Decoder, Player, Source};
 
 use crate::playlist::formats::Item;
-use chain::{Chain, LONG_FADE, SHORT_FADE, Shared};
+use chain::{Chain, Control, LONG_FADE, SHORT_FADE, Shared};
 use effects::{Effects, Running};
 use equalizer::Settings;
 use gain::{Gains, Levelled};
@@ -311,8 +311,7 @@ struct Playing {
     sent: Vec<(u64, u64, Option<Duration>)>,
     /// The last number used in `sent` and `preparing`.
     last: u64,
-    /// See `Chain::stopping`.
-    stopping: Arc<AtomicU32>,
+    control: Arc<Control>,
     shared: Arc<Shared>,
     effects: Running,
     /// Of a stream.
@@ -384,12 +383,8 @@ impl Worker {
                     if let Some(opening) = &mut self.opening {
                         opening.paused = paused;
                     }
-                    if let Some(Playing { player, .. }) = &self.current {
-                        if paused {
-                            player.pause();
-                        } else {
-                            player.play();
-                        }
+                    if let Some(playing) = &self.current {
+                        playing.control.paused.store(paused, Relaxed);
                     }
                 }
                 Ok(Command::Stop) => self.stop(),
@@ -400,7 +395,7 @@ impl Worker {
                     }
                     if let Some(playing) = &mut self.current {
                         playing.follow(None);
-                        playing.stopping.store(LONG_FADE, Relaxed);
+                        playing.control.stopping.store(LONG_FADE, Relaxed);
                     }
                 }
                 Ok(Command::Seek(id, position)) => {
@@ -470,10 +465,8 @@ impl Worker {
     fn stop(&mut self) {
         self.opening = None;
         if let Some(playing) = self.current.take() {
-            if !playing.player.is_paused() {
-                playing.stopping.store(SHORT_FADE, Relaxed);
-                playing.player.detach();
-            }
+            playing.control.stopping.store(SHORT_FADE, Relaxed);
+            playing.player.detach();
             self.effects.leave(playing.effects);
         }
     }
@@ -539,11 +532,8 @@ impl Worker {
         let player = Player::connect_new(&self.output.mixer()?);
         let (queue, following, progress) = Queue::new(track);
         let (rack, effects) = self.effects.add_to(queue);
-        let chain = Chain::new(rack, self.shared.clone());
-        let stopping = chain.stopping();
-        if opening.paused {
-            player.pause();
-        }
+        let chain = Chain::new(rack, self.shared.clone(), opening.paused);
+        let control = chain.control();
         player.append(chain);
         if let Some(position) = opening.position {
             self.output.seek(&player, position);
@@ -559,7 +549,7 @@ impl Worker {
             preparing: None,
             sent: Vec::new(),
             last: 0,
-            stopping,
+            control,
             shared: self.shared.clone(),
             effects,
             stream: stream.map(|(status, titles)| Streaming {

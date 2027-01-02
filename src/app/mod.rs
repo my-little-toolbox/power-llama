@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod browser;
+mod choice;
 mod command;
 mod cursors;
 mod dialogs;
@@ -14,6 +15,7 @@ mod input;
 mod install;
 mod menu;
 mod messages;
+mod modern;
 mod offer;
 mod playing;
 mod plugin_page;
@@ -31,6 +33,7 @@ mod sound_effects;
 mod source;
 mod splash;
 mod surface;
+mod themes;
 mod title;
 mod tray;
 mod view;
@@ -82,7 +85,10 @@ pub fn run(request: Request, instance: Instance) -> eframe::Result {
         .with_icon(icon.unwrap_or_default())
         .with_decorations(false)
         .with_transparent(true)
-        .with_resizable(false)
+        // See `modern::fix`: some window managers do not let it change later.
+        .with_resizable(true)
+        .with_min_inner_size(splash::SIZE)
+        .with_max_inner_size(splash::SIZE)
         .with_window_level(surface::level(&config))
         .with_inner_size(splash::SIZE);
     let options = eframe::NativeOptions {
@@ -182,6 +188,10 @@ struct App {
     /// Open menu at the bottom of the playlist.
     playlist_menu: Option<usize>,
     message: Option<(String, Instant)>,
+    modern: modern::Modern,
+    themes: themes::Themes,
+    /// What the mouse is on in the three parts.
+    hover: messages::Hover,
     started: Instant,
     textures: view::Textures,
     cursors: cursors::Cursors,
@@ -197,6 +207,8 @@ struct App {
     drag: Option<snap::Drag>,
     /// Of the main window.
     handles: Option<shape::Handles>,
+    /// What the system was told.
+    main_level: egui::WindowLevel,
     window_title: title::WindowTitle,
 
     menu: Option<Menu>,
@@ -298,6 +310,9 @@ impl App {
             scroll: 0,
             playlist_menu: None,
             message: None,
+            modern: modern::Modern::default(),
+            themes: themes::Themes::new(ctx),
+            hover: messages::Hover::default(),
             started: Instant::now(),
             textures: view::Textures::default(),
             cursors: cursors::Cursors::default(),
@@ -308,6 +323,7 @@ impl App {
             watch: screens::Watch::default(),
             drag: None,
             handles: None,
+            main_level: surface::level(&config),
             window_title: title::WindowTitle::new(),
             menu: None,
             menus_opened: 0,
@@ -345,6 +361,7 @@ impl App {
             unfit_told: false,
             config,
         };
+        app.active = App::first_active(&app.config);
         app.visualizer.mode = app.config.visualizer;
         app.visualizer.shade_mode = app.config.shade_visualizer;
         app.visualizer.options = app.config.visualizer_options;
@@ -363,6 +380,9 @@ impl App {
             && let Err(e) = Skin::load(&path).map(|skin| app.set_skin(skin))
         {
             app.show_skin_error(&e);
+        }
+        if app.config.modern.theme.is_some() {
+            app.wear_chosen();
         }
         app.add(&[app.folders.playlist_file()]);
         // The playlist of the last time is where changes start, also when files take its place.
@@ -406,6 +426,7 @@ impl App {
         if self.plugins.take_changed() {
             self.take_plugins();
         }
+        self.poll_theme();
         self.follow_offer();
         self.tell_unfit();
     }

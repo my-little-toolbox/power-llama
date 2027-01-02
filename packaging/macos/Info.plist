@@ -89,6 +89,18 @@
                 <string>io.github.my-little-toolbox.power-llama.plugin</string>
             </array>
         </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Power Llama theme</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.my-little-toolbox.power-llama.theme</string>
+            </array>
+        </dict>
     </array>
     <key>UTImportedTypeDeclarations</key>
     <array>
@@ -128,6 +140,25 @@
                 <key>public.filename-extension</key>
                 <array>
                     <string>llama</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.my-little-toolbox.power-llama.theme</string>
+            <key>UTTypeDescription</key>
+            <string>Power Llama theme</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+            <key>UTTypeIconFile</key>
+            <string>poncho.icns</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>poncho</string>
                 </array>
             </dict>
         </dict>

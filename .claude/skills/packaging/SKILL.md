@@ -37,14 +37,16 @@ Every package has the texts of what it contains, and the build stops when one is
   `python3 packaging/notices.py --target x86_64-pc-windows-msvc target/notices`. When it complains, take the
   text from the repository of the crate, put it in `packaging/notices/`, and add it to `SUPPLEMENTS`.
 - Libraries of the AppImage: `licences`, in `build.sh`. Its runtime: `licenses/runtime-<version>/`.
-- Anything else (a font, a sound bank, a picture) is not covered: add its license by hand.
+- Anything else (a sound bank, a picture) is not covered: add its license by hand. A font of `assets/fonts` needs its
+  license beside it, `NAME-OFL.txt`, which `notices.py` copies.
 
 ## Types of files
 
 `power-llama.desktop` and `power-llama.xml` on Linux, also read by `src/desktop/linux.rs`;
 `src/desktop/windows.rs`; `Info.plist` for macOS. Each one also has the scheme of the links, `power-llama://`.
 
-The icon of plugins, in all its sizes and formats, is drawn by `assets/plugin.py`: change it there, and run it.
+The icons of plugins and themes, in all their sizes and formats, are drawn by `assets/plugin.py` and `assets/poncho.py`: change
+them there, and run them.
 
 ## Workflows
 

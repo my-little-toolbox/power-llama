@@ -12,8 +12,8 @@ Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=music;mp3;skin;playlist;
 Keywords[fr]=musique;mp3;thème;liste de lecture;
-# Only what it plays without plugins (EXTENSIONS, src/audio/mod.rs), skins and plugins (power-llama.xml): src/desktop/linux.rs
+# Only what it plays without plugins (EXTENSIONS, src/audio/mod.rs), skins, plugins and themes (power-llama.xml): src/desktop/linux.rs
 # adds what plugins play. The last one is for the links of websites: src/link.rs. No folders: it would open them instead of the file manager on desktops without a chosen one.
-MimeType=audio/mpeg;audio/mp2;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;audio/x-opus+ogg;audio/vnd.wave;audio/wav;audio/x-wav;audio/mp4;audio/x-m4a;audio/x-m4b;audio/aac;audio/x-aiff;audio/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;application/x-winamp-skin;application/x-power-llama-plugin;x-scheme-handler/power-llama;
+MimeType=audio/mpeg;audio/mp2;audio/flac;audio/ogg;audio/x-vorbis+ogg;audio/x-flac+ogg;audio/x-opus+ogg;audio/vnd.wave;audio/wav;audio/x-wav;audio/mp4;audio/x-m4a;audio/x-m4b;audio/aac;audio/x-aiff;audio/x-mpegurl;application/vnd.apple.mpegurl;audio/x-scpls;application/x-winamp-skin;application/x-power-llama-plugin;application/x-power-llama-theme;x-scheme-handler/power-llama;
 # Same name as the app_id of the window (src/app/mod.rs).
 StartupWMClass=power-llama

@@ -145,6 +145,8 @@ mod tests {
             (LIST, json!({ "effects": effects }).to_string()),
             ("sun.glsl", "float fade() { return 1.0; }".to_owned()),
             ("llama.png", "a picture".to_owned()),
+            // Of the kind that has no effects.
+            ("pictures.wasm", "(module)".to_owned()),
         ] {
             let options = zip::write::SimpleFileOptions::default();
             zip.start_file(name, options).unwrap();

@@ -263,12 +263,17 @@ impl App {
                     save = look.button(ui, &self.i18n.text("editor-save"));
                     save |= edited && ui.input(|input| input.key_pressed(Key::Enter));
                     let state = match &info.error {
-                        Some(error) => error.clone(),
+                        Some(error) => {
+                            let error = egui::Label::new(error).truncate();
+                            ui.add(error)
+                                .on_hover_text(info.error.as_deref().unwrap_or(""));
+                            return;
+                        }
                         None if info.saving => self.i18n.text("info-saving"),
                         None if edited => self.i18n.text("info-edited"),
                         None => return,
                     };
-                    ui.add(egui::Label::new(state).truncate());
+                    ui.label(state);
                 });
             }
         });

@@ -16,8 +16,9 @@ English, French, German, Spanish, Japanese and Chinese.
 
 ## Status
 
-The main window, the equalizer and the playlist work. What is left to do is in the
-[milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
+The main window, the equalizer and the playlist work, and a modern view, larger, can take their place: the program
+asks once which one you want, and the menu or the page `Display` of the preferences changes it. What is left to do is
+in the [milestones](https://github.com/power-llama/power-llama/milestones). The main limits:
 
 - on Wayland, where a program cannot place its windows, the three are attached in a single one unless
   the menu separates them, and neither snap nor move together;
@@ -54,14 +55,14 @@ candidates are only for those who ask for them in the preferences, or who downlo
 next ones, up to the final version.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
-programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
-other program was chosen.
+programs that open audio files, playlists, skins (`.wsz`), plugins (`.llama`) and themes (`.poncho`): it opens those for
+which no other program was chosen.
 The menu follows it when it is moved, once it is started from its new place. It writes three files in
 `~/.local/share`, to delete with it:
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
-- `mime/packages/power-llama.xml`, the types of skins and plugins
+- `mime/packages/power-llama.xml`, the types of skins, plugins and themes
 
 ### Windows
 
@@ -127,6 +128,16 @@ To make one, start from the bitmaps of the default skin:
 ```bash
 cargo run --example export_skin -- my-skin
 ```
+
+## Themes
+
+The modern view has themes instead of skins: `.poncho` files, or a single picture. Load one from the menu, drop a `.poncho` file
+on the window, or give it on the command line. It is copied to the folder `themes` of the data, and listed in the menu and on
+the page `Modern themes` of the preferences. Those of [power-llama/skins](https://github.com/power-llama/skins) are Light and
+Llamelody.
+
+To make one, `New theme...` asks for two colors or a picture, as does a picture dropped on the modern view, and `Copy this theme`
+writes every setting in a file to change. [How themes are written](docs/themes.md) has the rest.
 
 ## Radios
 
@@ -229,6 +240,9 @@ window or giving it on the command line also installs it. The code of a plugin o
 the others, nor the network. When it finds things on the Internet, the program asks for it, and only the servers that the page
 `Plugins` shows, before it is installed. The program compiles the code once, in the folder `compiled` beside it.
 
+The plugin `Llamas of the splash screen` shows another llama at each start, and special ones on some holidays. To choose, it is
+given the date, the time zone, and the language of the program and of the system, which stay on the computer.
+
 The splash screen updates the plugins that are installed. The player starts after 5 seconds anyway, and takes the new
 versions when they come. A plugin that no longer works with a new version of the program, and has no update yet, is
 turned off, and the player says so. `Update the plugins automatically`, on the page `Plugins`, turns this off, apart
@@ -239,7 +253,7 @@ otherwise, and when the page opens. The requests say nothing about you.
 
 ## Links of websites
 
-A page can have a button that gives a skin or a plugin to the player. The link holds the whole address of the file,
+A page can have a button that gives a skin, a theme or a plugin to the player. The link holds the whole address of the file,
 encoded as in any query:
 
 ```html
@@ -249,8 +263,8 @@ encoded as in any query:
 
 In JavaScript, `"power-llama://install?url=" + encodeURIComponent(address)` makes it. Keep a normal download beside it:
 nothing happens where Power Llama is not installed. The link is the same for everyone. The address must be in `https`,
-also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin or a plugin.
-A skin is shown at once.
+also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin, a theme
+or a plugin. Skins and themes are shown at once.
 
 What comes from the branch `main` or the releases of a repository of
 [power-llama](https://github.com/power-llama) is installed without a question. For the rest, a window shows the site and the
@@ -263,7 +277,7 @@ The AppImage and the `.exe` tell the system about these links when they start: o
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
 | `Z` `X` `C` `V` `B` | previous, play, pause, stop, next | `Ctrl+D` | double size |
-| `L`, `Shift+L` | play files, a folder | `Ctrl+W` | windowshade mode |
+| `L`, `Shift+L` | play files, a folder | `Ctrl+W` | windowshade mode, small player |
 | `←` `→` | 5 seconds back, forward | `Ctrl+T` | elapsed or remaining time |
 | `↑` `↓` | volume (selection in the playlist) | `Ctrl+A` | always on top (select all in the playlist) |
 | `S`, `R` | shuffle, repeat | `Alt+G`, `Alt+E` | equalizer, playlist |

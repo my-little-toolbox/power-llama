@@ -6,12 +6,15 @@ use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
     ViewportCommand, text::LayoutJob, text::TextWrapping,
 };
+use image::RgbaImage;
 
-use super::surface::{self, Surface};
-use super::{App, ICON, NAME, Panel, screens};
+use super::choice::Choice;
+use super::surface;
+use super::{App, ICON, NAME, modern, screens};
 use crate::config::{Config, Folders};
 use crate::i18n::I18n;
 use crate::instance::{Instance, Request};
+use crate::pictures::{self, Moment};
 use crate::plugins::Plugins;
 use crate::plugins::package::Description;
 use crate::translations::Translations;
@@ -28,26 +31,27 @@ const OTHERS_PATIENCE: Duration = Duration::from_secs(5);
 const PICTURE_SIZE: Vec2 = Vec2::new(640.0, 360.0);
 const BAND_HEIGHT: f32 = 28.0;
 pub const SIZE: Vec2 = Vec2::new(PICTURE_SIZE.x, PICTURE_SIZE.y + BAND_HEIGHT);
-pub const ABOUT_SIZE: Vec2 = Vec2::new(320.0, 180.0);
 
-const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
-pub const ABOUT_PICTURE: &[u8] = include_bytes!("../../assets/about.jpg");
+pub const PICTURE: &[u8] = include_bytes!("../../assets/splash.jpg");
 
 /// What the llama says, in English in all languages.
 const MOTTO: &str = "Don't even try to whip my ass!";
 
-const DARK_GRAY: Color32 = Color32::from_rgb(0x26, 0x26, 0x28);
+pub const DARK_GRAY: Color32 = Color32::from_rgb(0x26, 0x26, 0x28);
 /// That of the logo.
-const ORANGE: Color32 = Color32::from_rgb(0xff, 0xb4, 0x32);
+pub const ORANGE: Color32 = Color32::from_rgb(0xff, 0xb4, 0x32);
 
-const WHOLE: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+pub const WHOLE: Rect = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
 
 /// Loads one of the pictures of the program.
 pub fn load(ctx: &egui::Context, name: &str, bytes: &[u8]) -> TextureHandle {
     let picture = image::load_from_memory(bytes).expect("a picture of the program");
-    let picture = picture.into_rgba8();
+    show(ctx, name, &picture.into_rgba8())
+}
+
+pub fn show(ctx: &egui::Context, name: &str, picture: &RgbaImage) -> TextureHandle {
     let size = [picture.width() as usize, picture.height() as usize];
-    let picture = ColorImage::from_rgba_unmultiplied(size, &picture);
+    let picture = ColorImage::from_rgba_unmultiplied(size, picture);
     // The logo is drawn far smaller than it is.
     let options = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
     ctx.load_texture(name, picture, options)
@@ -96,6 +100,15 @@ struct Splash {
     /// State of the update on the screen, and since when. `None`: not drawn yet.
     state: State,
     shown: Option<Instant>,
+    asks: Asks,
+}
+
+/// Which view the player starts with, as long as the user never said it.
+enum Asks {
+    Later,
+    Now(Choice),
+    /// Never, or no longer.
+    Done,
 }
 
 impl Splash {
@@ -196,6 +209,7 @@ impl Program {
         // Everything has the size decided by the skin.
         ctx.options_mut(|options| options.zoom_with_keyboard = false);
         ctx.add_plugin(super::input::ClipboardKeys);
+        super::fonts::prepare(ctx);
         let wake = ctx.clone();
         asked.1.on_request(move || wake.request_repaint());
         let wake = ctx.clone();
@@ -212,19 +226,32 @@ impl Program {
         translations.need(config.language.as_deref(), config.auto_update_translations);
         let wake = ctx.clone();
         let plugins = Plugins::new(folders.plugins(), move || wake.request_repaint());
+        let i18n = I18n::new(config.language.as_deref(), &folders.texts());
+        // Before the updates, which may replace the files.
+        let mut others = plugins.installed();
+        others.retain(|plugin| !config.plugins_off.contains(&plugin.description.id));
+        let picture = match pictures::choose(&others, &Moment::now(i18n.code())) {
+            Some(picture) => show(ctx, "splash", &picture),
+            None => load(ctx, "splash", PICTURE),
+        };
         if config.auto_update_plugins {
             plugins.update(false);
         }
         Self {
             splash: Some(Splash {
-                picture: load(ctx, "splash", PICTURE),
+                picture,
                 logo: load(ctx, "logo", ICON),
-                i18n: I18n::new(config.language.as_deref(), &folders.texts()),
+                i18n,
                 started: Instant::now(),
                 waits_for_others: translations.is_working() || plugins.is_updating(),
                 plugin: None,
                 state: updater.state(),
                 shown: None,
+                asks: if config.modern.chosen {
+                    Asks::Done
+                } else {
+                    Asks::Later
+                },
             }),
             start: Some((folders, config, asked, updater, translations, plugins)),
             app: None,
@@ -242,6 +269,10 @@ impl Program {
         if translations.take_arrived() {
             splash.i18n = I18n::new(config.language.as_deref(), &folders.texts());
         }
+        // An update that is ready meanwhile waits for the next start: nothing disturbs the choice.
+        if matches!(splash.asks, Asks::Now(_)) {
+            return;
+        }
         let Some(shown) = &mut splash.shown else {
             return;
         };
@@ -253,6 +284,10 @@ impl Program {
         let shown = shown.elapsed();
         match splash.next(shown) {
             Next::Wait(_) => {}
+            Next::Play if matches!(splash.asks, Asks::Later) => {
+                splash.asks = Asks::Now(Choice::new(ctx));
+                ctx.request_repaint();
+            }
             Next::Play => self.play(ctx, frame),
             Next::Restart => {
                 let program = updater.program.as_deref();
@@ -267,6 +302,29 @@ impl Program {
         }
     }
 
+    /// Shows the question, and starts the player with the answer.
+    fn ask(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
+        let (Some(splash), Some((folders, config, ..))) = (&mut self.splash, &mut self.start)
+        else {
+            return;
+        };
+        let Asks::Now(choice) = &splash.asks else {
+            return;
+        };
+        let Some(modern) = choice.show(ui, &splash.i18n) else {
+            return;
+        };
+        config.modern.on = modern;
+        config.modern.chosen = true;
+        // At once: the next launch does not ask again, whatever happens to this one.
+        // The player tells when its settings cannot be written.
+        _ = config.save(&folders.config_file());
+        splash.asks = Asks::Done;
+        let ctx = ui.ctx().clone();
+        self.play(&ctx, frame);
+        ctx.request_repaint();
+    }
+
     fn play(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let Some((folders, mut config, asked, updater, translations, plugins)) = self.start.take()
         else {
@@ -276,8 +334,7 @@ impl Program {
         if let Some(at) = surface::first_position(ctx, &mut config, &screens) {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(at));
         }
-        let size = Surface::new(ctx, &config, Panel::Main).size();
-        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+        modern::prepare(ctx, &config);
         // Again: eframe creates the window hidden, and X11 forgets the level of a hidden window.
         ctx.send_viewport_cmd(ViewportCommand::WindowLevel(surface::level(&config)));
         let app = App::new(ctx, folders, config, asked, updater, translations, plugins);
@@ -299,7 +356,11 @@ impl eframe::App for Program {
         if let Some(app) = &mut self.app {
             app.ui(ui, frame);
         } else if let Some(splash) = &mut self.splash {
-            splash.paint(ui);
+            if matches!(splash.asks, Asks::Now(_)) {
+                self.ask(ui, frame);
+            } else {
+                splash.paint(ui);
+            }
         }
     }
 
@@ -320,12 +381,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pictures_have_two_pixels_for_a_point() {
-        for (bytes, size) in [(PICTURE, PICTURE_SIZE), (ABOUT_PICTURE, ABOUT_SIZE)] {
-            let picture = image::load_from_memory(bytes).unwrap();
-            let pixels = Vec2::new(picture.width() as f32, picture.height() as f32);
-            assert_eq!(pixels, size * 2.0);
-        }
+    fn picture_has_two_pixels_for_a_point() {
+        let picture = image::load_from_memory(PICTURE).unwrap();
+        let pixels = Vec2::new(picture.width() as f32, picture.height() as f32);
+        assert_eq!(pixels, PICTURE_SIZE * 2.0);
     }
 
     #[test]

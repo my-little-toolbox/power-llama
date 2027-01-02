@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, FontId, InputState, Key, Modifiers, Pos2,
-    Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions,
-    Vec2, ViewportBuilder, ViewportCommand, ViewportId,
+    Rangef, Rect, ResizeDirection, ScrollArea, Sense, Stroke, StrokeKind, TextureHandle,
+    TextureOptions, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel,
 };
 
 use eframe::emath::GuiRounding as _;
@@ -19,6 +19,8 @@ use crate::skin::GenericColors;
 use crate::skin::sprites::{Sheet, generic as sprites};
 
 const MARGIN: f32 = 10.0;
+/// How many times its usual size a window may take for its texts.
+const MOST: f32 = 2.0;
 const FONT_SIZE: f32 = 12.0;
 /// Height of a line of a list.
 const ROW: f32 = 17.0;
@@ -26,8 +28,12 @@ const ROW: f32 = 17.0;
 const CHOICES_HEIGHT: f32 = 260.0;
 /// Room for the one of a list, which is above its lines.
 const SCROLL_BAR: f32 = 12.0;
+/// Before the texts of a list.
+const LIST_MARGIN: f32 = 5.0;
 /// Around the text of a button.
-const PADDING: f32 = 10.0;
+const PADDING: f32 = 13.0;
+/// Above its capitals, and below the letters that go down.
+const BUTTON_PADDING: f32 = 4.0;
 
 /// What is kept of an open window from one picture to the next.
 #[derive(Default)]
@@ -49,7 +55,11 @@ pub struct Framed {
 #[derive(Clone)]
 pub struct Look {
     pub colors: GenericColors,
-    controls: TextureHandle,
+    /// Of the skin. `None` in the modern view: plain buttons.
+    controls: Option<TextureHandle>,
+    level: WindowLevel,
+    /// Of the preferences, and of what asks something: above all our windows.
+    first: WindowLevel,
 }
 
 /// Rows for the keys Page Up and Page Down.
@@ -78,6 +88,21 @@ pub(super) fn list_keys(input: &mut InputState, selected: usize, count: usize) -
         }
     }
     target
+}
+
+/// Of the widest of these texts, in a label or a cell.
+pub(super) fn widest<T: AsRef<str>>(ui: &egui::Ui, texts: impl IntoIterator<Item = T>) -> f32 {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let widths = texts
+        .into_iter()
+        .map(|text| text_width(ui.ctx(), text.as_ref(), font.clone()));
+    // The cells cut what misses a part of a pixel.
+    widths.fold(0.0, f32::max).ceil() + 1.0
+}
+
+pub(super) fn text_width(ctx: &egui::Context, text: &str, font: FontId) -> f32 {
+    let text = text.to_owned();
+    ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text, font, Color32::WHITE).size().x)
 }
 
 /// Text at the left of a line, as wide as those above and below.
@@ -140,9 +165,22 @@ impl App {
             let image = view::image(skin.sheet(Sheet::GenEx));
             ctx.load_texture("controls", image, TextureOptions::NEAREST)
         });
+        let controls = controls.clone();
+        // Not above the windows of the other programs, unless the user wants it.
+        let focused = ctx.input(|input| {
+            let mut ours = input.raw.viewports.values();
+            ours.any(|window| window.focused == Some(true))
+        });
+        let first = if focused || self.config.always_on_top {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        };
         Look {
-            colors: skin.window_colors(),
-            controls: controls.clone(),
+            colors: self.window_colors(),
+            controls: (!self.config.modern.on).then_some(controls),
+            level: self.level(),
+            first,
         }
     }
 }
@@ -171,15 +209,61 @@ impl Look {
         }
     }
 
+    /// From the top of the capitals to the bottom of letters such as `p`, in a line of a button: the same
+    /// for all of them, which are then aligned.
+    fn letters(ui: &egui::Ui) -> Rangef {
+        let font = FontId::proportional(FONT_SIZE);
+        let text = "Hp".to_owned();
+        let text = ui.painter().layout_no_wrap(text, font, Color32::WHITE);
+        text.mesh_bounds.y_range()
+    }
+
     pub fn button_height(&self, ui: &egui::Ui) -> f32 {
         let pixel = Scale::new(ui.ctx(), false).points();
-        let font = FontId::proportional(FONT_SIZE);
-        let text = ui.fonts_mut(|fonts| fonts.row_height(&font));
-        let lines = (text / pixel).max(sprites::BUTTON.normal.rect.h as f32);
+        let height = Self::letters(ui).span() + 2.0 * BUTTON_PADDING;
+        let lines = (height / pixel).max(sprites::BUTTON.normal.rect.h as f32);
         lines.ceil() * pixel
     }
 
-    /// A button of genex.bmp.
+    fn paint_button(&self, ui: &egui::Ui, place: Rect, pressed: bool, hovered: bool) {
+        let Some(controls) = &self.controls else {
+            let face = if pressed || hovered {
+                self.colors.selected_bg
+            } else {
+                self.colors.item_bg
+            };
+            let edge = Stroke::new(1.0, color(self.colors.divider));
+            ui.painter()
+                .rect(place, 6.0, color(face), edge, StrokeKind::Inside);
+            return;
+        };
+        let pixel = Scale::new(ui.ctx(), false).points();
+        let ends = sprites::BUTTON_END as f32;
+        let from = sprites::BUTTON.get(pressed).rect;
+        let whole = controls.resolution_vec2();
+        // The ends keep their pixels, and the middle is stretched.
+        let parts = |length: i32, from: f32, to: f32| {
+            let (length, end) = (length as f32, ends * pixel);
+            [
+                (0.0, ends, from, from + end),
+                (ends, length - ends, from + end, to - end),
+                (length - ends, length, to - end, to),
+            ]
+        };
+        for (v0, v1, y0, y1) in parts(from.h, place.top(), place.bottom()) {
+            for (u0, u1, x0, x1) in parts(from.w, place.left(), place.right()) {
+                let at = |x: f32, y: f32| {
+                    Pos2::new((from.x as f32 + x) / whole.x, (from.y as f32 + y) / whole.y)
+                };
+                let uv = Rect::from_min_max(at(u0, v0), at(u1, v1));
+                let part = Rect::from_x_y_ranges(x0..=x1, y0..=y1);
+                let painter = ui.painter();
+                painter.image(controls.id(), part, uv, Color32::WHITE);
+            }
+        }
+    }
+
+    /// A button of genex.bmp, or a plain one.
     pub fn button(&self, ui: &mut egui::Ui, text: &str) -> bool {
         let pixel = Scale::new(ui.ctx(), false).points();
         let font = FontId::proportional(FONT_SIZE);
@@ -187,42 +271,16 @@ impl Look {
         let text = ui
             .painter()
             .layout_no_wrap(text.to_owned(), font, text_color);
-        let ends = sprites::BUTTON_END as f32;
         let size = Vec2::new(text.size().x + 2.0 * PADDING, self.button_height(ui));
         let (place, response) = ui.allocate_exact_size(size, Sense::click());
+        // Between two pixels of the screen, a border of a single one may be lost.
+        let place = place.round_to_pixels(ui.ctx().pixels_per_point());
         let pressed = response.is_pointer_button_down_on();
 
-        let from = sprites::BUTTON.get(pressed).rect;
-        let whole = self.controls.resolution_vec2();
-        let end = ends * pixel;
-        let columns = [
-            (0.0, ends, place.left(), place.left() + end),
-            (
-                ends,
-                from.w as f32 - ends,
-                place.left() + end,
-                place.right() - end,
-            ),
-            (
-                from.w as f32 - ends,
-                from.w as f32,
-                place.right() - end,
-                place.right(),
-            ),
-        ];
-        for (u0, u1, x0, x1) in columns {
-            let at = |x: f32, y: i32| {
-                Pos2::new((from.x as f32 + x) / whole.x, (from.y + y) as f32 / whole.y)
-            };
-            let uv = Rect::from_min_max(at(u0, 0), at(u1, from.h));
-            let part = Rect::from_x_y_ranges(x0..=x1, place.y_range());
-            let painter = ui.painter();
-            painter.image(self.controls.id(), part, uv, Color32::WHITE);
-        }
+        self.paint_button(ui, place, pressed, response.hovered());
         let shift = if pressed { pixel } else { 0.0 };
-        let at = Align2::CENTER_CENTER
-            .anchor_size(place.center() + Vec2::splat(shift), text.size())
-            .min;
+        let corner = Vec2::new(text.size().x / 2.0, Self::letters(ui).center());
+        let at = place.center() - corner + Vec2::splat(shift);
         ui.painter().galley(at, text, text_color);
         // Chosen with Tab.
         if response.has_focus() {
@@ -277,6 +335,15 @@ impl Look {
                 }
             });
         *chosen != before
+    }
+
+    /// Of a list that shows these texts whole.
+    pub fn list_width(&self, ui: &egui::Ui, texts: impl IntoIterator<Item = String>) -> f32 {
+        let font = FontId::proportional(FONT_SIZE);
+        let widths = texts
+            .into_iter()
+            .map(|text| text_width(ui.ctx(), &text, font.clone()));
+        (widths.fold(0.0, f32::max) + LIST_MARGIN + SCROLL_BAR + 4.0).ceil()
     }
 
     /// A list of `count` lines, of which only those on the screen are asked for. `reveal` scrolls to
@@ -336,7 +403,7 @@ impl Look {
                         ui.painter().rect_filled(place, CornerRadius::ZERO, fill);
                         text_color = colors.selected_fg;
                     }
-                    let at = Pos2::new(place.left() + 5.0, place.center().y);
+                    let at = Pos2::new(place.left() + LIST_MARGIN, place.center().y);
                     let font = FontId::proportional(FONT_SIZE);
                     let (text, details) = text(row);
                     let text_color = color(text_color);
@@ -360,31 +427,95 @@ impl Look {
     }
 }
 
-/// Shows a window with room for `size` points inside. Returns whether it stays open.
+/// The room that a window needs inside. `now` is what it asked for, `room` what it got, and `used` what
+/// its content took, which is more when a text is longer than expected. What fills the room takes all of
+/// it: the window then stays as it is.
+fn fitted(least: Vec2, now: Vec2, room: Vec2, used: Vec2) -> Vec2 {
+    let fit = |axis: usize| {
+        let (used, room) = (used[axis], room[axis]);
+        if used > room + 0.5 || used < room - 1.0 {
+            // Never without an end, whatever the content does.
+            used.clamp(least[axis], MOST * least[axis])
+        } else {
+            now[axis]
+        }
+    };
+    Vec2::new(fit(0), fit(1))
+}
+
+/// Shows a window with room for `size` points inside, or wider when its texts need it: they are longer in
+/// some languages. Returns whether it stays open.
+///
+/// Its height does not change: a list takes all that is left, and would take what the window gains.
 pub fn show(
     ctx: &egui::Context,
     look: &Look,
     window: &mut Window,
+    frame: (&str, &str, Vec2),
+    add: impl FnMut(&mut egui::Ui),
+) -> bool {
+    show_sized(ctx, look, window, frame, false, add)
+}
+
+/// The same, which also becomes higher, for a content that does not fill the height, and stays above our other
+/// windows.
+pub fn show_whole(
+    ctx: &egui::Context,
+    look: &Look,
+    window: &mut Window,
+    frame: (&str, &str, Vec2),
+    add: impl FnMut(&mut egui::Ui),
+) -> bool {
+    show_sized(ctx, look, window, frame, true, add)
+}
+
+fn show_sized(
+    ctx: &egui::Context,
+    look: &Look,
+    window: &mut Window,
     (id, title, size): (&str, &str, Vec2),
+    grows: bool,
     mut add: impl FnMut(&mut egui::Ui),
 ) -> bool {
+    // Kept once it is closed, to open at the right size. The title changes with the language.
+    let fitting = egui::Id::unique(("window size", id, title));
+    let now = ctx.data(|data| data.get_temp(fitting)).unwrap_or(size);
     let builder = ViewportBuilder::default()
         .with_title(title)
         .with_decorations(false)
         .with_resizable(false)
-        .with_inner_size(outer_size(ctx, size + Vec2::splat(2.0 * MARGIN)));
+        .with_window_level(if grows { look.first } else { look.level })
+        .with_inner_size(outer_size(ctx, now + Vec2::splat(2.0 * MARGIN)));
     ctx.show_viewport_immediate(ViewportId::from_hash_of(id), builder, |ui, _| {
         let frame = show_frame(ui, &look.colors, window, title, false);
-        let inside = egui::UiBuilder::new().max_rect(frame.content.shrink(MARGIN));
-        let mut inside = ui.new_child(inside);
+        let room = frame.content.shrink(MARGIN);
+        let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(room));
         inside.set_clip_rect(frame.content);
         look.apply(inside.visuals_mut());
         add(&mut inside);
+        let mut used = inside.min_rect().max - room.min;
+        let around = ui.max_rect().width() - room.width();
+        used.x = used.x.max(title_room(ui.ctx(), title) - around);
+        if !grows {
+            used.y = room.height();
+        }
+        let fitted = fitted(size, now, room.size(), used);
+        if (fitted - now).abs().max_elem() > 0.1 {
+            ui.data_mut(|data| data.insert_temp(fitting, fitted));
+            ui.ctx().request_repaint_of(ViewportId::ROOT);
+        }
         !frame.closed
             && ui.input(|input| {
                 !input.key_pressed(egui::Key::Escape) && !input.viewport().close_requested()
             })
     })
+}
+
+/// Width of a window that shows its title whole, between two places as wide as that of its button.
+fn title_room(ctx: &egui::Context, title: &str) -> f32 {
+    let button = -generic::close_button(0).x as f32 + 2.0;
+    let text = text_width(ctx, title, FontId::proportional(FONT_SIZE));
+    text.ceil() + 2.0 * button * Scale::new(ctx, false).points()
 }
 
 /// Size in points of a window with room for `inside`, in points too.
@@ -417,7 +548,7 @@ pub fn show_frame(
 }
 
 /// `edge`: -1 for the left or the top, 1 for the right or the bottom.
-fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
+pub(super) fn direction(edge: (i32, i32)) -> Option<(ResizeDirection, CursorIcon)> {
     Some(match edge {
         (-1, -1) => (ResizeDirection::NorthWest, CursorIcon::ResizeNorthWest),
         (0, -1) => (ResizeDirection::North, CursorIcon::ResizeNorth),
@@ -557,6 +688,24 @@ mod tests {
         assert_eq!(moved(Key::PageDown, 1, 30), Some(11));
         assert_eq!(moved(Key::End, 0, 30), Some(29));
         assert_eq!(moved(Key::A, 0, 30), None);
+    }
+
+    #[test]
+    fn windows_follow_their_texts() {
+        let least = Vec2::new(300.0, 100.0);
+        let fit = |now, room, used| fitted(least, now, room, used);
+        // The system gives whole pixels: a little more than asked.
+        let room = Vec2::new(300.4, 100.4);
+        assert_eq!(fit(least, room, room), least);
+        assert_eq!(fit(least, room, Vec2::new(200.0, 50.0)), least);
+        let long = Vec2::new(380.3, 120.0);
+        assert_eq!(fit(least, room, long), long);
+        // Nothing moves once the window has this size, whether its content fills it or not.
+        let room = Vec2::new(381.0, 120.0);
+        assert_eq!(fit(long, room, long), long);
+        assert_eq!(fit(long, room, room), long);
+        assert_eq!(fit(long, room, Vec2::new(200.0, 50.0)), least);
+        assert_eq!(fit(long, room, Vec2::splat(9000.0)), least * MOST);
     }
 
     #[test]

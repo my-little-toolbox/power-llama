@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 
 use rodio::source::SeekError;
@@ -14,11 +14,23 @@ use super::gain;
 /// Samples kept for the visualizer.
 const RING: usize = 4096;
 
-/// Of the fade out when the sound is stopped, in milliseconds.
+/// Of the fade out when the sound is stopped or paused, in milliseconds.
 pub const SHORT_FADE: u32 = 250;
 
 /// When it is asked for.
 pub const LONG_FADE: u32 = 3000;
+
+/// Of the return after a pause: too short to be noticed, without a click.
+const RETURN: u32 = 10;
+
+/// What the engine asks of a sound that plays.
+#[derive(Debug, Default)]
+pub struct Control {
+    /// Once above 0, the sound fades out in this time, then ends: `SHORT_FADE` or `LONG_FADE`.
+    pub stopping: AtomicU32,
+    /// The sound fades out, then waits.
+    pub paused: AtomicBool,
+}
 
 /// Settings read, and samples written, by the audio thread.
 #[derive(Debug)]
@@ -93,14 +105,17 @@ pub struct Chain<S> {
     channel: usize,
     first: f32,
     sum: f32,
-    /// Once above 0, the sound fades out in this time, then ends.
-    stopping: Arc<AtomicU32>,
-    /// From 1 to 0 while it fades out.
+    control: Arc<Control>,
+    /// Of `control`, for the whole frame.
+    stopping: u32,
+    paused: bool,
+    /// From 1 to 0 while it fades out. It stays at 0 during a pause.
     fade: f32,
 }
 
 impl<S: Source> Chain<S> {
-    pub fn new(source: S, shared: Arc<Shared>) -> Self {
+    /// When it starts `paused`, nothing is heard.
+    pub fn new(source: S, shared: Arc<Shared>, paused: bool) -> Self {
         Self {
             source,
             shared,
@@ -110,14 +125,23 @@ impl<S: Source> Chain<S> {
             channel: 0,
             first: 0.0,
             sum: 0.0,
-            stopping: Arc::default(),
-            fade: 1.0,
+            control: Arc::new(Control {
+                paused: AtomicBool::new(paused),
+                ..Control::default()
+            }),
+            stopping: 0,
+            paused,
+            fade: if paused { 0.0 } else { 1.0 },
         }
     }
 
-    /// Set it to `SHORT_FADE` or `LONG_FADE` to fade out and end the sound.
-    pub fn stopping(&self) -> Arc<AtomicU32> {
-        self.stopping.clone()
+    pub fn control(&self) -> Arc<Control> {
+        self.control.clone()
+    }
+
+    /// How much `fade` changes with each frame, to go from one end to the other.
+    fn step(&self, milliseconds: u32) -> f32 {
+        1000.0 / (milliseconds as f32 * self.source.sample_rate().get() as f32)
     }
 
     fn configure(&mut self) {
@@ -140,21 +164,40 @@ impl<S: Source> Iterator for Chain<S> {
     type Item = Sample;
 
     fn next(&mut self) -> Option<Sample> {
-        let stopping = self.stopping.load(Relaxed);
-        if self.channel == 0 && stopping > 0 {
-            let seconds = stopping as f32 / 1000.0;
-            self.fade -= 1.0 / (seconds * self.source.sample_rate().get() as f32);
-            if self.fade <= 0.0 {
-                return None;
-            }
-        }
-        // Before the sample is read: the format may change right after it.
         if self.channel == 0 {
+            self.stopping = self.control.stopping.load(Relaxed);
+            self.paused = self.control.paused.load(Relaxed);
+            if self.stopping > 0 {
+                self.fade -= self.step(self.stopping);
+                if self.fade <= 0.0 {
+                    return None;
+                }
+            } else if self.paused {
+                self.fade = (self.fade - self.step(SHORT_FADE)).max(0.0);
+            } else if self.fade < 1.0 {
+                self.fade = (self.fade + self.step(RETURN)).min(1.0);
+            }
+            // Before the sample is read: the format may change right after it.
             self.channels = usize::from(self.source.channels().get());
             self.configure();
         }
         let channels = self.channels;
-        let sample = self.source.next()?;
+        let waiting = self.paused && self.stopping == 0;
+        let sample = if waiting && self.fade <= 0.0 {
+            None
+        } else {
+            self.source.next()
+        };
+        let sample = match sample {
+            Some(sample) => sample,
+            // Also at the end of the file: the next one must not play during a pause.
+            None if waiting => {
+                self.fade = 0.0;
+                self.channel = (self.channel + 1) % channels;
+                return Some(0.0);
+            }
+            None => return None,
+        };
         let sample = match self.configured {
             Some((_, _, known)) if known == channels => {
                 self.equalizer.process(sample, self.channel)
@@ -174,8 +217,8 @@ impl<S: Source> Iterator for Chain<S> {
         let fade = self.fade * self.fade;
         self.channel += 1;
         if self.channel >= channels {
-            // The next file may already play.
-            if stopping != SHORT_FADE {
+            // The next file may already play, and a pause keeps what is shown.
+            if self.stopping != SHORT_FADE && !self.paused {
                 let sides = match channels {
                     2 => [self.first, sample],
                     _ => [self.sum / channels as f32; 2],
@@ -228,7 +271,7 @@ mod tests {
             SampleRate::new(44100).unwrap(),
             samples,
         );
-        Chain::new(source, shared.clone()).collect()
+        Chain::new(source, shared.clone(), false).collect()
     }
 
     #[test]
@@ -248,16 +291,67 @@ mod tests {
         }
     }
 
-    fn fades_out(fade: u32) {
-        let rate = 1000;
+    /// In stereo, with a frame for each millisecond.
+    fn steady(frames: usize, paused: bool) -> Chain<SamplesBuffer> {
         let source = SamplesBuffer::new(
             ChannelCount::new(2).unwrap(),
-            SampleRate::new(rate).unwrap(),
-            vec![0.5; 8 * rate as usize],
+            SampleRate::new(1000).unwrap(),
+            vec![0.5; 2 * frames],
         );
-        let mut chain = Chain::new(source, Arc::new(Shared::default()));
+        Chain::new(source, Arc::new(Shared::default()), paused)
+    }
+
+    #[test]
+    fn fades_out_when_paused_then_waits() {
+        let mut chain = steady(1000, false);
+        let control = chain.control();
+        assert!(chain.by_ref().take(200).all(|sample| sample == 0.5));
+        control.paused.store(true, Relaxed);
+        let fade: Vec<f32> = chain.by_ref().take(2 * SHORT_FADE as usize).collect();
+        assert!(fade.is_sorted_by(|a, b| a >= b));
+        assert!(fade[0] > 0.49 && fade[fade.len() - 1] < 0.001);
+        assert!(chain.by_ref().take(5000).all(|sample| sample == 0.0));
+        control.paused.store(false, Relaxed);
+        let back: Vec<f32> = chain.collect();
+        // Nothing was read during the pause.
+        let left = 2 * (1000 - 100 - SHORT_FADE as usize);
+        assert!(back.len().abs_diff(left) <= 2, "{}", back.len());
+        assert!(back.is_sorted() && back[2 * RETURN as usize] > 0.49);
+    }
+
+    #[test]
+    fn goes_on_from_a_pause_that_still_fades() {
+        let mut chain = steady(1000, false);
+        let control = chain.control();
+        control.paused.store(true, Relaxed);
+        let last = chain.by_ref().take(100).last().unwrap();
+        control.paused.store(false, Relaxed);
+        let next = chain.next().unwrap();
+        assert!(last > 0.1 && next > last && next < 0.5, "{last}, {next}");
+    }
+
+    #[test]
+    fn does_not_end_during_a_pause() {
+        let mut chain = steady(50, false);
+        let control = chain.control();
+        control.paused.store(true, Relaxed);
+        assert_eq!(chain.by_ref().take(5000).count(), 5000);
+        control.paused.store(false, Relaxed);
+        assert_eq!(chain.next(), None);
+    }
+
+    #[test]
+    fn stops_at_once_when_nothing_is_heard() {
+        let mut chain = steady(1000, true);
+        assert!(chain.by_ref().take(100).all(|sample| sample == 0.0));
+        chain.control().stopping.store(SHORT_FADE, Relaxed);
+        assert_eq!(chain.next(), None);
+    }
+
+    fn fades_out(fade: u32) {
+        let mut chain = steady(4000, false);
         assert!(chain.by_ref().take(100).all(|sample| sample == 0.5));
-        chain.stopping().store(fade, Relaxed);
+        chain.control().stopping.store(fade, Relaxed);
         let end: Vec<f32> = chain.collect();
         let expected = 2.0 * fade as f32;
         assert!((end.len() as f32 - expected).abs() <= 2.0, "{}", end.len());

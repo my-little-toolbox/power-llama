@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Writes the licenses and notices of the Rust code linked to the program (from Wasabi).
+"""Writes the licenses and notices of the Rust code and the fonts of the program (from Wasabi).
 
     packaging/notices.py [--target TRIPLE] FOLDER
 
 Started by the packaging scripts of each system. It writes in FOLDER:
 
 - RustCrates.txt: the crates linked for this target (by default: this machine) and their texts;
-- RustStandardLibrary.html: the notices of the standard library, provided with Rust.
+- RustStandardLibrary.html: the notices of the standard library, provided with Rust;
+- the license of each font of assets/fonts.
 
 It fails when the texts it finds do not cover the license declared by a crate: look for them where
 the crate is developed, then add them to packaging/notices/ and to SUPPLEMENTS.
@@ -265,6 +266,11 @@ def main():
     arguments.folder.mkdir(parents=True, exist_ok=True)
     (arguments.folder / "RustCrates.txt").write_bytes(text.encode("utf-8"))
     (arguments.folder / "RustStandardLibrary.html").write_bytes(standard_library.encode("utf-8"))
+    for font in sorted((ROOT / "assets" / "fonts").glob("*.ttf")):
+        licence = font.with_name(f"{font.stem}-OFL.txt")
+        if not licence.is_file():
+            sys.exit(f"Font without its license: {font}")
+        (arguments.folder / licence.name).write_bytes(licence.read_bytes())
 
 
 if __name__ == "__main__":

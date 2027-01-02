@@ -11,6 +11,7 @@ use crate::audio::stream::is_address;
 use crate::instance::{Action, Request};
 use crate::media::{self, Controls, Now, Order, State, Track};
 use crate::render::main_window::Playback;
+use crate::theme::package::is_theme;
 use crate::{desktop, link};
 
 impl App {
@@ -44,10 +45,8 @@ impl App {
         let paths = self.install_plugins(paths);
         let (skins, music): (Vec<_>, Vec<_>) = paths
             .into_iter()
-            .partition(|path| crate::config::is_skin(path));
-        if let Some(skin) = skins.first() {
-            self.load_skin(skin);
-        }
+            .partition(|path| crate::config::is_skin(path) || is_theme(path));
+        self.take_look(ctx, &skins);
         if !music.is_empty() {
             if request.add {
                 self.add(&music);

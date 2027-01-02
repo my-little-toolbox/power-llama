@@ -32,6 +32,15 @@ impl WindowTitle {
     }
 }
 
+/// The title of the main window. The name of the program only follows when nothing moves: otherwise, it
+/// would be one more thing to wait for.
+fn whole(title: String, scroll: TitleScroll) -> String {
+    match scroll {
+        TitleScroll::Off => format!("{title} - {NAME}"),
+        TitleScroll::Loop | TitleScroll::Bounce => title,
+    }
+}
+
 /// The part of a title to show after some steps. `None`: it does not move.
 fn part(title: &str, scroll: TitleScroll, step: usize) -> Option<String> {
     let length = title.chars().count();
@@ -64,7 +73,9 @@ impl App {
     /// Also while the window is minimized: the taskbar still shows the title.
     pub(super) fn update_window_title(&mut self, ctx: &egui::Context) {
         let whole = match self.playlist.current() {
-            Some(_) if self.playback != Playback::Stopped => format!("{} - {NAME}", self.title()),
+            Some(_) if self.playback != Playback::Stopped => {
+                whole(self.title(), self.config.title_scroll)
+            }
             _ => NAME.to_owned(),
         };
         let title = &mut self.window_title;
@@ -95,6 +106,14 @@ mod tests {
 
     /// 26 characters: two more than there is room for.
     const LONG: &str = "abcdefghijklmnopqrstuvwxyé";
+
+    #[test]
+    fn only_a_title_that_never_moves_has_the_name_of_the_program() {
+        let whole = |scroll| whole("1. Song (3:20)".to_owned(), scroll);
+        assert_eq!(whole(TitleScroll::Off), "1. Song (3:20) - Power Llama");
+        assert_eq!(whole(TitleScroll::Loop), "1. Song (3:20)");
+        assert_eq!(whole(TitleScroll::Bounce), "1. Song (3:20)");
+    }
 
     #[test]
     fn short_titles_and_those_that_are_off_stay_whole() {

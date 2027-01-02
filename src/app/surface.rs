@@ -6,6 +6,7 @@ use eframe::egui::{
     self, Pos2, Rect, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel as Level,
 };
 
+use super::modern;
 use super::pointer;
 use super::screens;
 use super::shape::{self, Handles};
@@ -100,7 +101,7 @@ pub fn playlist_size(config: &Config) -> PlaylistSize {
         .with_font(playlist.font_size)
 }
 
-fn is_visible(config: &Config, panel: Panel) -> bool {
+pub(super) fn is_visible(config: &Config, panel: Panel) -> bool {
     match panel {
         Panel::Main => config.main_visible,
         Panel::Equalizer => config.equalizer.visible,
@@ -108,8 +109,10 @@ fn is_visible(config: &Config, panel: Panel) -> bool {
     }
 }
 
-fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
+pub(super) fn position(config: &mut Config, panel: Panel) -> &mut Option<[f32; 2]> {
     match panel {
+        Panel::Main if config.modern.on && config.modern.small => &mut config.modern.small_position,
+        Panel::Main if config.modern.on => &mut config.modern.position,
         Panel::Main => &mut config.position,
         Panel::Equalizer => &mut config.equalizer.position,
         Panel::Playlist => &mut config.playlist.position,
@@ -177,21 +180,41 @@ impl Surface {
     }
 }
 
+/// Of the main window, in points.
+pub(super) fn main_size(ctx: &egui::Context, config: &Config) -> Vec2 {
+    if config.modern.on && config.modern.small {
+        modern::SMALL
+    } else if config.modern.on {
+        config.modern.size.into()
+    } else {
+        Surface::new(ctx, config, Panel::Main).size()
+    }
+}
+
 /// Where the main window goes when the player takes the place of the splash screen. `None`: the
 /// system decides. The saved places come back on the screens.
 pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]) -> Option<Pos2> {
     // Without it, the system does not let programs know where they are, nor choose.
     let splash = ctx.input(|input| input.viewport().outer_rect)?;
-    if config.position.is_none() {
-        let size = Surface::stacked(ctx, config).size();
-        config.position = Some((splash.center() - size / 2.0).max(Pos2::ZERO).into());
+    let modern = config.modern.on;
+    if position(config, Panel::Main).is_none() {
+        let size = if modern {
+            main_size(ctx, config)
+        } else {
+            Surface::stacked(ctx, config).size()
+        };
+        let at = (splash.center() - size / 2.0).max(Pos2::ZERO);
+        *position(config, Panel::Main) = Some(at.into());
     }
     let unit = pointer::unit(ctx);
     let places = Panel::ALL.map(|panel| {
-        let has_window = panel == Panel::Main || !config.is_attached();
+        let has_window = panel == Panel::Main || !(config.is_attached() || modern);
         let at = position(config, panel).filter(|_| has_window)?;
         let shown = panel == Panel::Main || is_visible(config, panel);
-        let size = Surface::new(ctx, config, panel).size();
+        let size = match panel {
+            Panel::Main => main_size(ctx, config),
+            _ => Surface::new(ctx, config, panel).size(),
+        };
         shown.then(|| Rect::from_min_size(Pos2::from(at) * unit, size * unit))
     });
     let pixel = Scale::new(ctx, config.double_size).points() * unit;
@@ -201,7 +224,7 @@ pub fn first_position(ctx: &egui::Context, config: &mut Config, screens: &[Rect]
             *position(config, panel) = Some((place.min / unit).into());
         }
     }
-    config.position.map(Pos2::from)
+    position(config, Panel::Main).map(Pos2::from)
 }
 
 /// Of all the windows.
@@ -214,13 +237,34 @@ pub fn level(config: &Config) -> Level {
 }
 
 impl App {
+    /// The windows of the player leave the top to the preferences while these are open: no system keeps the
+    /// order of windows that are all on top.
+    pub(super) fn level(&self) -> Level {
+        if self.preferences.is_some() {
+            Level::Normal
+        } else {
+            level(&self.config)
+        }
+    }
+
     pub(super) fn show_windows(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.handles = Handles::of(frame);
         self.update_taskbar(frame);
         self.watch_screens(&ctx, frame);
+        let level = self.level();
+        if std::mem::replace(&mut self.main_level, level) != level {
+            ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
+        }
         let main = &mut self.windows[Panel::Main as usize];
         main.get_or_insert_with(|| State::new(None));
+        if self.config.modern.on {
+            self.windows[Panel::Equalizer as usize] = None;
+            self.windows[Panel::Playlist as usize] = None;
+            self.follow_window(&ctx, Panel::Main);
+            self.show_modern(ui);
+            return;
+        }
         self.show_surface(ui, Panel::Main);
 
         let minimized = self.is_minimized(&ctx);
@@ -257,7 +301,7 @@ impl App {
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false)
-            .with_window_level(level(&self.config))
+            .with_window_level(self.level())
             .with_inner_size(Surface::new(ctx, &self.config, panel).size());
         if let Some(at) = self.windows[panel as usize].as_ref().and_then(|w| w.at) {
             builder = builder.with_position(at);
@@ -299,12 +343,26 @@ impl App {
         Some(self.within_reach(ctx, at, size))
     }
 
-    /// Attached windows separate where they are.
-    pub(super) fn toggle_attached(&mut self) {
-        self.config.attached = Some(!self.config.is_attached());
-        self.config.equalizer.position = None;
-        self.config.playlist.position = None;
-        self.pressed = None;
+    /// Those that are closed follow the others too, to open again at the same place among them. In points.
+    pub(super) fn move_closed_windows(&mut self, by: Vec2) {
+        for panel in Panel::ALL {
+            if self.windows[panel as usize].is_none()
+                && let Some(at) = position(&mut self.config, panel)
+            {
+                *at = (Pos2::from(*at) + by).into();
+            }
+        }
+    }
+
+    /// Windows that leave the single one separate where they are.
+    pub(super) fn change_attachment(&mut self, change: impl FnOnce(&mut Config)) {
+        let before = self.config.is_attached();
+        change(&mut self.config);
+        if self.config.is_attached() != before {
+            self.config.equalizer.position = None;
+            self.config.playlist.position = None;
+            self.pressed = None;
+        }
     }
 
     fn show_surface(&mut self, ui: &mut egui::Ui, window: Panel) {
@@ -325,12 +383,13 @@ impl App {
             return;
         };
         let settling = state.is_settling();
-        let (focused, place, minimized) = ctx.input(|input| {
+        let (focused, place, aside) = ctx.input(|input| {
             let viewport = input.viewport();
             (
                 input.focused,
                 viewport.outer_rect,
-                viewport.minimized == Some(true),
+                // It comes back to its place.
+                viewport.minimized == Some(true) || viewport.maximized == Some(true),
             )
         });
         state.unit = pointer::unit(ctx);
@@ -344,10 +403,10 @@ impl App {
             ctx.request_repaint_after(SETTLING);
             return;
         }
-        if focused && !self.config.is_attached() {
+        if focused && !self.config.is_attached() && !self.config.modern.on {
             self.active = window;
         }
-        if let Some(place) = place.filter(|_| !minimized) {
+        if let Some(place) = place.filter(|_| !aside) {
             *position(&mut self.config, window) = Some(place.min.into());
         }
     }
@@ -482,6 +541,24 @@ mod tests {
         assert!(config.is_attached());
         config.attached = Some(false);
         assert!(!config.is_attached());
+    }
+
+    #[test]
+    fn together_in_a_single_window_or_where_they_are() {
+        let mut config = Config {
+            attached: Some(true),
+            ..Config::default()
+        };
+        let state = |config: &Config| (config.is_attached(), config.moves_together());
+        assert_eq!(state(&config), (true, false));
+        config.keep_arrangement = true;
+        assert_eq!(state(&config), (false, true));
+        // Programs cannot move windows there: a single one is the only way.
+        config.system_places = true;
+        assert_eq!(state(&config), (true, false));
+        config.system_places = false;
+        config.attached = Some(false);
+        assert_eq!(state(&config), (false, false));
     }
 
     #[test]

@@ -77,12 +77,11 @@ impl App {
         let dropped = self.install_plugins(dropped);
         if !dropped.is_empty() {
             let under = self
-                .drop_position(ctx, surface)
+                .drop_position(ctx, surface.window)
                 .or(pointer)
                 .and_then(|pos| surface.locate(pos));
-            let is_skin = |path: &std::path::PathBuf| crate::config::is_skin(path);
-            if let Some(skin) = dropped.iter().find(|path| is_skin(path)) {
-                self.load_skin(skin);
+            if self.take_look(ctx, &dropped) {
+                // Nothing to play.
             } else if let Some((Panel::Playlist, x, y)) = under {
                 let at = match self.widget(Panel::Playlist, x, y) {
                     Widget::Row(row) => Some(self.scroll + row as usize),
@@ -102,8 +101,8 @@ impl App {
 
     /// Where files are dropped: the system does not say it, and egui only knows where the mouse was
     /// before it brought them.
-    fn drop_position(&self, ctx: &egui::Context, surface: &Surface) -> Option<Pos2> {
-        let window = self.windows[surface.window as usize].as_ref()?.place?;
+    pub(super) fn drop_position(&self, ctx: &egui::Context, window: Panel) -> Option<Pos2> {
+        let window = self.windows[window as usize].as_ref()?.place?;
         let (at, _) = Pointer::new(self.handles?.window)?.state()?;
         Some(((at - window.min) / pointer::unit(ctx)).to_pos2())
     }
@@ -182,7 +181,8 @@ impl App {
                     rect.contains(x + rect.x, y + rect.y) && self.widget(panel, x, y) == widget;
                 self.drag(panel, widget, x, y);
                 if moved && matches!(widget, Widget::Row(_)) {
-                    self.drag_lines(ctx, y);
+                    let size = self.playlist_size();
+                    self.drag_lines(ctx, size.row_at(y), size.rows().saturating_sub(1));
                 }
             }
             if widget == Widget::Title && moved && !released {
@@ -193,12 +193,7 @@ impl App {
         }
 
         if released && let Some((panel, widget)) = self.pressed.take() {
-            if let Some(held) = self.held.take()
-                && held.was_selected
-                && !held.moved
-            {
-                self.playlist.click(held.index, false, false);
-            }
+            self.let_go();
             if widget == Widget::Position
                 && let Some(position) = self.seeking.take()
                 && let Some(duration) = self.duration()
@@ -278,20 +273,7 @@ impl App {
     fn press(&mut self, ctx: &egui::Context, panel: Panel, widget: Widget, modifiers: Modifiers) {
         match widget {
             Widget::Row(row) => {
-                let index = self.scroll + row as usize;
-                let id = self.playlist.entries().get(index).map(|entry| entry.id);
-                let is_selected = |app: &Self| id.is_some_and(|id| app.playlist.is_selected(id));
-                let was_selected = is_selected(self) && !modifiers.command && !modifiers.shift;
-                if !was_selected {
-                    self.playlist
-                        .click(index, modifiers.command, modifiers.shift);
-                }
-                self.held = is_selected(self).then(|| Held {
-                    index,
-                    moved: false,
-                    was_selected,
-                    scrolled: Instant::now(),
-                });
+                self.hold(self.scroll + row as usize, modifiers);
             }
             Widget::ScrollUp => self.scroll_by(-1),
             Widget::ScrollDown => self.scroll_by(1),
@@ -376,11 +358,34 @@ impl App {
         }
     }
 
-    /// The selected lines follow the mouse, at this height in the playlist.
-    fn drag_lines(&mut self, ctx: &egui::Context, y: i32) {
-        let size = self.playlist_size();
-        let last_row = size.rows().saturating_sub(1);
-        let row = size.row_at(y);
+    /// The mouse goes down on an entry of the playlist.
+    pub(super) fn hold(&mut self, index: usize, modifiers: Modifiers) {
+        let id = self.playlist.entries().get(index).map(|entry| entry.id);
+        let is_selected = |app: &Self| id.is_some_and(|id| app.playlist.is_selected(id));
+        let was_selected = is_selected(self) && !modifiers.command && !modifiers.shift;
+        if !was_selected {
+            self.playlist
+                .click(index, modifiers.command, modifiers.shift);
+        }
+        self.held = is_selected(self).then(|| Held {
+            index,
+            moved: false,
+            was_selected,
+            scrolled: Instant::now(),
+        });
+    }
+
+    pub(super) fn let_go(&mut self) {
+        if let Some(held) = self.held.take()
+            && held.was_selected
+            && !held.moved
+        {
+            self.playlist.click(held.index, false, false);
+        }
+    }
+
+    /// The selected lines follow the mouse, on this row of the screen.
+    pub(super) fn drag_lines(&mut self, ctx: &egui::Context, row: i32, last_row: usize) {
         let outside = row < 0 || row > last_row as i32;
         if outside && let Some(held) = &mut self.held {
             // The list goes on as long as the mouse stays there.
@@ -463,7 +468,7 @@ impl App {
     }
 
     /// The keyboard shortcuts.
-    fn handle_keys(&mut self, ctx: &egui::Context) {
+    pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         let keys: Vec<(Key, Modifiers)> = ctx.input(|input| {
             let events = input.events.iter();
             events
@@ -573,11 +578,14 @@ impl App {
 
     fn move_selection(&mut self, key: Key, extend: bool) {
         let entries = self.playlist.entries();
-        let Some(last) = entries.len().checked_sub(1) else {
+        let Some(last) = self.line_count().checked_sub(1) else {
             return;
         };
-        let page = self.playlist_size().rows();
-        let is_selected = |index: &usize| self.playlist.is_selected(entries[*index].id);
+        let page = self.row_count();
+        let is_selected = |line: &usize| {
+            let index = self.line(*line);
+            index.is_some_and(|index| self.playlist.is_selected(entries[index].id))
+        };
         let up = matches!(key, Key::ArrowUp | Key::PageUp);
         let from = if up {
             (0..=last).find(is_selected)
@@ -585,13 +593,18 @@ impl App {
             (0..=last).rfind(is_selected)
         };
         let index = match (from, key) {
-            (None, _) => self.playlist.current_index().unwrap_or(0),
+            (None, _) => {
+                let current = self.playlist.current_index();
+                current.and_then(|index| self.line_of(index)).unwrap_or(0)
+            }
             (Some(from), Key::ArrowUp) => from.saturating_sub(1),
             (Some(from), Key::PageUp) => from.saturating_sub(page),
             (Some(from), Key::ArrowDown) => from + 1,
             (Some(from), _) => from + page,
         };
-        let index = index.min(last);
+        let Some(index) = self.line(index.min(last)) else {
+            return;
+        };
         self.playlist.click(index, false, extend);
         self.reveal(index);
     }
@@ -599,11 +612,10 @@ impl App {
     // Lines of the playlist on the screen
 
     pub(super) fn scroll_max(&self) -> usize {
-        let rows = self.playlist_size().rows();
-        self.playlist.entries().len().saturating_sub(rows)
+        self.line_count().saturating_sub(self.row_count())
     }
 
-    fn scroll_by(&mut self, rows: isize) {
+    pub(super) fn scroll_by(&mut self, rows: isize) {
         self.scroll = self
             .scroll
             .saturating_add_signed(rows)
@@ -611,8 +623,10 @@ impl App {
     }
 
     pub(super) fn reveal(&mut self, index: usize) {
-        let rows = self.playlist_size().rows().max(1);
-        self.scroll = self.scroll.clamp((index + 1).saturating_sub(rows), index);
+        let rows = self.row_count().max(1);
+        if let Some(line) = self.line_of(index) {
+            self.scroll = self.scroll.clamp((line + 1).saturating_sub(rows), line);
+        }
     }
 
     /// Its first line, or its last one.

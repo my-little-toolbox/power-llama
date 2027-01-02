@@ -259,6 +259,28 @@ impl Visualizer {
         }
     }
 
+    /// The bars and their peaks, from 0 to 1, for a display that has `count` of them.
+    pub(crate) fn levels(&self, count: usize) -> Vec<(f32, f32)> {
+        let last = self.bars.len().saturating_sub(1);
+        let at = |index: usize| {
+            let place = index as f32 / count.saturating_sub(1).max(1) as f32 * last as f32;
+            let (first, part) = (place as usize, place.fract());
+            let (Some(from), Some(to)) =
+                (self.bars.get(first), self.bars.get((first + 1).min(last)))
+            else {
+                return (0.0, 0.0);
+            };
+            let between = |from: f32, to: f32| (from + (to - from) * part) / LINES;
+            (between(from.height, to.height), between(from.peak, to.peak))
+        };
+        (0..count).map(at).collect()
+    }
+
+    /// About 13 ms of sound, from -1 to 1.
+    pub(crate) fn wave(&self) -> &[f32] {
+        &self.samples[SIZE - 576..]
+    }
+
     pub fn draw(&self, canvas: &mut Canvas, skin: &Skin, place: Rect) {
         self.draw_mode(canvas, skin, place, self.mode);
     }
@@ -353,8 +375,7 @@ impl Visualizer {
 
     fn draw_wave(&self, canvas: &mut Canvas, skin: &Skin, place: Rect) {
         let middle = (place.h - 1) as f32 / 2.0;
-        // About 13 ms across the display.
-        let wave = &self.samples[SIZE - 576..];
+        let wave = self.wave();
         let line = |x: i32| {
             let sample = wave[x as usize * wave.len() / place.w as usize];
             ((1.0 - sample.clamp(-1.0, 1.0)) * middle).round() as i32
@@ -411,6 +432,27 @@ mod tests {
             thin: true,
             ..Options::default()
         }
+    }
+
+    #[test]
+    fn levels_keep_their_shape_with_more_bars() {
+        let visualizer = sine(1000.0);
+        let highest = highest(&visualizer) as f32 / (BARS - 1) as f32;
+        let levels = visualizer.levels(40);
+        assert_eq!(levels.len(), 40);
+        assert!(
+            levels
+                .iter()
+                .all(|(level, peak)| *level <= *peak && *peak <= 1.0)
+        );
+        let bars = levels.iter().enumerate();
+        let loudest = bars.max_by(|a, b| a.1.0.total_cmp(&b.1.0)).unwrap().0;
+        assert!((loudest as f32 / 39.0 - highest).abs() < 0.03, "{loudest}");
+    }
+
+    #[test]
+    fn levels_are_null_before_any_sound() {
+        assert_eq!(Visualizer::default().levels(3), [(0.0, 0.0); 3]);
     }
 
     fn highest(visualizer: &Visualizer) -> usize {

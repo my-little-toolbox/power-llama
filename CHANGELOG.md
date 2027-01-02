@@ -4,6 +4,48 @@ Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.0.0-beta2] - 2027-01-02
+
+- Every button and slide of the main window, the equalizer and the playlist says what it does in the place of the title
+  when the mouse is on it, as the letters on the left did. The title comes back after a click.
+- The plugin `Llamas of the splash screen` shows another llama at each start, at random with that of the program. From
+  December 18 to 31, that of Christmas is always there.
+- The window about the program shows its logo.
+- The buttons of the windows are larger, with the same room above and below their text.
+- The page `Global shortcuts` of the preferences always shows the keys, in gray as long as they are off, and says more
+  clearly what its box does.
+- Plugins can be written in Go without a detour: the player calls the function that prepares their code, `_initialize`.
+- The title in the taskbar, when it scrolls or bounces, is that of the main window, without the name of the program.
+- The movement of the title in the taskbar is in gray in the preferences when the player is only in the notification area.
+- The windows, the columns of the preferences and the menu become wider when their texts are long: none is cut, whatever the
+  language. In French, a button of the skin browser was.
+- Pause fades the sound out in a quarter of a second, as stop does, instead of cutting it.
+- `Attached windows` is now called `Keep windows together`. Beside it, the page `Display` of the preferences chooses how:
+  `Stacked`, one under the other as before, or `As they are`, where you put them, such as the playlist on the side. Then
+  dragging any of them moves them all. On Wayland, they can only be stacked.
+- A modern view, in the menu and in the page `Display` of the preferences: a single window that can be resized, larger and
+  easier to read than the classic ones, with the playlist, a search as one types, and the equalizer. Its texts are in
+  Figtree and its titles in Bricolage Grotesque, unless its theme brings others. Each view keeps its place on the
+  screen. The skins only change the classic ones.
+- The modern view shows the cover of what plays: that of the file, or `cover`, `folder`, `front`, `album` or `albumart` in
+  its folder (`.jpg`, `.jpeg` or `.png`). Llamelody, the mascot, takes its place when there is none.
+- The modern view has a small player: the cover, the title, the position, and the buttons for the song before, pause and the
+  next song. A button, a double click on it, `Ctrl+W` or the menu go from one to the other. It is moved from
+  anywhere, its wheel changes the volume, and it keeps its own place on the screen.
+- The modern view has themes, from a single picture to a file that sets everything: backgrounds, pictures, fonts, buttons, lines,
+  slides, each bar of the spectrum. `New theme...` makes one from two colors or a picture, and shows it at once. `Copy this
+  theme` writes every setting in a file, whose changes are seen as soon as it is saved, and whose mistakes are told with
+  their line. `Export...` makes a `.poncho` file to share: the program opens them, and they have their own icon.
+- The program shows the classic windows and the modern view side by side, and asks which one to start with, until one is
+  chosen. `Classic view` and `Modern view`, in the menu, or `View`, on the page `Display` of the preferences, change it later.
+- The large player has less empty room: in a window of 840 x 560, the playlist shows 11 files instead of 6. The corners of the
+  window are slightly less round.
+- The large player can be made smaller, down to 640 x 420, and starts at 840 x 560. Its edges are easier to catch, above all its
+  corners, and a right click opens the menu anywhere on it, except on a file or on the visualizer.
+- In the modern view, the options that only concern the classic one are gray in the preferences.
+- The preferences, and the windows that ask something, stay above those of the player, also when it is always on top. It is
+  not while the preferences are open.
+
 ## [1.0.0-beta1] - 2026-12-31
 
 - SID files, the music of the Commodore 64, play with a new plugin. Each song of a file has its own line in the playlist,

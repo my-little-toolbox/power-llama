@@ -144,9 +144,15 @@ pub enum Command {
     ToggleEqualizerShade,
     TogglePlaylistShade,
     ToggleDoubleSize,
+    /// A single window of our own, or the three drawn from skins.
+    SetModern(bool),
+    /// The small player of the modern view, or the large one.
+    ToggleSmall,
     ToggleOnTop,
-    /// The three parts in a single window, or not.
-    ToggleAttached,
+    /// The three parts stay together, or not.
+    ToggleTogether,
+    /// Together, they stay where they are, instead of one under the other.
+    SetKeepArrangement(bool),
     Minimize,
     /// In front of the other programs.
     Raise,
@@ -158,6 +164,12 @@ pub enum Command {
     RemoveSkin(PathBuf),
     ShowSkins,
     OpenSkinsFolder,
+    /// Of the modern view. `None`: that of the program.
+    SetTheme(Option<PathBuf>),
+    NewTheme,
+    /// In a folder, with every setting, to change it.
+    CopyTheme,
+    OpenThemesFolder,
     /// `None`: that of the system.
     SetLanguage(Option<String>),
     /// Where the user adds some.
@@ -204,6 +216,14 @@ pub enum Command {
 
 impl App {
     pub(super) fn execute(&mut self, ctx: &egui::Context, command: Command) {
+        let command = if self.config.modern.on {
+            match self.modern_command(command) {
+                Some(command) => command,
+                None => return,
+            }
+        } else {
+            command
+        };
         match command {
             Command::Previous => self.go(Step::Previous),
             Command::Next => self.go(Step::Next),
@@ -299,7 +319,8 @@ impl App {
 
             Command::Ask(request) => {
                 let folder = self.config.folder.as_deref();
-                self.dialogs.ask(request, &self.i18n, folder);
+                let theme = self.theme_file();
+                self.dialogs.ask(request, &self.i18n, folder, &theme);
             }
             Command::OpenAddress => self.open_address(true),
             Command::AddAddress => self.open_address(false),
@@ -385,12 +406,15 @@ impl App {
             Command::ToggleDoubleSize => {
                 self.resize_docked(ctx, |app| app.config.double_size ^= true)
             }
-            Command::ToggleOnTop => {
-                self.config.always_on_top ^= true;
-                let level = super::surface::level(&self.config);
-                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::WindowLevel(level));
+            Command::SetModern(on) => self.set_modern(ctx, on),
+            Command::ToggleSmall => self.toggle_small(ctx),
+            Command::ToggleOnTop => self.config.always_on_top ^= true,
+            Command::ToggleTogether => {
+                self.change_attachment(|config| config.attached = Some(!config.is_together()))
             }
-            Command::ToggleAttached => self.toggle_attached(),
+            Command::SetKeepArrangement(keep) => {
+                self.change_attachment(|config| config.keep_arrangement = keep)
+            }
             Command::Minimize => self.minimize(ctx),
             Command::Raise => self.raise(ctx),
             Command::SetSkin(None) => {
@@ -402,14 +426,11 @@ impl App {
             Command::ToggleRandomSkin => self.config.random_skin ^= true,
             Command::RemoveSkin(path) => self.remove_skin(ctx, &path),
             Command::ShowSkins => self.open_browser(),
-            Command::OpenSkinsFolder => {
-                let folder = self.folders.skins();
-                if let Err(e) = std::fs::create_dir_all(&folder) {
-                    self.report(Err(e));
-                } else {
-                    open(&folder);
-                }
-            }
+            Command::OpenSkinsFolder => self.open_folder(&self.folders.skins()),
+            Command::SetTheme(path) => self.set_theme(ctx, path.as_deref()),
+            Command::NewTheme => self.new_theme(ctx),
+            Command::CopyTheme => self.copy_theme(ctx),
+            Command::OpenThemesFolder => self.open_folder(&self.folders.themes()),
             Command::SetLanguage(code) => {
                 let update = self.config.auto_update_translations;
                 self.translations.need(code.as_deref(), update);
@@ -478,6 +499,16 @@ impl App {
 }
 
 /// Shows a folder or a file with the program that the system chooses.
+impl App {
+    /// One where the user may add files.
+    fn open_folder(&mut self, folder: &std::path::Path) {
+        match std::fs::create_dir_all(folder) {
+            Ok(()) => open(folder),
+            error => self.report(error),
+        }
+    }
+}
+
 pub(super) fn open(path: &std::path::Path) {
     let program = if cfg!(windows) {
         "explorer"

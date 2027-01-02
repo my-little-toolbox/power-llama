@@ -201,12 +201,16 @@ impl App {
         below.min.y = below.max.y - look.button_height(ui) - ui.spacing().interact_size.y - 8.0;
         let above = ui.available_rect_before_wrap().with_max_y(below.min.y);
         let mut foot = ui.new_child(egui::UiBuilder::new().max_rect(below));
+        foot.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         self.update_lines(&mut foot, look, commands);
-        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(above));
-        self.catalog_line(ui, look, known.is_empty(), commands);
+        let mut details = ui.new_child(egui::UiBuilder::new().max_rect(above));
+        self.catalog_line(&mut details, look, known.is_empty(), commands);
         if let Some(plugin) = known.get(row) {
             state.selected.clone_from(&plugin.description.id);
-            self.plugin_details(ui, look, plugin, pressed, commands);
+            self.plugin_details(&mut details, look, plugin, pressed, commands);
+        }
+        for part in [foot, details] {
+            ui.expand_to_include_x(part.min_rect().right());
         }
     }
 
