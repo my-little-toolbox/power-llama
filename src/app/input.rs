@@ -80,9 +80,8 @@ impl App {
                 .drop_position(ctx, surface.window)
                 .or(pointer)
                 .and_then(|pos| surface.locate(pos));
-            let is_skin = |path: &std::path::PathBuf| crate::config::is_skin(path);
-            if let Some(skin) = dropped.iter().find(|path| is_skin(path)) {
-                self.load_skin(skin);
+            if self.take_look(ctx, &dropped) {
+                // Nothing to play.
             } else if let Some((Panel::Playlist, x, y)) = under {
                 let at = match self.widget(Panel::Playlist, x, y) {
                     Widget::Row(row) => Some(self.scroll + row as usize),

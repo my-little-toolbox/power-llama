@@ -135,7 +135,7 @@ def half_more(grid):
     return picture(large).resize((size * 3 // 2,) * 2, Image.Resampling.BOX)
 
 
-def svg(grid):
+def svg(grid, title):
     size = len(grid)
     paths = {}
     for y, line in enumerate(grid):
@@ -149,28 +149,32 @@ def svg(grid):
     lines = [f'<path fill="#{COLORS[char]}" d="{"".join(path)}"/>' for char, path in paths.items()]
     return '\n'.join([
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">',
-        '<title>Power Llama plugin</title>', *lines, '</svg>', '',
+        f'<title>{title}</title>', *lines, '</svg>', '',
     ])
 
 
-def main():
+def save(name, title, tiny, small, normal):
+    """Writes an icon in all its sizes: of 16, 24 and 32 pixels, and larger ones from the last."""
     folder = Path(__file__).resolve().parent
+    large = half_more(normal)
+    (folder / f'{name}.svg').write_text(svg(normal, title))
+    for image in (picture(tiny), picture(small), large):
+        image.save(folder / f'{name}-{image.width}.png', optimize=True)
+    picture(normal, 8).save(folder / f'{name}.png', optimize=True)
+
+    images = [picture(tiny), picture(small), picture(normal), large, picture(normal, 2), picture(normal, 4),
+              picture(normal, 8)]
+    images[-1].save(folder / f'{name}.ico', sizes=[image.size for image in images], append_images=images[:-1])
+    big = [picture(normal, scale) for scale in (1, 2, 4, 8, 16, 32)]
+    big[-1].save(folder / f'{name}.icns', append_images=big[:-1])
+
+
+def main():
     # No room for a page.
     tiny = [list(f'{line}.') for line in SMALL_HEAD]
     small = draw(24, (2, 0, 22, 23), 5, SMALL_HEAD, 4, WEAVE[2:5])
     normal = draw(32, (4, 0, 28, 31), 5, HEAD, 4, WEAVE)
-    large = half_more(normal)
-
-    (folder / 'plugin.svg').write_text(svg(normal))
-    for image in (picture(tiny), picture(small), large):
-        image.save(folder / f'plugin-{image.width}.png', optimize=True)
-    picture(normal, 8).save(folder / 'plugin.png', optimize=True)
-
-    images = [picture(tiny), picture(small), picture(normal), large, picture(normal, 2), picture(normal, 4),
-              picture(normal, 8)]
-    images[-1].save(folder / 'plugin.ico', sizes=[image.size for image in images], append_images=images[:-1])
-    big = [picture(normal, scale) for scale in (1, 2, 4, 8, 16, 32)]
-    big[-1].save(folder / 'plugin.icns', append_images=big[:-1])
+    save('plugin', 'Power Llama plugin', tiny, small, normal)
 
 
 if __name__ == '__main__':

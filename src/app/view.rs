@@ -373,7 +373,7 @@ impl App {
         let size = self.playlist_size();
         let colors = &self.skin.playlist;
         let height = self.config.playlist.font_size as f32 * FONT_HEIGHT;
-        let font = FontId::new(height * scale.0, fonts::family(ui.ctx()));
+        let font = FontId::new(height * scale.0, fonts::family(ui.ctx(), fonts::PLAYLIST));
         let current = self.playlist.current().map(|entry| entry.id);
         // An open menu covers the titles.
         let menu = self.playlist_menu.map(|menu| {

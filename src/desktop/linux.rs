@@ -21,15 +21,15 @@ const VERSION_MARK: &str = "X-AppImage-Version";
 /// Types of files that plugins added to `MimeType`.
 const TYPES_MARK: &str = "X-PowerLlama-Types";
 
-/// The types of skins and plugins, that desktops do not know.
+/// The types of skins, plugins and themes, that desktops do not know.
 const TYPES: &str = "mime/packages/power-llama.xml";
 /// Where the icons go.
 const ICON_THEME: &str = "icons/hicolor";
 
 const TEMPLATE: &str = include_str!("../../packaging/linux/power-llama.desktop");
-/// That of the program, and that of plugins, which has the name of their type (`TYPES`). Its small sizes are drawn
-/// apart, as the pixels of the large one do not fit in them.
-const ICONS: [(&str, &[u8]); 5] = [
+/// That of the program, and those of plugins and themes, which have the names of their types (`TYPES`). Their small
+/// sizes are drawn apart, as the pixels of the large ones do not fit in them.
+const ICONS: [(&str, &[u8]); 9] = [
     (
         "scalable/apps/power-llama.svg",
         include_bytes!("../../assets/power-llama.svg"),
@@ -49,6 +49,22 @@ const ICONS: [(&str, &[u8]); 5] = [
     (
         "48x48/mimetypes/application-x-power-llama-plugin.png",
         include_bytes!("../../assets/plugin-48.png"),
+    ),
+    (
+        "scalable/mimetypes/application-x-power-llama-theme.svg",
+        include_bytes!("../../assets/poncho.svg"),
+    ),
+    (
+        "16x16/mimetypes/application-x-power-llama-theme.png",
+        include_bytes!("../../assets/poncho-16.png"),
+    ),
+    (
+        "24x24/mimetypes/application-x-power-llama-theme.png",
+        include_bytes!("../../assets/poncho-24.png"),
+    ),
+    (
+        "48x48/mimetypes/application-x-power-llama-theme.png",
+        include_bytes!("../../assets/poncho-48.png"),
     ),
 ];
 const TYPES_TEXT: &str = include_str!("../../packaging/linux/power-llama.xml");
@@ -230,6 +246,7 @@ mod tests {
             for ours in [
                 "x-winamp-skin;",
                 "x-power-llama-plugin;",
+                "x-power-llama-theme;",
                 "x-scheme-handler/power-llama;",
             ] {
                 assert!(value(&text, "MimeType").unwrap().contains(ours));

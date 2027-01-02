@@ -273,7 +273,7 @@ mod tests {
                 for word in code.split('"') {
                     let prefixes = [
                         "menu-", "display-", "dialog-", "info-", "update-", "error-", "prefs-",
-                        "sources-", "link-", "modern-",
+                        "sources-", "link-", "modern-", "themes-",
                     ];
                     let is_key = prefixes.iter().any(|p| word.starts_with(p) && word != *p);
                     // Programs of the desktop, not texts.

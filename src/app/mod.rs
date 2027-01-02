@@ -32,6 +32,7 @@ mod sound_effects;
 mod source;
 mod splash;
 mod surface;
+mod themes;
 mod title;
 mod tray;
 mod view;
@@ -187,6 +188,7 @@ struct App {
     playlist_menu: Option<usize>,
     message: Option<(String, Instant)>,
     modern: modern::Modern,
+    themes: themes::Themes,
     /// What the mouse is on in the three parts.
     hover: messages::Hover,
     started: Instant,
@@ -306,6 +308,7 @@ impl App {
             playlist_menu: None,
             message: None,
             modern: modern::Modern::default(),
+            themes: themes::Themes::new(ctx),
             hover: messages::Hover::default(),
             started: Instant::now(),
             textures: view::Textures::default(),
@@ -374,6 +377,9 @@ impl App {
         {
             app.show_skin_error(&e);
         }
+        if app.config.modern.theme.is_some() {
+            app.wear_chosen();
+        }
         app.add(&[app.folders.playlist_file()]);
         // The playlist of the last time is where changes start, also when files take its place.
         app.playlist.forget_changes();
@@ -416,6 +422,7 @@ impl App {
         if self.plugins.take_changed() {
             self.take_plugins();
         }
+        self.poll_theme();
         self.follow_offer();
         self.tell_unfit();
     }

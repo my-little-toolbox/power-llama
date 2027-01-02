@@ -1,17 +1,16 @@
 //! The playlist of the modern view.
 
-use eframe::egui::{
-    self, Align2, FontId, Key, Modifiers, PointerButton, Pos2, Rect, TextEdit, Vec2,
-};
+use eframe::egui::{self, Align2, Key, Modifiers, PointerButton, Pos2, Rect, TextEdit, Vec2};
 
-use super::icons::{self, Icon};
-use super::{Look, MOUSE, Search, button, color, field_id, paint_box, radius, write_line};
+use super::dress::Dress;
+use super::icons::Icon;
+use super::{Look, MOUSE, Search, button, color, field_id, radius, write_line};
 use crate::app::command::Command;
 use crate::app::menu::Page;
 use crate::app::{App, Panel};
 use crate::playlist::search::Index;
 use crate::render::duration_text;
-use crate::theme::{State, Theme};
+use crate::theme::{Fill, NONE, State};
 
 const HEADER: f32 = 58.0;
 const ROW: f32 = 44.0;
@@ -107,7 +106,7 @@ impl App {
     pub(super) fn show_list(
         &mut self,
         ui: &mut egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         panel: Rect,
         commands: &mut Vec<Command>,
     ) {
@@ -123,7 +122,7 @@ impl App {
         self.hold_lines(ui, room, commands);
         self.paint_lines(ui, theme, room);
         if self.playlist.entries().is_empty() {
-            let font = FontId::proportional(16.0);
+            let font = theme.font(ui, 16.0);
             let ink = color(theme.playlist.details);
             let text = self.i18n.text("modern-empty");
             ui.painter()
@@ -134,7 +133,7 @@ impl App {
     fn show_header(
         &mut self,
         ui: &mut egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         panel: Rect,
         commands: &mut Vec<Command>,
     ) {
@@ -156,7 +155,7 @@ impl App {
         );
         self.show_search_field(ui, theme, field, commands);
 
-        let font = FontId::proportional(18.0);
+        let font = theme.title_font(ui, 18.0);
         let at = Pos2::new(panel.left() + 24.0, middle);
         let title = self.i18n.text("menu-playlist");
         let painter = ui.painter();
@@ -174,23 +173,23 @@ impl App {
         );
         let room = room.with_max_y(middle + 19.0).with_min_y(middle - 17.0);
         if room.width() > 40.0 {
-            write_line(ui, room, &details, 14.0, look.details);
+            write_line(ui, room, &details, theme.font(ui, 14.0), look.details);
         }
     }
 
     fn show_search_field(
         &mut self,
         ui: &mut egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         place: Rect,
         commands: &mut Vec<Command>,
     ) {
         let look = &theme.search;
-        paint_box(ui, place, &look.frame);
+        theme.frame(ui.painter(), place, &look.frame);
         let ink = color(look.text);
         let sign = Pos2::new(place.left() + 21.0, place.center().y);
         let sign = Rect::from_center_size(sign, Vec2::splat(18.0));
-        icons::paint(ui.painter(), sign, Icon::Search, ink);
+        theme.icon(ui.painter(), sign, Icon::Search, ink);
 
         let clear = Rect::from_center_size(
             Pos2::new(place.right() - 18.0, place.center().y),
@@ -215,7 +214,7 @@ impl App {
         }
         let hint = self.i18n.text("modern-search");
         let hint = egui::RichText::new(hint)
-            .size(14.0)
+            .font(theme.font(ui, 14.0))
             .color(color(theme.playlist.details));
         let (enter, escape) = if self.modern.search.active {
             ui.input_mut(|input| {
@@ -229,10 +228,11 @@ impl App {
             Pos2::new(sign.right() + 8.0, place.center().y - 9.0),
             Pos2::new(clear.left() - 2.0, place.center().y + 9.0),
         );
+        let font = theme.font(ui, 14.0);
         let search = &mut self.modern.search;
         let field = TextEdit::singleline(&mut search.text)
             .id(field_id())
-            .font(FontId::proportional(14.0))
+            .font(font)
             .text_color(ink)
             .hint_text(hint)
             .frame(egui::Frame::NONE)
@@ -257,7 +257,7 @@ impl App {
         }
     }
 
-    fn show_scroll_bar(&mut self, ui: &egui::Ui, theme: &Theme, lines: Rect) {
+    fn show_scroll_bar(&mut self, ui: &egui::Ui, theme: &Dress, lines: Rect) {
         let max = self.scroll_max();
         if max == 0 {
             return;
@@ -278,10 +278,12 @@ impl App {
         let top = bar.top() + travel * self.scroll as f32 / max as f32;
         let handle = Rect::from_min_size(Pos2::new(bar.left(), top), Vec2::new(look.width, height));
         let lit = response.hovered() || response.dragged();
-        let ink = if lit { look.hovered } else { look.handle };
+        let fill = if lit { &look.hovered } else { &look.handle };
         let painter = ui.painter();
-        painter.rect_filled(bar, radius(look.rounding), color(look.background));
-        painter.rect_filled(handle, radius(look.rounding), color(ink));
+        let corner = radius(look.rounding);
+        theme.fill(painter, bar, corner, &look.background);
+        theme.border(painter, bar, corner, look.border);
+        theme.fill(painter, handle, corner, fill);
     }
 
     /// The mouse on the lines: it selects, moves and plays them.
@@ -343,7 +345,7 @@ impl App {
         }
     }
 
-    fn paint_lines(&self, ui: &egui::Ui, theme: &Theme, room: Rect) {
+    fn paint_lines(&self, ui: &egui::Ui, theme: &Dress, room: Rect) {
         let look = &theme.playlist;
         let entries = self.playlist.entries();
         let current = self.playlist.current_index();
@@ -359,25 +361,25 @@ impl App {
             let place = Rect::from_x_y_ranges(room.x_range(), top..=top + ROW - 2.0);
             let usual = State {
                 background: if line % 2 == 1 {
-                    look.odd
+                    look.odd.clone()
                 } else {
-                    crate::theme::NONE
+                    Fill::Plain(NONE)
                 },
                 color: look.text,
             };
             let is_current = current == Some(index);
             let state = if is_current {
-                look.playing
+                &look.playing
             } else if self.playlist.is_selected(entry.id) {
-                look.selected
+                &look.selected
             } else if pointer.is_some_and(|pos| place.contains(pos)) {
-                look.hovered
+                &look.hovered
             } else {
-                usual
+                &usual
             };
             let painter = ui.painter();
             let corner = radius(look.line_rounding);
-            painter.rect_filled(place, corner, color(state.background));
+            theme.fill(painter, place, corner, &state.background);
             if is_current && self.playlist.is_selected(entry.id) {
                 let stroke = egui::Stroke::new(1.0, color(look.details));
                 painter.rect_stroke(place, corner, stroke, egui::StrokeKind::Inside);
@@ -388,11 +390,11 @@ impl App {
                 look.details
             };
             let middle = place.center().y;
-            let font = FontId::proportional(14.0);
+            let font = theme.font(ui, 14.0);
             let number = Pos2::new(place.left() + 28.0, middle);
             if is_current {
                 let sign = Rect::from_center_size(number, Vec2::splat(18.0));
-                icons::paint(painter, sign, Icon::Volume, color(details));
+                theme.icon(painter, sign, Icon::Volume, color(details));
             } else {
                 let text = (index + 1).to_string();
                 let align = Align2::CENTER_CENTER;
@@ -417,7 +419,8 @@ impl App {
                 Pos2::new(place.left() + 52.0, place.top()),
                 Pos2::new(right, place.bottom()),
             );
-            write_line(ui, text, &self.playlist.title(entry), 15.0, state.color);
+            let title = self.playlist.title(entry);
+            write_line(ui, text, &title, theme.font(ui, 15.0), state.color);
         }
     }
 }

@@ -29,6 +29,10 @@ Versions follow [Semantic Versioning](https://semver.org).
 - The modern view has a small player: the cover, the title, the position, and the buttons for the song before, pause and the
   next song. A button, a double click on it, `Ctrl+W` or the menu go from one to the other. It is moved from
   anywhere, its wheel changes the volume, and it keeps its own place on the screen.
+- The modern view has themes, from a single picture to a file that sets everything: backgrounds, pictures, fonts, buttons, lines,
+  slides, each bar of the spectrum. `New theme...` makes one from two colors or a picture, and shows it at once. `Copy this
+  theme` writes every setting in a file, whose changes are seen as soon as it is saved, and whose mistakes are told with
+  their line. `Export...` makes a `.poncho` file to share: the program opens them, and they have their own icon.
 
 ## [1.0.0-beta1] - 2026-12-31
 

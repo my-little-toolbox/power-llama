@@ -1,42 +1,39 @@
 //! The equalizer of the modern view, in the place of the playlist.
 
-use eframe::egui::{self, Align2, FontId, Pos2, Rect, Role, Sense, Vec2, WidgetInfo};
+use eframe::egui::{self, Align2, Pos2, Rect, Role, Sense, Vec2, WidgetInfo};
 
+use super::dress::Dress;
 use super::{color, focus, radius, slide};
 use crate::app::App;
 use crate::app::command::Command;
 use crate::app::menu::Page;
 use crate::audio::equalizer::MAX_GAIN;
-use crate::theme::{State, Theme};
 
 const HEADER: f32 = 58.0;
 /// Below and above the slides, for the frequencies and the gains.
 const LABELS: f32 = 30.0;
 
 /// A button with a text, lit when it is on. Returns whether it was clicked, and its left edge.
-fn chip(ui: &egui::Ui, theme: &Theme, right: Pos2, label: &str, on: bool) -> (bool, f32) {
-    let font = FontId::proportional(14.0);
-    let lit = State {
-        background: theme.main_button.frame.background,
-        color: theme.main_button.color,
+fn chip(ui: &egui::Ui, theme: &Dress, right: Pos2, label: &str, on: bool) -> (bool, f32) {
+    let font = theme.font(ui, 14.0);
+    let (background, ink) = if on {
+        ("accent", "on_accent")
+    } else {
+        ("field", "text")
     };
-    let usual = State {
-        background: theme.search.frame.background,
-        color: theme.search.text,
-    };
-    let state = if on { lit } else { usual };
+    let (background, ink) = (theme.colors[background], theme.colors[ink]);
     let text = ui
         .painter()
-        .layout_no_wrap(label.to_owned(), font, color(state.color));
+        .layout_no_wrap(label.to_owned(), font, color(ink));
     let size = Vec2::new(text.size().x + 28.0, 32.0);
     let place = Align2::RIGHT_CENTER.anchor_size(right, size);
     let response = ui.interact(place, ui.scope_id().with(label), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
     ui.painter()
-        .rect_filled(place, radius(16.0), color(state.background));
+        .rect_filled(place, radius(16.0), color(background));
     let at = place.center() - text.size() / 2.0;
-    ui.painter().galley(at, text, color(state.color));
-    let edge = if on { lit.color } else { theme.button.on };
+    ui.painter().galley(at, text, color(ink));
+    let edge = if on { ink } else { theme.button.on };
     focus(ui, &response, 16.0, edge);
     (response.clicked(), place.left())
 }
@@ -53,7 +50,7 @@ impl App {
     pub(super) fn show_equalizer(
         &mut self,
         ui: &egui::Ui,
-        theme: &Theme,
+        theme: &Dress,
         panel: Rect,
         commands: &mut Vec<Command>,
     ) {
@@ -64,7 +61,7 @@ impl App {
             Pos2::new(panel.left() + 24.0, middle),
             Align2::LEFT_CENTER,
             title,
-            FontId::proportional(18.0),
+            theme.title_font(ui, 18.0),
             color(look.title),
         );
         let now = &self.config.equalizer;
@@ -102,7 +99,7 @@ impl App {
                 0 => self.config.equalizer.preamp,
                 band => self.config.equalizer.bands[band - 1],
             };
-            let font = FontId::proportional(13.0);
+            let font = theme.font(ui, 13.0);
             let painter = ui.painter();
             let ink = color(look.details);
             let above = Pos2::new(x, room.top() - 16.0);
@@ -116,7 +113,8 @@ impl App {
                 Vec2::new(step.min(36.0), room.height()),
             );
             let at = (gain + MAX_GAIN) / (2.0 * MAX_GAIN);
-            let (moved, response) = slide(ui, place, &theme.equalizer, Some(at), label, true);
+            let (moved, response) =
+                slide(ui, theme, place, &theme.equalizer, Some(at), label, true);
             let gain = if response.double_clicked() {
                 Some(0.0)
             } else {

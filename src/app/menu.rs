@@ -70,6 +70,7 @@ pub enum Page {
     Playback,
     Bookmarks,
     Skins,
+    Themes,
     Visualizer,
     /// Speeds of the visualizer.
     BarFall,
@@ -113,6 +114,7 @@ pub struct Menu {
     /// It closes when it loses the focus, which it does not have at first.
     had_focus: bool,
     skins: Vec<(String, PathBuf)>,
+    themes: Vec<(String, PathBuf)>,
     /// Empty until the system answers.
     outputs: Outputs,
 }
@@ -159,6 +161,7 @@ impl App {
             position,
             had_focus: false,
             skins: self.folders.installed_skins(),
+            themes: self.folders.installed_themes(),
             outputs,
         });
     }
@@ -260,7 +263,11 @@ impl App {
                 // Before those of all views.
                 items.splice(6..6, windows);
                 if config.modern.on {
-                    items.retain(|item| !matches!(item, Submenu(_, Page::Skins)));
+                    for item in &mut items {
+                        if matches!(item, Submenu(_, Page::Skins)) {
+                            *item = Submenu(text("menu-themes"), Page::Themes);
+                        }
+                    }
                 }
                 // After the addresses.
                 items.splice(3..3, sources);
@@ -313,6 +320,21 @@ impl App {
                 items.extend(menu.skins.iter().map(|(name, path)| {
                     let chosen = config.skin.as_ref() == Some(path);
                     Check(name.clone(), chosen, Command::SetSkin(Some(path.clone())))
+                }));
+                items
+            }
+            Page::Themes => {
+                let now = &config.modern.theme;
+                let mut items = vec![
+                    Action(text("menu-theme-load"), Command::Ask(Request::LoadTheme)),
+                    Action(text("menu-theme-new"), Command::NewTheme),
+                    Action(text("menu-themes-folder"), Command::OpenThemesFolder),
+                    Separator,
+                    Check(text("themes-dark"), now.is_none(), Command::SetTheme(None)),
+                ];
+                items.extend(menu.themes.iter().map(|(name, path)| {
+                    let chosen = now.as_ref() == Some(path);
+                    Check(name.clone(), chosen, Command::SetTheme(Some(path.clone())))
                 }));
                 items
             }

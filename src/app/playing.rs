@@ -102,7 +102,7 @@ impl App {
             Some(id) => self.play(id),
             None => {
                 let folder = self.config.folder.as_deref();
-                self.dialogs.ask(Request::OpenFiles, &self.i18n, folder);
+                self.dialogs.ask(Request::OpenFiles, &self.i18n, folder, "");
             }
         }
     }

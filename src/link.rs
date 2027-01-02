@@ -1,4 +1,4 @@
-//! `power-llama://install?url=ADDRESS`: a page of a website gives a skin or a plugin to the player.
+//! `power-llama://install?url=ADDRESS`: a page of a website gives a skin, a theme or a plugin to the player.
 //!
 //! Any page can open such an address. What comes from Power Llama is installed at once. For the rest, the user
 //! is asked first, and nothing is downloaded before.
@@ -11,16 +11,16 @@ use std::sync::mpsc::{Receiver, channel};
 use url::Url;
 use zip::ZipArchive;
 
+use crate::config::clean_name;
 use crate::plugins::package;
 use crate::skin::Skin;
+use crate::theme::Package;
 use crate::update::{self, files};
 
 /// Also in the launcher of Linux, in the registry of Windows, and in the application for macOS.
 pub const SCHEME: &str = "power-llama";
 /// In bytes: as for the plugins and the skins that are opened from a file.
 const LARGEST: u64 = package::LARGEST;
-/// Of the name of a skin, in characters.
-const LONGEST_NAME: usize = 80;
 const LONGEST: usize = 4096;
 
 /// Ours: any repository of the organization, but only what is merged or published. GitHub also shows under
@@ -133,18 +133,7 @@ impl Target {
         let name = url::form_urlencoded::parse(encoded.as_bytes()).next();
         let name = name.map(|(_, name)| name.into_owned()).unwrap_or_default();
         let name = Path::new(&name).file_stem().unwrap_or_default();
-        let is_allowed = |c: &char| !c.is_control() && !r#"/\:*?"<>|"#.contains(*c);
-        let name: String = name.to_string_lossy().chars().filter(is_allowed).collect();
-        let name: String = name
-            .trim_matches(['.', ' '])
-            .chars()
-            .take(LONGEST_NAME)
-            .collect();
-        if name.is_empty() {
-            "skin".to_owned()
-        } else {
-            name
-        }
+        clean_name(&name.to_string_lossy(), "skin")
     }
 }
 
@@ -154,12 +143,13 @@ pub enum Content {
     Plugin(Vec<u8>),
     /// The name of its file, without the extension.
     Skin(String, Vec<u8>),
+    Theme(String, Vec<u8>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     Download(update::Error),
-    /// Neither a skin nor a plugin.
+    /// Neither a skin, a theme nor a plugin.
     Unknown,
 }
 
@@ -170,6 +160,9 @@ fn recognize(name: String, bytes: Vec<u8>) -> Result<Content, Error> {
         archive.is_ok_and(|archive| archive.index_for_name(package::DESCRIPTION).is_some());
     if is_plugin {
         return Ok(Content::Plugin(bytes));
+    }
+    if Package::from_bytes(&name, bytes.clone()).is_ok() {
+        return Ok(Content::Theme(name, bytes));
     }
     match Skin::from_bytes(&bytes) {
         Ok(_) => Ok(Content::Skin(name, bytes)),
@@ -196,6 +189,7 @@ pub fn receive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::LONGEST_NAME;
     use crate::plugins::tests::pack;
 
     fn target(address: &str) -> Option<Target> {

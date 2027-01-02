@@ -1,13 +1,15 @@
 //! The small player of the modern view: what plays, and the buttons that one needs the most.
 
-use eframe::egui::{self, Align2, FontId, PointerButton, Pos2, Rect, Sense, Vec2, ViewportCommand};
+use eframe::egui::{
+    self, Align2, CornerRadius, PointerButton, Pos2, Rect, Sense, Vec2, ViewportCommand,
+};
 
 use super::icons::Icon;
-use super::{Look, MOUSE, button, color, paint_box, write_line};
+use super::{Look, MOUSE, button, color, radius, write_line};
 use crate::app::App;
 use crate::app::command::Command;
 use crate::app::menu::Page;
-use crate::theme::Theme;
+use crate::theme::Place;
 
 pub const SIZE: Vec2 = Vec2::new(412.0, 174.0);
 
@@ -17,10 +19,10 @@ const GAP: f32 = 16.0;
 
 impl App {
     pub(super) fn show_small(&mut self, ui: &egui::Ui) -> Vec<Command> {
-        let theme = Theme::dark_small();
+        let theme = &*self.themes.small.clone();
         let mut commands = Vec::new();
         let whole = ui.max_rect();
-        paint_box(ui, whole, &theme.window);
+        theme.frame(ui.painter(), whole, &theme.window);
         // Below the rest: it moves the window from anywhere else.
         let held = ui.interact(whole, ui.scope_id().with("small player"), MOUSE);
         if held.double_clicked() {
@@ -36,7 +38,23 @@ impl App {
             commands.push(Command::ChangeVolume(wheel / 40.0 * 0.04));
         }
 
-        let inside = whole.shrink(MARGIN);
+        let corner = CornerRadius {
+            nw: 0,
+            ne: 0,
+            ..radius(theme.window.rounding)
+        };
+        let (above, edge) = whole.split_top_bottom_at_y(whole.bottom() - theme.bottom.height);
+        theme.fill(ui.painter(), edge, corner, &theme.bottom.background);
+        let is_edge = theme.position.place == Place::Edge;
+        let above = if is_edge {
+            let (above, rail) =
+                above.split_top_bottom_at_y(above.bottom() - theme.position.slide.size);
+            self.show_slide(ui, theme, rail);
+            above
+        } else {
+            above
+        };
+        let inside = above.shrink(MARGIN);
         let cover = Rect::from_min_size(inside.min, Vec2::splat(inside.height()));
         self.show_cover(ui, theme, cover);
         let room = inside.with_min_x(cover.right() + GAP);
@@ -62,18 +80,18 @@ impl App {
         let (title, _) = self.song();
         let message = self.message.as_ref().map(|(text, _)| text.as_str());
         let text = message.unwrap_or(&title);
+        let font = theme.title_font(ui, 18.0);
         write_line(
             ui,
             top.with_max_x(right - 4.0),
             text,
-            18.0,
+            font,
             theme.song.title,
         );
 
         let (line, _) = rest.split_top_bottom_at_y(rest.top() + 18.0);
-        let (now, end) = self.times();
-        let time = end.map_or(now.clone(), |end| format!("{now} / {end}"));
-        let font = FontId::proportional(14.0);
+        let time = self.time_line();
+        let font = theme.font(ui, 14.0);
         let time = ui.painter().text(
             line.right_center(),
             Align2::RIGHT_CENTER,
@@ -89,12 +107,17 @@ impl App {
         }
         if let Some(artist) = &self.metadata.artist {
             let room = line.with_max_x(time.left() - 8.0);
-            write_line(ui, room, artist, 14.0, theme.song.artist);
+            write_line(ui, room, artist, theme.font(ui, 14.0), theme.song.artist);
         }
 
-        let slide = room.with_min_y(room.bottom() - 16.0);
-        self.show_slide(ui, theme, slide);
-        let center = Pos2::new(room.center().x, slide.top() - 33.0);
+        let middle = if is_edge {
+            room.bottom() - 25.0
+        } else {
+            let slide = room.with_min_y(room.bottom() - 16.0);
+            self.show_slide(ui, theme, slide);
+            slide.top() - 33.0
+        };
+        let center = Pos2::new(room.center().x, middle);
         let at = |x: f32, size: f32| {
             Rect::from_center_size(center + Vec2::new(x, 0.0), Vec2::splat(size))
         };
@@ -112,6 +135,12 @@ impl App {
             }
         }
         self.show_main_button(ui, theme, at(0.0, 50.0), 26.0, &mut commands);
+        theme.border(
+            ui.painter(),
+            whole,
+            radius(theme.window.rounding),
+            theme.window.border,
+        );
         commands
     }
 }

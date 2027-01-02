@@ -54,14 +54,14 @@ candidates are only for those who ask for them in the preferences, or who downlo
 next ones, up to the final version.
 
 At startup, the AppImage also adds itself to the applications menu, with its icon, and to the
-programs that open audio files, playlists, skins (`.wsz`) and plugins (`.llama`): it opens those for which no
-other program was chosen.
+programs that open audio files, playlists, skins (`.wsz`), plugins (`.llama`) and themes (`.poncho`): it opens those for
+which no other program was chosen.
 The menu follows it when it is moved, once it is started from its new place. It writes three files in
 `~/.local/share`, to delete with it:
 
 - `applications/power-llama.desktop` (an existing one that it did not write is left as it is)
 - `icons/hicolor/scalable/apps/power-llama.svg`
-- `mime/packages/power-llama.xml`, the types of skins and plugins
+- `mime/packages/power-llama.xml`, the types of skins, plugins and themes
 
 ### Windows
 
@@ -127,6 +127,16 @@ To make one, start from the bitmaps of the default skin:
 ```bash
 cargo run --example export_skin -- my-skin
 ```
+
+## Themes
+
+The modern view has themes instead of skins: `.poncho` files, or a single picture. Load one from the menu, drop a `.poncho` file
+on the window, or give it on the command line. It is copied to the folder `themes` of the data, and listed in the menu and on
+the page `Modern themes` of the preferences. Those of [power-llama/skins](https://github.com/power-llama/skins) are Light and
+Llamelody.
+
+To make one, `New theme...` asks for two colors or a picture, as does a picture dropped on the modern view, and `Copy this theme`
+writes every setting in a file to change. [How themes are written](docs/themes.md) has the rest.
 
 ## Radios
 
@@ -242,7 +252,7 @@ otherwise, and when the page opens. The requests say nothing about you.
 
 ## Links of websites
 
-A page can have a button that gives a skin or a plugin to the player. The link holds the whole address of the file,
+A page can have a button that gives a skin, a theme or a plugin to the player. The link holds the whole address of the file,
 encoded as in any query:
 
 ```html
@@ -252,8 +262,8 @@ encoded as in any query:
 
 In JavaScript, `"power-llama://install?url=" + encodeURIComponent(address)` makes it. Keep a normal download beside it:
 nothing happens where Power Llama is not installed. The link is the same for everyone. The address must be in `https`,
-also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin or a plugin.
-A skin is shown at once.
+also after a redirection, and the file has at most 64 MB. The file itself says whether it is a skin, a theme
+or a plugin. Skins and themes are shown at once.
 
 What comes from the branch `main` or the releases of a repository of
 [power-llama](https://github.com/power-llama) is installed without a question. For the rest, a window shows the site and the
